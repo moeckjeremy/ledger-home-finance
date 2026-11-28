@@ -114,6 +114,7 @@ export const THEMES = {
   sand: { label: 'Sand', accent: '#c08a4a', flat: true, light: ['#faf5ec', '#efe2cc', '#e2ceb0'], dark: ['#120e0a', '#2a2016', '#3e2e1e'], blobs: ['#c08a4a', '#a8683a', '#d8b878'], bits: [] },
   slate: { label: 'Slate', accent: '#6f8fb8', flat: true, light: ['#f3f5f8', '#e1e6ec', '#cfd6df'], dark: ['#0b0d11', '#181c24', '#262c38'], blobs: ['#6f8fb8', '#4a5a78', '#8a94a6'], bits: [] },
   ember: { label: 'Ember', accent: '#e05a3a', flat: true, light: ['#fdf1ec', '#f6d6c8', '#eec0a8'], dark: ['#140806', '#34120c', '#521c10'], blobs: ['#e05a3a', '#b02a2a', '#f09a3a'], bits: [] },
+  copper: { label: 'Copper', accent: '#d98a5b', flat: true, light: ['#f7f2ec', '#ece3da', '#dcc9b8'], dark: ['#0b0f16', '#131a25', '#1d2734'], blobs: ['#d98a5b', '#3f6f8f', '#a8603c'], bits: [] },
 };
 
 /** The still colourways, for building a menu of them. */

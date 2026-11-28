@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.39
+
+- Your team as the look. Settings, Appearance, "Team Theme": type a college or professional team
+  and choose it from the logos shown, or upload a logo. Ledger uses the team's own colours, lays the
+  logo large and soft behind the page, and on a computer stands it at the foot of the side menu. Teams
+  are found in a list the server downloads about once a week from ESPN's public team lists (about 940
+  teams: NFL, NBA, MLB, NHL, WNBA, MLS and college), with TheSportsDB as the fallback. The logo is
+  kept on that device only, and the app ships with no team's logo or colours. On a phone the + button
+  wears the logo and the opening screen shows it; charts take a second colour from the team, and the
+  confetti for a paid-off debt or a month under budget is in the team's colours. On a computer the
+  team's name is written across the top of the dashboard, in one of five letterings you choose. It
+  works on a light page or a dark one, remembers your last four teams for one-tap switching, and can
+  show the large logo as a pale outline. An uploaded logo has a plain or shaded box removed from behind
+  it and takes the box's colour as the team's; you type its name, or have your AI read it. For a
+  school or club the list doesn't have, give its website: Ledger reads the name, the site's own logo
+  and its colours from that page. Two colour pickers let you correct the colours by hand.
+- In a Team Theme the phone's menu dial carries the team's logo, large and faint, behind the CFO seal.
+- A new still colourway, Copper: a night-blue page with a copper accent (light version too).
+- The guided tour has a new stop, "Make it yours", on changing how Ledger looks.
+- Where each dollar goes. Reports has a new table showing each kind of spending as a share of the
+  month's income (or of everything spent), with fixed bills and everything else subtotalled, what was
+  left over, and the last six months side by side so a share that jumps stands out. A phone shows the
+  last three months.
+
 ## 0.1.38
 
 - Your balance on every day ahead. On the Recurring page's calendar, each coming day shows your

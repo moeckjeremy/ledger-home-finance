@@ -1,0 +1,368 @@
+// A team's colours and logo as the look (2026-11-28, the owner's idea). Chosen in Settings, Appearance,
+// "Team Theme". Like a photo backdrop it is kept on this device only: the logo (shrunk, with any plain
+// box behind it removed) and a few facts about it live in this browser's storage, never on the server. The
+// app ships with no team's logo or colours; a team is found in the list the server keeps (server/team.js)
+// or its logo is uploaded.
+//
+// From the team: its colour becomes the background (deepened on a dark page, paled on a light one, so words
+// stay readable), a second colour or a tint becomes the accent, the logo is laid large and soft behind the
+// page, and on a computer it stands at the foot of the side menu with nothing behind it. The last few teams
+// are remembered, so a fan of more than one can switch with a tap.
+
+export type TeamMeta = {
+  name: string;
+  /** The team's main colour and, when it has one, a second colour, as #rrggbb. */
+  team: string;
+  second: string;
+  /** How strongly the large logo shows behind the page, 0 (not at all) to 60 (percent). */
+  wash: number;
+  /** The large logo behind the page: in its own colours, or as a pale outline of its shape. */
+  shape: 'colour' | 'pale';
+  /** Whether the logo stands at the foot of the side menu on a computer. */
+  corner: boolean;
+  /** Whether the team's name is written across the top of the dashboard on a computer, and in which lettering. */
+  banner: boolean;
+  font: string;
+};
+
+// Lettering for the team's name. A team's own typeface can't be looked up (the list of teams doesn't carry
+// one, and those typefaces are licensed), so these are styles to choose from, each made of faces that
+// computers and phones already have, with fallbacks. Nothing is downloaded.
+export const TEAM_FONTS: { id: string; label: string; css: Record<string, string> }[] = [
+  { id: 'block', label: 'Block (most teams)', css: { fontFamily: "'DIN Condensed', 'Avenir Next Condensed', Impact, Haettenschweiler, 'Franklin Gothic Demi Cond', 'Arial Narrow', sans-serif", fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.09em', fontSize: '34px' } },
+  { id: 'slab', label: 'Collegiate slab', css: { fontFamily: "Rockwell, 'Rockwell Nova', 'Roboto Slab', 'American Typewriter', Georgia, serif", fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: '27px' } },
+  { id: 'classic', label: 'Classic serif', css: { fontFamily: "'Trajan Pro', Cinzel, 'Big Caslon', Baskerville, 'Palatino Linotype', 'Book Antiqua', Georgia, serif", fontWeight: '500', textTransform: 'uppercase', letterSpacing: '0.14em', fontSize: '26px' } },
+  { id: 'modern', label: 'Modern', css: { fontFamily: "'Avenir Next', Futura, 'Century Gothic', 'Segoe UI', sans-serif", fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.16em', fontSize: '24px' } },
+  { id: 'script', label: 'Script', css: { fontFamily: "'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive", fontWeight: '700', textTransform: 'none', letterSpacing: '0.01em', fontSize: '36px' } },
+];
+
+// LOGO is the logo for a dark page (the version a team draws for dark backgrounds, when it has one) and
+// LOGO_LIGHT the ordinary one, kept only when the two differ. SOFT is the blurred copy that lies behind the
+// page, and SOFT_FOR says which logo, shape and page it was made for, so it is made again when those change.
+const KEY = 'ledger-team', LOGO = 'ledger-team-logo', LOGO_LIGHT = 'ledger-team-logo-light', SOFT = 'ledger-team-soft', SOFT_FOR = 'ledger-team-soft-v', KEPT = 'ledger-team-kept';
+const HEX = /^#[0-9a-f]{6}$/i;
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const hex2 = (n: number) => Math.round(clamp(n, 0, 255)).toString(16).padStart(2, '0');
+const toHex = (r: number, g: number, b: number) => `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+const rgbOf = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const lumOf = (hex: string) => { const [r, g, b] = rgbOf(hex); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+const mix = (hex: string, toward: number, by: number) => { const [r, g, b] = rgbOf(hex); return toHex(r + (toward - r) * by, g + (toward - g) * by, b + (toward - b) * by); };
+function hueOf(hex: string): number | null {
+  const [r, g, b] = rgbOf(hex), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (d < 30) return null;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+function hsl(h: number, s: number, l: number) {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => { const k = (n + h / 30) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+  return toHex(f(0), f(8), f(4));
+}
+const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+const get = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const put = (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); return true; } catch { return false; } };
+const isLogo = (v: unknown): v is string => typeof v === 'string' && v.startsWith('data:image/png;base64,');
+
+function clean(m: any): TeamMeta | null {
+  if (!m || !HEX.test(m.team)) return null;
+  return { name: String(m.name || '').slice(0, 120), team: m.team, second: HEX.test(m.second) ? m.second : '', wash: clamp(Number(m.wash) || 0, 0, 60), shape: m.shape === 'pale' ? 'pale' : 'colour', corner: m.corner !== false, banner: m.banner !== false, font: TEAM_FONTS.some((f) => f.id === m.font) ? m.font : 'block' };
+}
+export function readTeam(): TeamMeta | null {
+  try { return isLogo(get(LOGO)) ? clean(JSON.parse(get(KEY) || 'null')) : null; } catch { return null; }
+}
+/** Whether the page is light just now (the look sets this on the document). */
+const lightNow = () => document.documentElement.dataset.scheme === 'light';
+/** The logo to draw on the page as it is now: the ordinary one on a light page when the two differ. */
+export const teamLogo = () => (lightNow() && get(LOGO_LIGHT)) || get(LOGO);
+/** The team this device is dressed in right now, or null when the team look isn't the one in use. */
+export const activeTeam = (): TeamMeta | null => (get('ledger-backdrop') === 'team' ? readTeam() : null);
+const changed = () => dispatchEvent(new Event('ledger-team'));
+
+// ---- The teams remembered on this device ------------------------------------------------------------
+type Kept = { meta: TeamMeta; logo: string; light: string };
+const MOST = 4;
+function readKept(): Kept[] {
+  try { const k = JSON.parse(get(KEPT) || '[]'); return Array.isArray(k) ? k.map((x) => ({ meta: clean(x?.meta)!, logo: x?.logo, light: isLogo(x?.light) ? x.light : '' })).filter((x) => x.meta && isLogo(x.logo)).slice(0, MOST) : []; } catch { return []; }
+}
+const same = (a: Kept, logo: string) => a.logo === logo;
+/** Puts the team in use at the head of the remembered ones (the same logo is never kept twice). */
+function remember() {
+  const meta = readTeam(), logo = get(LOGO);
+  if (!meta || !logo) return;
+  let list = [{ meta, logo, light: get(LOGO_LIGHT) }, ...readKept().filter((k) => !same(k, logo))].slice(0, MOST);
+  // If the browser has no room for four, it keeps as many as fit.
+  while (list.length && !put(KEPT, JSON.stringify(list))) list = list.slice(0, -1);
+}
+/** The remembered teams, for the row of quick choices: the one in use first. */
+export const keptTeams = (): { name: string; logo: string; current: boolean }[] => readKept().map((k) => ({ name: k.meta.name, logo: k.logo, current: k.logo === get(LOGO) }));
+/** Dresses the device in a remembered team again. */
+export function useKept(logo: string): TeamMeta | null {
+  const k = readKept().find((x) => same(x, logo));
+  if (!k) return null;
+  put(LOGO, k.logo); put(LOGO_LIGHT, k.light); put(SOFT_FOR, '');
+  put(KEY, JSON.stringify(k.meta));
+  remember(); changed();
+  return k.meta;
+}
+export function forgetKept(logo: string) {
+  put(KEPT, JSON.stringify(readKept().filter((k) => !same(k, logo))));
+  changed();
+}
+
+export function saveTeam(m: TeamMeta) { put(KEY, JSON.stringify(m)); remember(); changed(); }
+/** Takes the team in use away (and forgets it); the other remembered teams stay. */
+export function removeTeam() {
+  const logo = get(LOGO);
+  for (const k of [KEY, LOGO, LOGO_LIGHT, SOFT, SOFT_FOR]) put(k, '');
+  if (logo) put(KEPT, JSON.stringify(readKept().filter((k) => !same(k, logo))));
+  changed();
+}
+
+/** Confetti in the team's colours (src/celebrate.ts), or null when no team is in use. */
+export function teamConfetti(): string[] | null {
+  const m = activeTeam();
+  if (!m) return null;
+  const h = hueOf(m.team), bright = h === null ? '#e8ecf4' : hsl(h, 0.8, 0.52);
+  return [bright, m.second || '#ffffff', teamTone(m, false).accent, '#ffffff', bright, m.second || bright];
+}
+
+/**
+ * What the app does to suit the team, on a dark page or a light one: the backdrop's colours, the accent, a
+ * second colour for charts, and colours for warnings and good news that can be read beside the team's own.
+ */
+export function teamTone(m: TeamMeta, light: boolean) {
+  const h = hueOf(m.team), h2 = m.second ? hueOf(m.second) : null;
+  const two = h2 !== null && (h === null || apart(h, h2) >= 35);
+  const near = (to: number) => (h !== null && apart(h, to) < 30) || (h2 !== null && apart(h2, to) < 30);
+  // The team's colour, held dark enough that white text reads on it and not so dark that it is only black.
+  let mid = m.team;
+  for (let i = 0; i < 10 && lumOf(mid) > 0.3; i++) mid = mix(mid, 0, 0.12);
+  if (lumOf(mid) < 0.05) mid = mix(mid, 255, 0.14);
+  const dark = mix(mid, 0, 0.7);
+  if (light) {
+    // A light page: the faintest wash of the team's colour behind dark words, and the colour itself, deep
+    // enough to read, as the accent.
+    const strong = h === null ? '#2b3340' : hsl(h, 0.72, 0.36);
+    return {
+      light: true,
+      colors: [mix(m.team, 255, 0.86), mix(m.team, 255, 0.93), mix(m.team, 255, 0.8)],
+      accent: strong,
+      bad: near(0) || near(355) ? '#8a4a00' : '',
+      good: near(140) ? '#0d5a8a' : '',
+      series2: two ? hsl(h2!, 0.7, 0.4) : '#5b6270',
+      deep: mix(m.team, 255, 0.82),
+      dark,
+    };
+  }
+  return {
+    light: false,
+    // Kept well below the team's own colour, so the logo in that colour still shows on it.
+    colors: [mix(mid, 0, 0.6), mix(mid, 0, 0.38), mix(mid, 0, 0.82)],
+    // A second colour of a different hue makes the accent; otherwise a lighter tint of the team's own.
+    accent: two ? hsl(h2!, 0.78, 0.64) : h !== null ? hsl(h, 0.7, 0.74) : '#dfe6f2',
+    // Over-budget figures are red and good news is green: on a team of that colour they would vanish, so they change.
+    bad: near(0) || near(355) ? '#ffd27a' : '',
+    good: near(140) ? '#bff5cf' : '',
+    // The second line or bar in a chart.
+    series2: two ? (h !== null ? hsl(h, 0.72, 0.66) : '#e8ecf4') : '#f1f3f8',
+    // The + button on a phone sits on this; the opening screen always sits on `dark`.
+    deep: dark,
+    dark,
+  };
+}
+
+const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That file could not be opened as a picture.')); i.src = src; });
+
+/**
+ * Readies one logo: shrinks it, clears a plain or shaded box from behind it, trims the empty edges, and
+ * measures its colours.
+ */
+async function prepare(file: Blob): Promise<{ url: string; team: string; second: string }> {
+  const from = URL.createObjectURL(file);
+  try {
+    const img = await load(from);
+    const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(img, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h), px = d.data;
+    const at = (i: number) => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2], px[i * 4 + 3]];
+    const far = (i: number, k: number) => Math.abs(px[i * 4] - px[k * 4]) + Math.abs(px[i * 4 + 1] - px[k * 4 + 1]) + Math.abs(px[i * 4 + 2] - px[k * 4 + 2]);
+
+    // A box behind the logo, plain or shaded from one colour into another. The picture's edge is walked
+    // first: if it is solid and changes only gently from dot to dot all the way round, it is a backdrop and
+    // not part of the logo. From the edge inward, everything that keeps changing only that gently is cleared;
+    // the logo's own outline is a sharp change, and stops it. If that would take nearly everything or
+    // nearly nothing, the picture is left as it was.
+    let boxColour = '';
+    const rim: number[] = [];
+    for (let i = 0; i < w; i++) rim.push(i);
+    for (let j = 1; j < h; j++) rim.push(j * w + w - 1);
+    for (let i = w - 2; i >= 0; i--) rim.push((h - 1) * w + i);
+    for (let j = h - 2; j > 0; j--) rim.push(j * w);
+    const STEP = 22;
+    const smooth = rim.filter((p, n) => px[p * 4 + 3] > 245 && far(p, rim[(n + 1) % rim.length]) <= STEP).length;
+    if (rim.length > 40 && smooth >= rim.length * 0.97) {
+      const keep = new Uint8ClampedArray(px), gone = new Uint8Array(w * h);
+      let cleared = 0, seeds = rim;
+      // Many such pictures have a thin frame round the box (a darker line, a bevel). Clearing from the edge
+      // stops at it, having taken almost nothing; so while almost nothing has gone, it starts again from just
+      // inside what was cleared, up to four times. Once a real area has gone it stops, so it never works its
+      // way into the logo itself.
+      for (let peel = 0; peel < 5 && cleared < w * h * 0.08 && seeds.length; peel++) {
+        const todo: number[] = [];
+        for (const p of seeds) { if (!gone[p]) { gone[p] = 1; todo.push(p); } }
+        while (todo.length) {
+          const i = todo.pop()!, cx = i % w, cy = (i - cx) / w;
+          cleared++;
+          for (const k of [cx > 0 ? i - 1 : -1, cx < w - 1 ? i + 1 : -1, cy > 0 ? i - w : -1, cy < h - 1 ? i + w : -1]) {
+            if (k >= 0 && !gone[k] && px[k * 4 + 3] > 0 && far(i, k) <= STEP) { gone[k] = 1; todo.push(k); }
+          }
+        }
+        seeds = [];
+        for (let i = 0; i < w * h; i++) {
+          if (gone[i]) continue;
+          const cx = i % w, cy = (i - cx) / w;
+          if ((cx > 0 && gone[i - 1]) || (cx < w - 1 && gone[i + 1]) || (cy > 0 && gone[i - w]) || (cy < h - 1 && gone[i + w])) seeds.push(i);
+        }
+      }
+      if (cleared > w * h * 0.08 && cleared < w * h * 0.97) {
+        // Pockets of the box shut inside the logo (the holes in an S or an O) can't be reached from the edge.
+        // Each row's cleared dots give that row's box colour (a shaded box changes down the picture), and
+        // any dot left in the row that is close to it goes too.
+        for (let j = 0; j < h; j++) {
+          let n = 0, r = 0, g = 0, b = 0;
+          for (let i = 0; i < w; i++) { const p = j * w + i; if (gone[p]) { n++; r += px[p * 4]; g += px[p * 4 + 1]; b += px[p * 4 + 2]; } }
+          if (n < 4) continue;
+          r /= n; g /= n; b /= n;
+          for (let i = 0; i < w; i++) { const p = j * w + i; if (!gone[p] && px[p * 4 + 3] > 0 && Math.abs(px[p * 4] - r) + Math.abs(px[p * 4 + 1] - g) + Math.abs(px[p * 4 + 2] - b) <= 46) { gone[p] = 2; } }
+        }
+        // The box's own colour is noted before it goes: for a white or black mark on a coloured square, that colour is the team's.
+        // (The most common strong colour, so a dark frame doesn't muddy it.)
+        const tally = new Map<number, { n: number; r: number; g: number; b: number }>();
+        for (let i = 0; i < w * h; i++) if (gone[i]) {
+          const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+          px[i * 4 + 3] = 0;
+          if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue;
+          const k = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4), q = tally.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+          q.n++; q.r += r; q.g += g; q.b += b; tally.set(k, q);
+        }
+        const top = [...tally.values()].sort((a, b) => b.n - a.n)[0];
+        if (top) boxColour = toHex(top.r / top.n, top.g / top.n, top.b / top.n);
+        x.putImageData(d, 0, 0);
+      }
+      else px.set(keep);
+    }
+
+    // Trim the empty edges, and measure the colours of what is left.
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    const buckets = new Map<number, { n: number; r: number; g: number; b: number }>();
+    let vivid = 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const [r, g, b, a] = at(j * w + i);
+      if (a < 24) continue;
+      if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j;
+      if (a < 200 || Math.max(r, g, b) - Math.min(r, g, b) < 55) continue;
+      const k = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4), q = buckets.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+      q.n++; q.r += r; q.g += g; q.b += b; buckets.set(k, q); vivid++;
+    }
+    if (x1 < 0) throw new Error('That picture is empty once its background is removed. Try another.');
+    const ranked = [...buckets.values()].sort((a, b) => b.n - a.n).map((q) => ({ n: q.n, hex: toHex(q.r / q.n, q.g / q.n, q.b / q.n) }));
+    // A logo with no colour to speak of (black, white, grey) gets a quiet slate.
+    const team = ranked[0] && vivid > w * h * 0.004 ? ranked[0].hex : boxColour && hueOf(boxColour) !== null ? boxColour : '#2b3340';
+    const th = hueOf(team);
+    const second = ranked.find((q) => q.n >= vivid * 0.05 && (() => { const qh = hueOf(q.hex); return qh !== null && th !== null && apart(qh, th) >= 35; })())?.hex || '';
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    const out = document.createElement('canvas'); out.width = cw; out.height = ch;
+    out.getContext('2d')!.drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch);
+    return { url: out.toDataURL('image/png'), team, second };
+  } finally { URL.revokeObjectURL(from); }
+}
+
+/**
+ * Takes a team: its logo (a picture file, or one fetched for a team found in the list), its name, and for a
+ * team from the list its own two colours and its ordinary logo beside the one drawn for dark pages. Keeps
+ * it on this device and returns what was kept.
+ */
+export async function chooseTeamLogo(file: Blob, name: string, known?: { team?: string; second?: string; light?: Blob | null }): Promise<TeamMeta> {
+  const main = await prepare(file);
+  let light = '';
+  if (known?.light) { try { light = (await prepare(known.light)).url; } catch { /* the one logo serves both */ } }
+  // A team from the list comes with its own two colours, which are surer than ones measured from a picture.
+  // (Plain black with no second colour is how the list marks a team whose colours it doesn't know.)
+  // A second colour with no hue (white, black, grey) isn't used for the accent.
+  const ownTeam = known?.team && HEX.test(known.team) && !(known.team === '#000000' && !known.second) ? known.team : '';
+  const ownSecond = known?.second && HEX.test(known.second) && hueOf(known.second) !== null ? known.second : '';
+  const was = readTeam();
+  const meta: TeamMeta = { name: name.slice(0, 120), team: ownTeam || main.team, second: ownTeam ? ownSecond : main.second, wash: was?.wash ?? 30, shape: was?.shape ?? 'colour', corner: was?.corner ?? true, banner: was?.banner ?? true, font: was?.font || 'block' };
+  if (!put(LOGO, main.url)) throw new Error("This browser wouldn't keep the logo (its storage is full or switched off).");
+  put(LOGO_LIGHT, light && light !== main.url ? light : ''); put(SOFT_FOR, '');
+  saveTeam(meta);
+  return meta;
+}
+
+/**
+ * The large soft copy that lies behind the page. The logo is drawn small with room around it and blurred
+ * here for real (three passes of an even blur, which comes out smooth, with no blocks or grain when it is
+ * drawn large), once, so nothing has to be blurred while the app is in use. In its own colours it is
+ * lightened a little on a dark page, since a logo in the team's colour would otherwise vanish into the
+ * background; as a pale outline it is the logo's shape alone, in one colour that shows on any team.
+ */
+function softCopy(logo: HTMLImageElement, m: TeamMeta, light: boolean): string {
+  const side = 300, pad = 30, scale = side / Math.max(logo.naturalWidth, logo.naturalHeight, 1);
+  const w = Math.round(logo.naturalWidth * scale) + pad * 2, h = Math.round(logo.naturalHeight * scale) + pad * 2;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true })!;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(logo, pad, pad, w - pad * 2, h - pad * 2);
+  x.globalCompositeOperation = 'source-atop';
+  if (m.shape === 'pale') { x.fillStyle = light ? (hueOf(m.team) === null ? '#3a4150' : hsl(hueOf(m.team)!, 0.6, 0.42)) : '#ffffff'; x.fillRect(0, 0, w, h); }
+  else if (!light) { x.fillStyle = 'rgba(255, 255, 255, 0.28)'; x.fillRect(0, 0, w, h); }
+  const d = x.getImageData(0, 0, w, h), px = d.data, n = w * h;
+  // Colour is weighted by how solid each dot is, so the see-through edge doesn't darken as it spreads.
+  const ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n), new Float32Array(n)], tmp = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const a = px[i * 4 + 3] / 255; ch[0][i] = px[i * 4] * a; ch[1][i] = px[i * 4 + 1] * a; ch[2][i] = px[i * 4 + 2] * a; ch[3][i] = a * 255; }
+  const r = 4;
+  const pass = (src: Float32Array, dst: Float32Array, len: number, lines: number, step: number, lineStep: number) => {
+    for (let l = 0; l < lines; l++) {
+      const at = l * lineStep; let sum = 0;
+      for (let k = -r; k <= r; k++) sum += src[at + Math.min(len - 1, Math.max(0, k)) * step];
+      for (let k = 0; k < len; k++) { dst[at + k * step] = sum / (r * 2 + 1); sum += src[at + Math.min(len - 1, k + r + 1) * step] - src[at + Math.max(0, k - r) * step]; }
+    }
+  };
+  for (const v of ch) for (let t = 0; t < 3; t++) { pass(v, tmp, w, h, 1, w); pass(tmp, v, h, w, w, 1); }
+  for (let i = 0; i < n; i++) { const a = ch[3][i] / 255; px[i * 4] = a > 0.001 ? ch[0][i] / a : 0; px[i * 4 + 1] = a > 0.001 ? ch[1][i] / a : 0; px[i * 4 + 2] = a > 0.001 ? ch[2][i] / a : 0; px[i * 4 + 3] = ch[3][i]; }
+  x.globalCompositeOperation = 'source-over';
+  x.putImageData(d, 0, 0);
+  return c.toDataURL('image/png');
+}
+
+/** Lays the large soft logo behind the page (or takes it away). Called from applyLook. */
+export function showTeam(m: TeamMeta | null, light = false) {
+  let box = document.getElementById('ledger-team');
+  if (!m || m.wash <= 0) { box?.remove(); return; }
+  const logo = (light && get(LOGO_LIGHT)) || get(LOGO);
+  // The soft copy is made again whenever the logo, its shape or the page's light or dark has changed.
+  const made = `6|${m.shape}|${light ? 'l' : 'd'}|${m.team}|${logo.length}`;
+  if (logo && get(SOFT_FOR) !== made) {
+    put(SOFT_FOR, made); put(SOFT, '');
+    load(logo).then((img) => { put(SOFT, softCopy(img, m, light)); if (activeTeam()) showTeam(readTeam(), light); }).catch(() => { /* no soft copy this time */ });
+  }
+  const soft = get(SOFT);
+  if (!soft) { box?.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'ledger-team';
+    box.setAttribute('aria-hidden', 'true');
+    box.append(document.createElement('i'));
+    const back = document.querySelector('seasonal-backdrop');
+    if (back) back.after(box); else document.body.prepend(box);
+  }
+  box.style.setProperty('--team-wash', String(m.wash / 100));
+  (box.firstElementChild as HTMLElement).style.backgroundImage = `url("${soft}")`;
+}
+
+// ---- Finding a team by name -------------------------------------------------------------------------
+// Ledger's server keeps a list of teams (server/team.js) and answers the search from it.
+export type FoundTeam = { name: string; league: string; color: string; alt: string; logo: string; dark: string };

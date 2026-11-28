@@ -50,6 +50,7 @@ import { installCushion } from './cushion.js';
 import { demoMode, installDemo } from './demo.js';
 import { installBillCalendar } from './billcalendar.js';
 import { installChanges } from './changes.js';
+import { installTeam } from './team.js';
 import { installHighlights } from './highlights.js';
 import { installHomeValue, typedByHand } from './homevalue.js';
 import { installDepreciation } from './depreciate.js';
@@ -90,7 +91,7 @@ app.use((req, res, next) => {
   const framed = process.env.LEDGER_INGRESS === '1';
   if (!framed) res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; ${framed ? '' : "frame-ancestors 'none'; "}base-uri 'self'; form-action 'self'`);
+  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://a.espncdn.com https://r2.thesportsdb.com; font-src 'self' data:; connect-src 'self'; ${framed ? '' : "frame-ancestors 'none'; "}base-uri 'self'; form-action 'self'`);
   next();
 });
 app.use(express.json({ limit: '8mb' }));
@@ -107,6 +108,7 @@ installTap(app);
 installRecurring(app);
 installBillCalendar(app);
 installChanges(app);
+installTeam(app);
 installHomeValue(app);
 installDepreciation(app);
 installOdometer(app);
@@ -667,6 +669,35 @@ app.get('/api/reports/flow', (req, res) => {
   const income = sums('income', ''), spending = sums('expense', '-');
   const inn = round(income.reduce((a, r) => a + r.amount, 0)), out = round(spending.reduce((a, r) => a + r.amount, 0));
   res.json({ month, income, spending, in: inn, out, left: round(Math.max(0, inn - out)), short: round(Math.max(0, out - inn)) });
+});
+
+// Each kind of spending as a share of the month's income, for the last several budget months side by side
+// (2026-11-28; asked for in a comment on the owner's post as "vertical analysis": how income is distributed
+// to each expense, and how that shifts from month to month). Figures only: the page works out the
+// percentages and never says what a share ought to be.
+app.get('/api/reports/shares', (req, res) => {
+  const own = ownerWhere(String(req.query.who || ''));
+  const mine = own.sql ? ` AND ${own.sql}` : '';
+  const by = (kind, sign) => db.prepare(`
+    SELECT ${periodSql('t.date')} month, t.category_id id, ${sign}SUM(t.amount) total
+    FROM transactions t JOIN categories c ON c.id = t.category_id
+    WHERE c.kind = ?${mine} GROUP BY month, t.category_id`).all(kind, ...own.args);
+  const spent = by('expense', '-'), earned = by('income', '');
+  const months = [...new Set([...spent, ...earned].map((r) => r.month))].sort().slice(-6);
+  const keep = new Set(months);
+  const income = Object.fromEntries(months.map((m) => [m, 0]));
+  for (const r of earned) if (keep.has(r.month)) income[r.month] = round(income[r.month] + r.total);
+  const cats = new Map(db.prepare("SELECT id, name, icon, color, COALESCE(fixed, 0) fixed FROM categories WHERE kind = 'expense'").all().map((c) => [c.id, c]));
+  const rows = new Map();
+  for (const r of spent) {
+    if (!keep.has(r.month) || !cats.has(r.id)) continue;
+    const c = cats.get(r.id);
+    if (!rows.has(r.id)) rows.set(r.id, { id: c.id, name: c.name, icon: c.icon, color: c.color, fixed: !!c.fixed, amounts: {} });
+    rows.get(r.id).amounts[r.month] = round(r.total);
+  }
+  const list = [...rows.values()].map((r) => ({ ...r, total: round(months.reduce((a, m) => a + (r.amounts[m] || 0), 0)) }))
+    .filter((r) => Math.abs(r.total) > 0.005).sort((a, b) => b.total - a.total);
+  res.json({ months, current: periodOf(iso(new Date())), income, rows: list });
 });
 
 app.get('/api/reports', (req, res) => {

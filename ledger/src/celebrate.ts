@@ -1,3 +1,4 @@
+import { teamConfetti } from './team';
 // A short burst of confetti for good news (a debt paid off, a month under
 // budget). Drawn on its own canvas above the page and removed when it ends.
 const KEY = 'ledger-celebrated';
@@ -35,7 +36,8 @@ export function celebrate() {
   const c = canvas.getContext('2d')!;
   c.scale(dpr, dpr);
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4a93ea';
-  const colours = [accent, '#f5c542', '#3fbf7f', '#ef6b6b', '#ffffff', '#b58cf2'];
+  // In a team's look the confetti is in the team's colours (src/team.ts).
+  const colours = teamConfetti() || [accent, '#f5c542', '#3fbf7f', '#ef6b6b', '#ffffff', '#b58cf2'];
   const bits = Array.from({ length: 150 }, (_, i) => {
     const fromLeft = i % 2 === 0;
     const angle = (fromLeft ? -Math.PI / 3 : (-2 * Math.PI) / 3) + (Math.random() - 0.5) * 0.9;

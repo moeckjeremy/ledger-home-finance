@@ -40,6 +40,29 @@ your finances stay on a machine you own.
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="33%"><img src="docs/readme/team-school.jpg" alt="The dashboard in a high school's colours, with its logo in the side menu and its name across the top"></td>
+    <td width="33%"><img src="docs/readme/team-notre-dame.jpg" alt="The dashboard in Notre Dame's navy and gold"></td>
+    <td width="33%"><img src="docs/readme/team-lakers.jpg" alt="The dashboard in the Los Angeles Lakers' purple and gold"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A local high school, read from its website</sub></td>
+    <td align="center"><sub>A college team, found by name</sub></td>
+    <td align="center"><sub>A professional team</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/readme/team-phone-school.jpg" width="210" alt="A Team Theme on a phone: the school's logo is the add button">
+  &nbsp;
+  <img src="docs/readme/team-phone-menu.jpg" width="210" alt="The phone's menu open, with the team's logo faintly behind it">
+  &nbsp;
+  <img src="docs/readme/team-phone-lakers.jpg" width="210" alt="The dashboard on a phone in a professional team's colours">
+</p>
+
+<p align="center"><sub><b>Team Themes:</b> dress Ledger in your team's colours and logo. Find a college or professional team by name, give a school's website, or upload a logo. On a phone the logo becomes the add button and sits behind the menu.</sub></p>
+
 <p align="center"><img src="docs/readme/phone.jpg" width="250" alt="Ledger on a phone"><br><sub>On a phone, added to the home screen</sub></p>
 
 Every figure in these pictures is made up: it is the sample household a new copy starts with.
@@ -169,7 +192,7 @@ Nothing, unless you switch it on:
 - **AI features**: what each one sends to Anthropic is described in the app (About, and Settings,
   "What has been sent to Claude"). Off until you add a key.
 - **A booking calendar**, if you connect one for a side gig paid by the session: Ledger fetches that calendar's iCal address every few hours. Nothing is sent to it.
-- **Logos**: to show a shop's logo, Ledger asks an icon service (Google's, then DuckDuckGo's) for the icon of that shop's website, once per shop. This happens with or without an AI key, and can be switched off in Settings, "AI recap and logos"; shops then show as a letter. If you paste a free [Logo.dev](https://logo.dev) key of your own under "Sharper logos" there, Ledger asks Logo.dev first, sending the same website name and your key, and shows proper company logos. The app ships with no key.
+- **Logos**: to show a shop's logo, Ledger asks an icon service (Google's, then DuckDuckGo's) for the icon of that shop's website, once per shop. This happens with or without an AI key, and can be switched off in Settings, "AI recap and logos"; shops then show as a letter. If you paste a free [Logo.dev](https://logo.dev) key of your own under "Sharper logos" there, Ledger asks Logo.dev first, sending the same website name and your key, and shows proper company logos. The app ships with no key. If someone picks a sports team as the look (Settings, Appearance, "Team Theme"), Ledger finds it in a list of college and professional teams that the server downloads about once a week from ESPN's public team lists, and loads the chosen logo from that site's picture server (a team the list lacks is looked up at TheSportsDB; a team's own website can be given instead, which the server reads once for its name, logo and colours; a logo can also simply be uploaded). The logo is kept in that person's browser. The app ships with no team's logo or colours.
 - **Investment prices**: ticker symbols only, off until switched on.
 - **Summary email and alerts**: through a mail account you set up.
 

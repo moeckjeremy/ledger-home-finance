@@ -4,6 +4,8 @@ import { SettingsSearch } from '../SettingsSearch';
 import { CurrencySettings } from '../Currency';
 import { BudgetMonth, budgetDayWords } from '../BudgetMonth';
 import { ChangeAhead } from '../ChangeAhead';
+import { TeamLook } from '../TeamLook';
+import { readTeam } from '../team';
 import { currencyCode, budgetStartDay } from '../lib';
 import { GigPay } from './GigPay';
 import { UpdateSettings } from '../UpdateNotice';
@@ -1831,6 +1833,10 @@ function Appearance() {
           </>
         )}
       </div>
+      </Fold>
+
+      <Fold plain id="look-team" title="Team Theme" note={look.backdrop === 'team' && readTeam() ? `${readTeam()!.name || 'Your team'}, in use` : readTeam() ? 'Not in use' : 'None chosen'}>
+        <TeamLook inUse={look.backdrop === 'team'} use={() => change({ backdrop: 'team' })} standard={() => change(STANDARD_LOOK)} />
       </Fold>
 
       <Fold plain id="look-photo" title="Your own photo" note={photoOn ? 'In use' : pic ? 'Not in use' : 'None chosen'}>

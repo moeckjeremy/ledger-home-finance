@@ -3,6 +3,7 @@ import { compact, money, periodLong, monthShort, useData, useOwners } from '../l
 import { useState } from 'react';
 import { Logo, Skeleton, reducedMotion } from '../ui';
 import { FlowCard } from './Flow';
+import { SharesCard } from './Shares';
 
 const OTHER = { id: 0, name: 'Everything else', color: 'var(--ink3)', icon: '📦' };
 
@@ -52,6 +53,7 @@ export default function Reports() {
       </section>
 
       <FlowCard months={months.map((m) => m.month)} who={who} />
+      <SharesCard who={who} />
 
       <section className="card">
         <div className="card-head">

@@ -742,6 +742,23 @@ html[data-season] .mail-when .days button.on:not(.primary):not(.link) { backgrou
 .read-summary svg { flex: none; }
 .read-summary p { margin: 0; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
 /* "Where the money went" on Reports: a flow drawn in the card's own width (2026-11-27). */
+.shares-wrap { max-width: 100%; overflow-x: auto; }
+.shares .card-head { flex-wrap: wrap; gap: 8px; }
+.shares .seg { flex: none; }
+.shares-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.shares-table th, .shares-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.shares-table th:first-child { text-align: left; font-weight: 400; white-space: normal; min-width: 0; }
+.shares-table thead th { font-size: 12.5px; color: var(--ink2); font-weight: 600; vertical-align: bottom; }
+.shares-table thead small { display: block; font-weight: 400; color: var(--ink3); font-size: 10.5px; }
+.shares-table tr.group th, .shares-table tr.group td { font-weight: 700; padding-top: 14px; }
+.shares-table tr.total th, .shares-table tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+.shares-table tr.left td { color: var(--good, #2e9e6b); }
+.shares-table tfoot th, .shares-table tfoot td { color: var(--ink2); border-bottom: 0; font-size: 12.5px; }
+.shares-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.shares-table td.up::after { content: ' ▲'; color: #d9962b; font-size: 0.8em; }
+.shares-table td.down::after { content: ' ▼'; color: var(--accent); font-size: 0.8em; }
+.shares b.up { color: #d9962b; } .shares b.down { color: var(--accent); }
+@media (max-width: 760px) { .shares-table { font-size: 13px; } .shares-table th, .shares-table td { padding: 7px 4px; } .shares-icon { display: none; } }
 .flow-wrap { width: 100%; min-height: 40px; }
 .flow { display: block; max-width: 100%; }
 .flow-label { fill: var(--ink); font-family: var(--font, inherit); paint-order: stroke; stroke: var(--panel, #fff); stroke-width: 3px; stroke-linejoin: round; }
@@ -1528,7 +1545,8 @@ html[data-season] .cfo-panel { background: color-mix(in srgb, var(--bg) 82%, tra
 .pay-slot small { display: block; color: var(--ink2); margin: 3px 0 0; line-height: 1.45; }
 .pay-slot .add-actions { margin-top: 8px; flex-wrap: wrap; }
 .pay-slot .add-actions button { white-space: nowrap; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
+/* The small key dots beside a figure. Not the round buttons in Appearance, which share the class name: this rule once shrank those to 10 pixels. */
+.dot:not(button) { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
 .pay-month > .sub { margin: 8px 0 0; }
 .pay-job { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; }
 .pay-job .grow { min-width: 0; flex: 1; white-space: normal; overflow: visible; text-overflow: clip; }
@@ -1833,6 +1851,9 @@ html[data-season] .about { padding: 10px 22px; border-radius: 22px; background: 
      CLAUDE · FINANCIAL · OFFICER (The owner, 2026-11-23). */
   .pmenu-sheet a.pmenu-mid { transform: none; width: 120px; height: 126px; margin: -66px 0 0 -60px; border-radius: 20px; gap: 2px; font-size: 12.5px; font-weight: 600; background: none; border: 0; }
   .pmenu-sheet a.pmenu-mid .cfo-seal { width: 102px; height: 102px; flex: none; }
+  /* Still, with no blur: a picture at low strength, or the logo's shape alone cut out of one colour. */
+  .pmenu-team { position: absolute; inset: 12%; pointer-events: none; opacity: 0.16; background: var(--logo) center / contain no-repeat; }
+  .pmenu-team.pale { opacity: 0.11; background: var(--ink); -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
   /* Like the other icons, the seal moves once when the dial opens: it swells a little and settles back.
      One short transform on a small drawing, no blur, so it costs the phone nothing. */
   /* First version (a 16% swell starting 0.22s in) couldn't be seen on his phone: it played while the dial itself
@@ -2015,6 +2036,51 @@ a.button-link.strong { background: var(--ink); color: var(--bg); border-color: t
 /* A photo of your own as the backdrop (src/photo.ts). It lies over the backdrop's colours and under the page,
    still, with a veil so words on it stay readable. The inner piece is larger than the screen by the blur, so
    blurred edges never show. */
+#ledger-team { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+#ledger-team i { position: absolute; left: 50%; top: 50%; width: min(105vmin, 1300px); height: min(105vmin, 1300px); transform: translate(-50%, -50%); background: center / contain no-repeat; opacity: var(--team-wash, 0.24); }
+.fab .fab-team { display: none; }
+@media (max-width: 760px) {
+  .fab.team { background: var(--team-deep, #15161b); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); position: relative; overflow: visible; }
+  .fab.team:hover { background: var(--team-deep, #15161b); }
+  /* The press-sheen waits just left of a button, hidden because buttons clip what spills out. This button lets its small + spill out, which let the sheen show as a streak beside it (he saw it on his phone), so it has none. */
+  .fab.team::after { content: none; }
+  .fab.team .fab-team { display: block; width: 42px; height: 42px; object-fit: contain; }
+  .fab.team > span { position: absolute; right: -2px; top: -2px; display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #14151a; font-size: 18px; font-weight: 600; line-height: 22px; text-align: center; transform: none; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+  .fab.team.open > span { transform: rotate(45deg); }
+}
+.welcome.opening.team { background: var(--team-dark, #0c0d10); flex-direction: column; }
+.opening-team { height: 96px; max-width: 60vw; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55)); }
+.team-name { flex: 1 1 0; min-width: 0; margin: 0 18px; text-align: center; color: var(--ink); line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); padding-bottom: 4px; background: linear-gradient(var(--accent), var(--accent)) center bottom / 72px 3px no-repeat; }
+html[data-scheme='light'] .team-name { text-shadow: none; }
+.team-name-try { display: block; margin-top: 6px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-mark { margin-top: auto; padding: 10px 6px 4px; display: grid; justify-items: center; }
+.team-mark img { display: block; max-width: 100%; max-height: 120px; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45)); }
+.team-mark + .sample-note { margin-top: 8px; }
+@media (max-height: 840px) { .team-mark { display: none; } }
+.look-team { display: grid; gap: 10px; }
+.team-preview { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; color: #fff; }
+.team-preview img { width: 96px; height: 64px; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55)); flex: none; }
+.team-preview span { display: grid; gap: 2px; min-width: 0; } .team-preview small { color: rgba(255, 255, 255, 0.8); }
+.team-preview.light { color: #17171b; } .team-preview.light small { color: rgba(20, 20, 30, 0.72); }
+.team-colours { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+.team-colours label { display: inline-flex; align-items: center; gap: 8px; }
+.team-colours input[type='color'] { width: 38px; height: 30px; padding: 0; border-radius: 8px; background: none; box-shadow: none; cursor: pointer; }
+.team-site { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.team-site small i { display: inline-block; width: 16px; height: 16px; border-radius: 5px; vertical-align: -3px; margin-right: 4px; border: 1px solid var(--line); }
+.team-kept { display: grid; gap: 6px; }
+.team-kept > div { display: flex; gap: 10px; flex-wrap: wrap; }
+.team-kept span { position: relative; display: inline-flex; }
+.team-kept span > button:first-child { width: 64px; height: 52px; padding: 6px; border-radius: 12px; background: linear-gradient(135deg, #b9bec8 0 50%, #3b404a 50% 100%); }
+.team-kept span.on > button:first-child { box-shadow: 0 0 0 2px var(--accent); }
+.team-kept img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.team-kept-x { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 13px; line-height: 18px; }
+.team-name-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.team-found { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.team-found button { display: grid; gap: 6px; justify-items: center; align-content: start; height: auto; padding: 10px 8px; white-space: normal; text-align: center; }
+.team-found img { width: 100%; height: 76px; object-fit: contain; border-radius: 8px; padding: 6px; background: linear-gradient(135deg, #b9bec8 0 50%, #3b404a 50% 100%); }
+.team-found small { color: var(--ink2); font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.team-found b { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.look-slider { display: grid; grid-template-columns: 1fr; gap: 4px; font-size: 13.5px; }
 #ledger-photo { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity 0.5s ease; }
 #ledger-photo.on { opacity: 1; }
 #ledger-photo i { position: absolute; inset: calc(var(--photo-blur, 0px) * -2); background: var(--photo-x, 50%) var(--photo-y, 50%) / cover no-repeat; filter: blur(var(--photo-blur, 0px)); transform: scale(var(--photo-zoom, 1)); transform-origin: var(--photo-x, 50%) var(--photo-y, 50%); }

@@ -1,4 +1,6 @@
 import { WeekTip } from './WeekTip';
+import { TeamMark, TeamName, useTeam } from './TeamLook';
+import { teamLogo, activeTeam } from './team';
 import { OwedNotice } from './pages/GigPay';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -119,6 +121,7 @@ function TaxesOff() {
 
 function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page: string }) {
   const [open, setOpen] = useState(false);
+  const team = useTeam();
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
@@ -133,6 +136,8 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
       {open && <div className="pmenu-shade" onClick={() => setOpen(false)} />}
       {open && (
         <nav className="pmenu-sheet" aria-label="Pages">
+          {/* In a Team Theme the logo lies large and faint in the dial's glass, behind the seal and the pages (the owner, 2026-11-28). */}
+          {team && <i className={`pmenu-team ${team.shape}`} aria-hidden="true" style={{ '--logo': `url("${teamLogo()}")` } as React.CSSProperties} />}
           {/* Ask your CFO in the middle, with the pages, Settings and About in a ring around it. */}
           {[...tabs.map((p) => ({ id: p.id, name: p.short })), { id: 'connections' as PageId, name: 'Settings' }, { id: 'about' as PageId, name: 'About' }].map((p, i, all) => (
             <a key={p.id} href={`#${p.id}`} className={page === p.id ? 'on' : ''} aria-current={page === p.id ? 'page' : undefined} style={{ '--a': `${(360 / all.length) * i}deg`, '--n': i } as React.CSSProperties} onClick={() => setOpen(false)}>
@@ -153,6 +158,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
 
 /** The round "+" button, on every page: add one purchase or read several from a screenshot. */
 function AddButton({ onTransactions }: { onTransactions: boolean }) {
+  const team = useTeam();
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -201,7 +207,11 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
           <a href="#transactions/transfer" onClick={go('transfer')}>Record a transfer</a>
         </div>
       )}
-      <button className={`fab ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close' : 'Add a transaction'}><span>+</span></button>
+      {/* In a team's look the phone's + is the team's logo, with a small + on it (the owner, 2026-11-28). A computer keeps the plain +. */}
+      <button className={`fab ${open ? 'open' : ''} ${team ? 'team' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close' : 'Add a transaction'}>
+        {team && <img className="fab-team" src={teamLogo()} alt="" />}
+        <span>+</span>
+      </button>
     </div>
   );
 }
@@ -303,7 +313,9 @@ function Opening({ onDone, onDrawn }: { onDone: () => void; onDrawn: () => void 
     }
     return () => { over = true; cancelAnimationFrame(frame); timers.forEach(clearTimeout); };
   }, [onDone, onDrawn]);
-  return <div ref={box} className={`welcome opening ${leaving ? 'leaving' : ''}`} onClick={onDone} aria-hidden="true"><Logo play quick /></div>;
+  // In a team's look the team's logo stands under the wordmark, still (it is not one of the drawn strokes).
+  const team = activeTeam();
+  return <div ref={box} className={`welcome opening ${leaving ? 'leaving' : ''} ${team ? 'team' : ''}`} onClick={onDone} aria-hidden="true"><Logo play quick />{team && <img className="opening-team" src={teamLogo()} alt="" />}</div>;
 }
 
 // The opening logo sits beside the app, in a place of its own that never changes, so it plays once
@@ -742,6 +754,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
           <CfoSeal size={84} />
         </a>
         {!narrow && <WeekTip />}
+        {!narrow && <TeamMark />}
         {bank?.sampleData && <div className="sample-note">{bank?.demo ? 'A demo with made-up figures.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
       </nav>
 
@@ -763,6 +776,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
               {[...title].map((ch, i) => <span key={i} className="ch" style={{ '--i': i } as React.CSSProperties}>{ch}</span>)}
             </span>
           </h1>
+          {page === 'dashboard' && !narrow && <TeamName />}
           <div className="topbar-right">
             {usesMonth && months && months.length > 0 && (
               <select className="month" value={active} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
