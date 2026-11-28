@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.40
+
+- Fixed, in the Home Assistant phone app: after moving from one page to another, the page you left could
+  stay showing through the new one, with a second "Ledger" header across the top. Ledger's page fade is
+  now left out when it runs inside Home Assistant, so a page change is a plain switch there.
+- The strip behind the phone's clock follows the look you chose, and a change of team.
+- In a Team Theme the stray streak of light beside the phone's logo button is gone.
+
 ## 0.1.39
 
 - Your team as the look. Settings, Appearance, "Team Theme": type a college or professional team

@@ -713,7 +713,11 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       // Phone only. On the computer the browser's cross-fade works from flat pictures of the screen, and a picture
       // can't hold the side menu's frosted glass, so the menu lost its frost for a moment on every click. There the
       // new page simply fades in (see `.page` in styles.css) and the menu is never touched.
-      if (moving && innerWidth < 761 && doc.startViewTransition && !reducedMotion() && document.visibilityState === 'visible') {
+      // Not inside another app's frame (the Home Assistant app): there the phone's browser takes the fade's
+      // picture of the whole screen, the other app's header included, and leaves it lying over the new page,
+      // so the old page and a second header showed through the new one (the owner's phone, 2026-11-28).
+      const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
+      if (moving && !framed && innerWidth < 761 && doc.startViewTransition && !reducedMotion() && document.visibilityState === 'visible') {
         // A browser can drop a fade (the app went to the background, say) without
         // switching the page, so the switch is made anyway if it hasn't happened shortly.
         let switched = false;

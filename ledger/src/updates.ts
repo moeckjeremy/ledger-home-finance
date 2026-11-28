@@ -22,6 +22,7 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 
 export const UPDATES: [date: string, items: string[]][] = [
   ['2026-11-28', [
+    'Fixed in the Home Assistant phone app: the page you left no longer shows through the page you moved to.',
     'A new colourway in Appearance, Copper: a night-blue page with a copper accent.',
     'Your team as the look: Settings, Appearance, "Team Theme". Type your team, pick it from the logos shown (or upload one), and Ledger takes on its colours, with the logo behind the page and in the side menu.',
     'Reports has "Where each dollar goes": each kind of spending as a share of the month\'s income, with the last six months side by side.',
