@@ -6,7 +6,7 @@ import { EmojiPick } from '../icons';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff } from '../lib';
-import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture } from '../ui';
+import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck } from '../ui';
 import type { SheetItem } from '../ui';
 
 // Payment apps and checks cover many unrelated things (a haircut one week,
@@ -107,9 +107,9 @@ function AddForm({ cats, accounts, onAdded, onClose, onNewCategory, start = 'out
         <label>Note<input type="text" value={f.notes} onChange={set('notes')} placeholder="Split with Sam" /></label>
       </div>
       {dir === 'in' && chosen?.kind === 'expense' && <p className="sub">Filed under {chosen.name}, this counts against that spending, the way a refund or a reimbursement should. Pay goes under Income.</p>}
-      {dir === 'in' && chosen?.key === 'Deposit' && <p className="sub">A plain deposit: it doesn't count as income or as spending. Use it for a gift, card rewards, money you moved, or anything you're unsure of. Choose Income for pay, or a spending category for a refund or reimbursement.</p>}
-      {willWait && dir === 'out' && <p className="sub">The bank will list this purchase itself in a day or two. Until then it shows as waiting for the bank, and the bank's entry replaces it, keeping your category and note. It doesn't change the account balance.</p>}
-      {willWait && dir === 'in' && <p className="sub">The bank will list this deposit itself in a day or two. Until then it shows as waiting for the bank and counts toward your checking estimate; the bank's entry then replaces it, keeping your category and note. If the bank holds part of a deposit, the estimate runs ahead until the hold clears.</p>}
+      {dir === 'in' && chosen?.key === 'Deposit' && <Tuck q="What a plain deposit is">A plain deposit: it doesn't count as income or as spending. Use it for a gift, card rewards, money you moved, or anything you're unsure of. Choose Income for pay, or a spending category for a refund or reimbursement.</Tuck>}
+      {willWait && dir === 'out' && <Tuck q="What happens when the bank lists it">The bank will list this purchase itself in a day or two. Until then it shows as waiting for the bank, and the bank's entry replaces it, keeping your category and note. It doesn't change the account balance.</Tuck>}
+      {willWait && dir === 'in' && <Tuck q="What happens when the bank lists it">The bank will list this deposit itself in a day or two. Until then it shows as waiting for the bank and counts toward your checking estimate; the bank's entry then replaces it, keeping your category and note. If the bank holds part of a deposit, the estimate runs ahead until the hold clears.</Tuck>}
       {err && <p className="error" role="alert">{err}</p>}
       <div className="add-actions">
         <button type="submit" className="primary">{dup ? 'Add anyway' : dir === 'in' ? 'Add deposit' : 'Add transaction'}</button>
@@ -241,7 +241,7 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
         {!rows && <button className="link" title="On this device. Nothing changes: they simply stay in Other." onClick={() => hideFor(36500)}>Hide for good</button>}
       </div>
       {shops && !rows && <>
-        <p className="sub">Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the <b>Save</b> button that appears beside it (or <b>Save all</b> once you've chosen several), and the shop turns into a green check mark saying where it went.</p>
+        <Tuck q="How this list works">Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the <b>Save</b> button that appears beside it (or <b>Save all</b> once you've chosen several), and the shop turns into a green check mark saying where it went.</Tuck>
         {shops.length === 0 && <p className="sub">Nothing is left in Other.</p>}
         {allButton}
         {shops.map((sh) => sh.filed ? (
@@ -372,20 +372,23 @@ const shrink = shrinkPicture;
  */
 /**
  * While a picture is being read: the CFO's owl looking over a receipt (2026-11-27, the owner's idea on the
- * way home from a shop). The owl's own reading motion is the only thing that moves; the receipt is a still
- * drawing, in keeping with going easy on a phone.
+ * way home from a shop). Since 2026-11-29 he holds the sheet in his wings (the picture just taken, shrunk) and reads it line by
+ * line; when the reading comes back he looks up and a check mark lands. Small transforms only, no blur.
  */
-function OwlReading() {
+function OwlReading({ picture, done }: { picture: string; done: boolean }) {
+  // Inside the iPhone app the phone gives its small "done" tap as he looks up.
+  useEffect(() => {
+    // The iPhone and Mac apps listen for this and play the payment chime; a browser does nothing with it.
+    if (done) dispatchEvent(new Event('ledger-receipt-read'));
+    if (!done || !(window as any).ledgerApp) return;
+    try { (window as any).webkit?.messageHandlers?.ledger?.postMessage({ type: 'haptic', kind: 'success' }); } catch { /* not in the app */ }
+  }, [done]);
   return (
     <div className="owl-reading" role="status">
       <span className="owl-reading-art">
-        <CfoOwl size={84} thinking />
-        <svg className="owl-receipt" viewBox="0 0 40 56" width="40" height="56" aria-hidden="true">
-          <path d="M3 2h34v50l-5-3-6 3-6-3-6 3-6-3-5 3z" fill="#fff" stroke="#c9ccd6" strokeWidth="1.5" strokeLinejoin="round" />
-          <path d="M9 12h22M9 19h16M9 26h22M9 33h12M9 41h22" stroke="#9aa0ad" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <CfoOwl size={150} reading done={done} paper={picture} />
       </span>
-      <span>Your CFO is reading your receipt<span className="cfo-dots"><i /><i /><i /></span></span>
+      {done ? <span>Got it</span> : <span>Your CFO is reading your receipt<span className="cfo-dots"><i /><i /><i /></span></span>}
     </div>
   );
 }
@@ -477,12 +480,20 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
   const [rows, setRows] = useState<any[] | null>(null);
   // The picture just read. A receipt's picture is kept with its purchase; a bank screenshot's is not.
   const [picture, setPicture] = useState('');
+  // After a reading comes back the owl looks up and a check mark lands, then the sentence takes its place.
+  const [settled, setSettled] = useState(true);
+  useEffect(() => {
+    if (!rows || settled) return;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const t = setTimeout(() => setSettled(true), still ? 0 : 1250);
+    return () => clearTimeout(t);
+  }, [rows, settled]);
   const keep = (id: number) => api(`/api/transactions/${id}/receipt`, { method: 'POST', body: { image: picture } }).catch(() => {});
   const { data: ai } = useData<any>('/api/recap/settings');
 
   const read = async (file: Blob | null | undefined) => {
     if (!file || busy) return;
-    setErr(''); setRows(null); setBusy(true);
+    setErr(''); setRows(null); setSettled(false); setBusy(true);
     try {
       const image = await shrink(file).catch(() => { throw new Error("That file isn't a picture the app can read. Use a PNG or JPEG screenshot."); });
       setPicture(image);
@@ -594,10 +605,10 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
             )}
           </div>
           {!rows && !busy && <p className="sub">Or copy a picture and paste it here.</p>}
-          {busy && !rows && <OwlReading />}
         </>
       )}
-      {rows && <ReadSummary rows={rows} cats={cats} account={accounts.find((a) => String(a.id) === accountId)?.name || ''} />}
+      {((busy && !rows) || (rows && !settled)) && <OwlReading picture={picture} done={!!rows} />}
+      {rows && settled && <ReadSummary rows={rows} cats={cats} account={accounts.find((a) => String(a.id) === accountId)?.name || ''} />}
       {rows && rows.length === 1 && <FuelAsk key={rows[0].merchant + rows[0].date} row={rows[0]} cats={cats} />}
       {rows && (
         <div className="scan-rows">

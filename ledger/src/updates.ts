@@ -21,6 +21,16 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-11-29', [
+    'In the iPhone app, "Did you pay it?" can record a bill from a savings account or a card instead of checking, and remember that account for the bill.',
+    'Reading a receipt: your CFO now holds your picture in his wings and reads it line by line, then looks up when he has it.',
+    'Your CFO has been redrawn: a hand-drawn owl with feathers, amber eyes and half-moon reading glasses.',
+    'Fixed: on an iPhone, iPad or in Safari, with Ledger at a plain home-network address, the page reloaded itself after every page change. Pages jumped, the tour ended by itself, and a receipt photographed from the dashboard could be lost.',
+    'Tidier pages: several long explanations now sit behind a small "?" that unfolds them when you want them.',
+    'Fixed: on a phone, the red Remove choice in a row\'s menu showed as a blank red bar.',
+    'Class verification: for a side gig paid by booked classes, paste your payment page and Ledger records what each class really paid; the forecast learns from them.',
+    'A phone can be given a key of its own for a home-screen widget that shows three figures and nothing else. Settings lists and removes those phones.',
+  ]],
   ['2026-11-28', [
     'Class goal: the dashboard card for a side gig paid by booked classes now says whether the month is on target, counting days not yet open for booking at your usual pace, with each week listed and a line for next month.',
     'Appearance in Settings is regrouped: Preset Color Theme, Custom Color Theme, Holiday and Season Themes, Team Themes and Your Own Photo, each a fold. Light or dark is inside each theme it applies to, and text size, typeface and accent color have a fold of their own.',

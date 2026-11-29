@@ -367,7 +367,10 @@ export function installCashflow(app) {
     const name = String(req.body?.name || '').trim().slice(0, 120);
     const amount = round(Math.abs(Number(req.body?.amount)));
     if (!name || !(amount > 0) || amount > 1e6) return res.status(400).json({ error: "That bill can't be marked." });
-    const checking = db.prepare("SELECT id, manual FROM accounts WHERE type = 'checking' AND COALESCE(off_budget, 0) = 0 ORDER BY manual, id LIMIT 1").get();
+    // Checking unless another account is named (the "Did you pay it?" question in the iPhone app can name one).
+    const named = Number(req.body?.account_id) ? db.prepare("SELECT id, manual FROM accounts WHERE id = ? AND type IN ('checking', 'savings', 'credit')").get(Number(req.body.account_id)) : null;
+    if (Number(req.body?.account_id) && !named) return res.status(400).json({ error: 'Choose a checking, savings or card account.' });
+    const checking = named ?? db.prepare("SELECT id, manual FROM accounts WHERE type = 'checking' AND COALESCE(off_budget, 0) = 0 ORDER BY manual, id LIMIT 1").get();
     if (!checking) return res.status(400).json({ error: 'There is no checking account to put it on.' });
     const today = iso(new Date());
     if (!db.prepare("SELECT 1 FROM transactions WHERE account_id = ? AND waiting = 1 AND merchant = ? AND abs(amount + ?) < 0.005 AND date >= date(?, '-10 days')").get(checking.id, name, amount, today) && !(checking.manual && db.prepare("SELECT 1 FROM transactions WHERE account_id = ? AND merchant = ? AND abs(amount + ?) < 0.005 AND date = ?").get(checking.id, name, amount, today))) {

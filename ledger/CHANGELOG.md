@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.42
+
+- For a side gig paid by booked classes: "Class verification" on the class goal card. Paste your payment
+  details page and Ledger records what each class really paid and how it ended; the forecast learns from
+  the classes you have confirmed. A class pasted twice is counted once.
+- Groundwork for a phone app's home-screen widget: a phone can be given a key of its own that opens three
+  figures and nothing else (what is left before payday, what is in checking, the day they are for). No
+  key exists unless you make one, and Settings lists and removes them.
+- The CFO owl has been redrawn by hand: feathers, amber eyes and half-moon reading glasses. While a
+  receipt is read he holds your picture in his wings and reads it line by line, then looks up.
+- The guide and Ask your CFO now say what happens when you take cash out of a connected account.
+- A bill can remember the account it is usually paid from (checking unless chosen), used when a bill is
+  marked as paid from the phone app.
+- Fixed: in Apple's browsers (Safari, and every browser on an iPhone or iPad), with Ledger reached at a
+  plain http address on the home network, the page reloaded itself a moment after every change of page.
+  Pages jumped, the guided tour ended by itself, and a receipt photographed from the dashboard could be
+  lost before it was read. Ledger now changes page in a way that browser does not reload for.
+- Fixed: on a phone, the red Remove choice in a row's menu showed as a blank red bar.
+- Fixed: in the "New in Ledger" line a comma could start a line by itself.
+- Tidier pages: several long explanations on the Dashboard, Transactions, Budgets, the bills calendar
+  and Investments now sit behind a small "?" that unfolds them when you want them.
+
 ## 0.1.41
 
 - Team Theme can use two logos. Where a team has a second mark (Notre Dame's monogram and its

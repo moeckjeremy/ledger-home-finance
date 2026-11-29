@@ -250,6 +250,11 @@ export function getRegularTransfers() {
 // household, opened in a new tab. Kept by the bill's name (as shown), so it works for bills found in
 // transactions and bills added by hand alike. https only.
 db.exec('CREATE TABLE IF NOT EXISTS bill_links (name TEXT PRIMARY KEY, url TEXT NOT NULL)');
+// The account a bill is usually paid from, when it isn't checking (2026-11-29, the owner: checking stays the
+// standard, and paying from another account can be made the standard for that bill). Keyed like the pay link.
+db.exec('CREATE TABLE IF NOT EXISTS bill_pay_from (name TEXT PRIMARY KEY, account_id INTEGER NOT NULL)');
+/** An account a bill can be recorded as paid from: checking, savings or a credit card. */
+export const payFromAccount = (id) => db.prepare("SELECT id, name, type, manual FROM accounts WHERE id = ? AND type IN ('checking', 'savings', 'credit')").get(Number(id) || 0);
 const linkKey = (name) => String(name || '').trim().toLowerCase();
 export function cleanPayLink(text) {
   let t = String(text || '').trim();
@@ -267,6 +272,8 @@ export function movePayLink(from, to) {
   if (!row) return;
   db.prepare('DELETE FROM bill_links WHERE name = ?').run(a);
   db.prepare('INSERT OR REPLACE INTO bill_links (name, url) VALUES (?, ?)').run(b, row.url);
+  const paidFrom = db.prepare('SELECT account_id FROM bill_pay_from WHERE name = ?').get(a);
+  if (paidFrom) { db.prepare('DELETE FROM bill_pay_from WHERE name = ?').run(a); db.prepare('INSERT OR REPLACE INTO bill_pay_from (name, account_id) VALUES (?, ?)').run(b, paidFrom.account_id); }
 }
 
 export function getRecurrings() {
@@ -282,7 +289,9 @@ export function getRecurrings() {
   const links = new Map(db.prepare('SELECT name, url FROM bill_links').all().map((l) => [l.name, l.url]));
   // Amounts the household said will change from a day (server/changes.js), shown on the bill and used by the forecast.
   const ahead = changesOf('bill');
+  const froms = new Map(db.prepare('SELECT f.name, f.account_id FROM bill_pay_from f JOIN accounts a ON a.id = f.account_id').all().map((f) => [f.name, f.account_id]));
   return [...manual, ...found].map((r) => (links.has(linkKey(r.name)) ? { ...r, pay_url: links.get(linkKey(r.name)) } : r))
+    .map((r) => (froms.has(linkKey(r.name)) ? { ...r, pay_from: froms.get(linkKey(r.name)) } : r))
     .map((r) => (ahead.has(billRef(r.name)) ? { ...r, changes: ahead.get(billRef(r.name)) } : r));
 }
 
@@ -307,6 +316,16 @@ export function installRecurring(app) {
     if (!url) db.prepare('DELETE FROM bill_links WHERE name = ?').run(name);
     else db.prepare('INSERT OR REPLACE INTO bill_links (name, url) VALUES (?, ?)').run(name, url);
     res.json({ ok: true, url });
+  });
+  // The account a bill is usually paid from. Nothing (or 0) puts it back to checking.
+  app.put('/api/bills/pay-from', (req, res) => {
+    const name = linkKey(req.body?.name);
+    if (!name || name.length > 120) return res.status(400).json({ error: "That bill can't be given an account." });
+    if (!Number(req.body?.account_id)) { db.prepare('DELETE FROM bill_pay_from WHERE name = ?').run(name); return res.json({ ok: true, account_id: null }); }
+    const account = payFromAccount(req.body.account_id);
+    if (!account) return res.status(400).json({ error: 'Choose a checking, savings or card account.' });
+    db.prepare('INSERT OR REPLACE INTO bill_pay_from (name, account_id) VALUES (?, ?)').run(name, account.id);
+    res.json({ ok: true, account_id: account.id });
   });
   app.post('/api/recurrings', (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 80);

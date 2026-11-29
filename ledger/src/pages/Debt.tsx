@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setPage } from '../base';
 import { celebrate, noteQuietly, once } from '../celebrate';
 import { api, cents, duration, money, monthsFromNow, useData, useGig } from '../lib';
 import { Fold, Logo, NumField, Skeleton } from '../ui';
@@ -150,7 +151,7 @@ function Forgiveness({ d, save }: { d: any; save: (id: number, key: string) => (
 function PaidSoFar({ d }: { d: any }) {
   const p = d.paid;
   const month = new Date().toLocaleDateString(undefined, { month: 'long' });
-  const pay = () => { try { sessionStorage.setItem('ledger-pay-debt', String(d.id)); } catch { /* private window */ } location.hash = '#transactions/transfer'; };
+  const pay = () => { try { sessionStorage.setItem('ledger-pay-debt', String(d.id)); } catch { /* private window */ } setPage('#transactions/transfer'); };
   return (
     <div className="debt-paid">
       {p.count > 0 ? (

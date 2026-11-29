@@ -2,7 +2,7 @@ import { CatIcon, EmojiPick } from '../icons';
 import { useEffect, useState } from 'react';
 import { api, budgetStartDay, currentPeriod, forgetLoaded, money, monthLong, periodLong, useData } from '../lib';
 import { BudgetMonth, budgetDayWords } from '../BudgetMonth';
-import { Fold, Meter, Modal, More, Skeleton } from '../ui';
+import { Fold, Meter, Modal, More, Skeleton, Tuck } from '../ui';
 import { BudgetSuggest } from './Setup';
 import { ZeroGuide } from './ZeroGuide';
 
@@ -234,7 +234,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
   const [note, setNote] = useState('');
   if (error) return <p className="error">{error}</p>;
   if (!s) return <Skeleton tiles={0} cards={2} rows={6} />;
-  const suggest = <section className="card"><div className="card-head"><h2>Suggested budgets</h2></div><p className="sub first">Ledger can suggest an amount for each category from what you've really spent over the last few months, or from your take-home pay if it hasn't seen a full month yet. You check them before anything changes.</p><BudgetSuggest onApplied={reload} /></section>;
+  const suggest = <section className="card"><div className="card-head"><h2>Suggested budgets</h2></div><Tuck q="Where the suggestions come from">Ledger can suggest an amount for each category from what you've really spent over the last few months, or from your take-home pay if it hasn't seen a full month yet. You check them before anything changes.</Tuck><BudgetSuggest onApplied={reload} /></section>;
   // Removing a category moves whatever was filed in it to Other, so nothing is lost.
   const removeCategory = async (c: any) => {
     if (!confirm(`Remove "${c.name}"? Everything filed in it moves to Other and its history is lost. (Merge or Hide would keep it.) This can't be undone.`)) return;
@@ -366,8 +366,10 @@ export default function Budgets({ month: chosen }: { month: string }) {
         </section>
       )}
       <section className="card">
-        {zeroNow ? <p className="sub" style={{ margin: 0 }}>The box on the right is what each category is given <b>this month</b>. It saves when you leave the field. Each bar shows what the category has to spend: this month's amount plus whatever it had left from before.</p> : <p className="sub" style={{ margin: 0 }}>Change a monthly amount on the right. It saves when you leave the field. <b>Carry over</b> moves whatever is left at the end of a month into the next one, which suits things you save up for, such as clothing, gifts or car repairs.</p>}
+        <Tuck q="How this page works">
+          {zeroNow ? <p className="sub" style={{ margin: 0 }}>The box on the right is what each category is given <b>this month</b>. It saves when you leave the field. Each bar shows what the category has to spend: this month's amount plus whatever it had left from before.</p> : <p className="sub" style={{ margin: 0 }}>Change a monthly amount on the right. It saves when you leave the field. <b>Carry over</b> moves whatever is left at the end of a month into the next one, which suits things you save up for, such as clothing, gifts or car repairs.</p>}
         <p className="sub" style={{ margin: '6px 0 0' }}>{'The arrows (or "⋯" on a phone) move a category up or down. '}<b>Organize</b>{' does the rest: rename, regroup, merge, hide, leave out of the budget, or remove. '}<button className="link" data-go="cat-group" onClick={newGroup}>Make a group of your own</button></p>
+        </Tuck>
         {groups.map((g, gi) => (
           <div key={g.id ? `g${g.id}` : g.title}>
             <div className="group-head">

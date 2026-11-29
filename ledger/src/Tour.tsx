@@ -1,4 +1,4 @@
-import { at } from './base';
+import { at, setPage } from './base';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -141,7 +141,7 @@ export default function Tour() {
     addMenu(false);
     setN(null); setBox(null); setPos(null);
     try { localStorage.setItem('ledger-tour-seen', '1'); } catch { /* private window */ }
-    if (home && location.hash.slice(1).split('/')[0] !== 'dashboard') location.hash = '#dashboard';
+    if (home && location.hash.slice(1).split('/')[0] !== 'dashboard') setPage('#dashboard');
   }, []);
   const go = useCallback((to: number) => {
     addMenu(false);
@@ -158,7 +158,7 @@ export default function Tour() {
     const stop = STOPS[n];
     let stopped = false, tries = 0;
     const timers: number[] = [];
-    if (stop.page && location.hash.slice(1).split('/')[0] !== stop.page) location.hash = `#${stop.page}`;
+    if (stop.page && location.hash.slice(1).split('/')[0] !== stop.page) setPage(`#${stop.page}`);
     const look = () => {
       if (stopped) return;
       if (stop.open === 'add') addMenu(true);

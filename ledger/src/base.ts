@@ -10,3 +10,34 @@ if (BASE) {
   const plain = window.fetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => plain(typeof input === 'string' ? at(input) : input, init)) as typeof window.fetch;
 }
+
+/**
+ * Move to one of Ledger's pages ("#budgets", "#transactions/scan").
+ *
+ * Ledger's pages are named by what follows the "#" in the address. Setting `location.hash`, or
+ * following a link to "#budgets", is treated by the browser as a small navigation, and Apple's web
+ * engine (Safari, every iPhone browser, the iPhone and Mac apps) answers that by fetching the whole
+ * page again a moment later when Ledger is reached at a plain-http address on a home network: pages
+ * jumped, the tour ended by itself, and a receipt scanned from the dashboard was lost (the owner's
+ * Mac and phone, 2026-11-29). Changing the address through the browser's history is not a navigation,
+ * so nothing is fetched. The page is then told in the usual way, with a `hashchange` event, so every
+ * listener in the app works as before. **Use this, never `location.hash = ...`.**
+ */
+export function setPage(hash: string) {
+  const to = hash.startsWith('#') ? hash : `#${hash}`;
+  if ((to === '#' ? '' : to) === location.hash) return;
+  const from = location.href;
+  try { history.pushState(null, '', to === '#' ? location.pathname + location.search : to); }
+  catch { location.hash = to; return; }   // a browser that refuses: the old way still works
+  dispatchEvent(new HashChangeEvent('hashchange', { oldURL: from, newURL: location.href }));
+}
+
+// A click on any link to one of Ledger's own pages goes the same way. Links that something else has
+// already handled, that open elsewhere, or that are clicked with a key held (a new tab) are left alone.
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const link = (e.target as Element | null)?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
+  if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+  e.preventDefault();
+  setPage(link.getAttribute('href') || '#');
+});

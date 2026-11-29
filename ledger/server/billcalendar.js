@@ -55,7 +55,7 @@ export function billCalendar(month) {
     on.set(date, [...(on.get(date) || []), changed != null ? { ...rest, amount: round(changed), estimate: false, changed: true } : rest]);
   };
   for (const r of getRecurrings()) {
-    const item = { name: r.name, amount: round(r.amount), estimate: !!r.variable || (!!r.seasonal && !r.known), icon: r.icon || '', pay_url: r.pay_url || '', ahead: new Map([['0', r.changes || []]]) };
+    const item = { name: r.name, amount: round(r.amount), estimate: !!r.variable || (!!r.seasonal && !r.known), icon: r.icon || '', pay_url: r.pay_url || '', pay_from: r.pay_from || 0, ahead: new Map([['0', r.changes || []]]) };
     if (r.every_unit) { for (const d of occurrences(r, first, last)) put(d, item); continue; }
     if (r.month && r.month !== mo) continue;
     if (r.next && r.next.slice(0, 7) === month) { put(r.next, item); continue; }

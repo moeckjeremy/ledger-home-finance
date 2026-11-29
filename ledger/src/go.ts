@@ -12,6 +12,7 @@
 // Controls a link lands on carry a `data-go` name. When one is renamed or moved, keep its name, or change
 // the entry in GO below.
 import type { MouseEvent } from 'react';
+import { setPage } from './base';
 
 export type Go = { page?: string; fold?: string | string[]; at?: string; open?: 'cfo' };
 
@@ -49,7 +50,7 @@ export function goTo(go: Go) {
     } catch { /* private window: the sections are still asked to open below */ }
   }
   const here = location.hash.slice(1).split('/')[0] || 'dashboard';
-  if (go.page && here !== go.page) location.hash = `#${go.page}`;
+  if (go.page && here !== go.page) setPage(`#${go.page}`);
   if (go.open === 'cfo') dispatchEvent(new Event('ledger-cfo'));
   const unfold = () => folds.forEach((f) => dispatchEvent(new CustomEvent('ledger-fold-open', { detail: f })));
   unfold();

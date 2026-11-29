@@ -1,11 +1,12 @@
 import { Hint } from '../GoLinks';
+import { setPage } from '../base';
 import { goTo, jump } from '../go';
 import { setTaxes, useTaxes } from '../lib';
 const NOT_US = 'not-us';
 import { StateMap } from '../StateMap';
 import { useEffect, useRef, useState } from 'react';
 import { api, cents, money, pct, useData } from '../lib';
-import { NumField, Skeleton, Fold, Modal, openFold } from '../ui';
+import { NumField, Skeleton, Fold, Modal, openFold, Tuck } from '../ui';
 import { FederalParts, TaxMore, TaxPack, WhereToFind } from './TaxMore';
 import { TaxHints } from './TaxHints';
 
@@ -606,7 +607,7 @@ export default function Taxes() {
           <h2>Choose your state</h2>
           <p className="sub first">Ledger works out an estimate of this year's federal and state income tax. It needs to know which state you live in before it shows anything here. You can change it later under "Your household".</p>
           <ChooseState onPick={(code) => save('tax_state')(code)} />
-          <p className="sub state-not-us">Not in the United States? Ledger's tax estimate only covers US federal and state income tax. <button type="button" className="link" onClick={() => { setTaxes(false); location.hash = '#dashboard'; }}>Switch the tax section off</button> and it leaves the menu; you can switch it back on in <a href="#connections" onClick={jump({ page: 'connections', fold: 'taxes-on' })}>Settings, "Tax section"</a>.</p>
+          <p className="sub state-not-us">Not in the United States? Ledger's tax estimate only covers US federal and state income tax. <button type="button" className="link" onClick={() => { setTaxes(false); setPage('#dashboard'); }}>Switch the tax section off</button> and it leaves the menu; you can switch it back on in <a href="#connections" onClick={jump({ page: 'connections', fold: 'taxes-on' })}>Settings, "Tax section"</a>.</p>
         </section>
       </div>
     );
@@ -869,8 +870,11 @@ export default function Taxes() {
       </Fold>
 
       <p className="fine">
-        An estimate for tax year {t.year}, not tax advice. It counts what you've entered on this page and nothing else. {isAR ? "For Arkansas it leaves out the low-income tables, the child care credit and the small credit for incomes under about $27,600, so a low Arkansas figure may really be lower still. Federal figures are from IRS Rev. Proc. 2025-32; Arkansas figures are from the state's 2026 estimated tax worksheet (top rate 3.7%)." : noState ? `Federal figures are from IRS Rev. Proc. 2025-32. ${ST} has no income tax on wages; any city or county tax where you live is not counted.` : `Federal figures are from IRS Rev. Proc. 2025-32. The ${ST} figure is a simpler estimate: its rates, standard deduction and personal exemptions from the Tax Foundation's table of state taxes as of January 1, 2026, applied to your federal income. It leaves out city, county and school district income taxes, ${ST}'s own credits and subtractions, how it treats pensions and retirement withdrawals (counted in full; Social Security is not counted), deductions that shrink as income rises, and a head of household's own brackets. Treat it as a rough figure.`} Check with a tax preparer before relying on it.
+        An estimate for tax year {t.year}, not tax advice. It counts what you've entered on this page and nothing else.
       </p>
+      <Tuck q="What this estimate leaves out">
+        {isAR ? "For Arkansas it leaves out the low-income tables, the child care credit and the small credit for incomes under about $27,600, so a low Arkansas figure may really be lower still. Federal figures are from IRS Rev. Proc. 2025-32; Arkansas figures are from the state's 2026 estimated tax worksheet (top rate 3.7%)." : noState ? `Federal figures are from IRS Rev. Proc. 2025-32. ${ST} has no income tax on wages; any city or county tax where you live is not counted.` : `Federal figures are from IRS Rev. Proc. 2025-32. The ${ST} figure is a simpler estimate: its rates, standard deduction and personal exemptions from the Tax Foundation's table of state taxes as of January 1, 2026, applied to your federal income. It leaves out city, county and school district income taxes, ${ST}'s own credits and subtractions, how it treats pensions and retirement withdrawals (counted in full; Social Security is not counted), deductions that shrink as income rises, and a head of household's own brackets. Treat it as a rough figure.`} Check with a tax preparer before relying on it.
+      </Tuck>
     </div>
   );
 }

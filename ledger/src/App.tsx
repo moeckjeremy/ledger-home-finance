@@ -1,4 +1,6 @@
 import { WeekTip } from './WeekTip';
+import { setPage as goPage } from './base';
+import { PayAsk } from './PayAsk';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
 import { teamLogo, teamArt, activeTeam } from './team';
 import { OwedNotice } from './pages/GigPay';
@@ -172,7 +174,7 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
     setOpen(false);
     // Already on the page: ask it to open the form. Otherwise go there, and it opens on arrival.
     if (onTransactions) dispatchEvent(new CustomEvent('ledger-add', { detail: what }));
-    else location.hash = `#transactions/${what}`;
+    else goPage(`#transactions/${what}`);
     scrollTo({ top: 0, behavior: 'smooth' });
   };
   // "Read a receipt" (first called "Take a photo"; the owner renamed both the same day, and "Read a screenshot" became "Upload a receipt", for a picture already on the device) opens the phone's camera at once (it has to happen inside the tap itself, so the
@@ -181,17 +183,45 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
   // computer has no camera to open this way.
   const camera = useRef<HTMLInputElement>(null);
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const snapped = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const arrived = (file: Blob) => {
     busyFor(60_000);
-    if (!file) return;
     handoff.photo = file;
     setOpen(false);
     if (onTransactions) dispatchEvent(new CustomEvent('ledger-add', { detail: 'scan' }));
-    else location.hash = '#transactions/scan';
+    else goPage('#transactions/scan');
     setTimeout(() => dispatchEvent(new Event('ledger-photo')), 60);
     scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const snapped = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) arrived(file); else busyFor(60_000);
+  };
+  // Inside the iPhone app, "Read a receipt" opens Apple's document scanner, which finds the receipt's
+  // edges, straightens it and crops the table away. The app hands the picture back as `ledger-scanned`.
+  // Anywhere else (and in an app without the scanner) the phone's ordinary camera opens as before.
+  const scanner = () => ((window as any).ledgerApp?.scanner ? (window as any).webkit?.messageHandlers?.ledger : null);
+  const arrivedRef = useRef(arrived); arrivedRef.current = arrived;
+  useEffect(() => {
+    const got = (e: Event) => {
+      const image = String((e as CustomEvent).detail?.image || '');
+      const at = image.indexOf('base64,');
+      if (at < 0) return;
+      try {
+        const raw = atob(image.slice(at + 7));
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        arrivedRef.current(new Blob([bytes], { type: 'image/jpeg' }));
+      } catch { /* not a picture after all */ }
+    };
+    addEventListener('ledger-scanned', got);
+    return () => removeEventListener('ledger-scanned', got);
+  }, []);
+  const photo = (e: React.MouseEvent) => {
+    busyFor(180_000);
+    const app = scanner();
+    if (!app) return;
+    try { app.postMessage({ type: 'scan-receipt' }); e.preventDefault(); } catch { /* fall back to the camera */ }
   };
   return (
     <div className="fab-wrap">
@@ -200,7 +230,7 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
       {open && (
         <div className="fab-menu">
           {/* A real label around the file box: the phone opens the camera from the tap itself, with no script in between (a scripted click on a hidden box didn't open it on the owner's iPhone). */}
-          {touch && <label className="fab-photo" htmlFor="ledger-camera" onClick={() => busyFor(180_000)}>Read a receipt</label>}
+          {touch && <label className="fab-photo" htmlFor="ledger-camera" onClick={photo}>Read a receipt</label>}
           <a href="#transactions/scan" onClick={go('scan')}>Upload a receipt</a>
           <a href="#transactions/add" onClick={go('add')}>Add a purchase</a>
           <a href="#transactions/deposit" onClick={go('deposit')}>Add a deposit</a>
@@ -326,7 +356,9 @@ export default function App() {
   // Only for a real open. A reload in the middle of use (the phone dropping the page while the camera was
   // up, or an update arriving as you move between pages) goes straight back to the app: the owner saw the
   // logo play after photographing a receipt.
-  const [opening, setOpening] = useState(() => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches && !midSession());
+  const [opening, setOpening] = useState(() => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches && !midSession()
+    // Ledger's iPhone app plays its own opening over the page as it loads, so the page leaves its out.
+    && !(window as any).ledgerApp?.intro);
   // The app waits for the drawing to finish. Started together, the phone was too busy building the
   // dashboard to draw the logo's frames: it showed the finished logo, or only a glimpse of it.
   const [started, setStarted] = useState(!opening);
@@ -512,7 +544,7 @@ function StatementReminder({ due }: { due?: { id: number; name: string; expected
   const list = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
   const go = () => {
     try { sessionStorage.setItem('ledger-upload-debt', '1'); } catch { /* private window: the page still opens */ }
-    if (location.hash === '#debt') dispatchEvent(new Event('ledger-upload-debt')); else location.hash = '#debt';
+    if (location.hash === '#debt') dispatchEvent(new Event('ledger-upload-debt')); else goPage('#debt');
   };
   return (
     <div className="bank-attention" role="status">
@@ -539,7 +571,7 @@ function StubReminder({ r }: { r?: StubNeed | null }) {
       localStorage.setItem('ledger-folds', JSON.stringify({ ...JSON.parse(localStorage.getItem('ledger-folds') || '{}'), 'tax-stubs': true }));
       sessionStorage.setItem('ledger-stub-open', r.people[0].who === 'spouse' ? 'spouse' : 'you');
     } catch { /* private window: the page still opens */ }
-    location.hash = '#taxes';
+    goPage('#taxes');
   };
   return (
     <div className="bank-attention" role="status">
@@ -826,6 +858,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       <LogoDialog />
       <IconDialog />
       <UndoToast />
+      <PayAsk />
       <Tour />
 
       {cfoEver && (

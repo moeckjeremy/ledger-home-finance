@@ -4,7 +4,7 @@
 import { GO, goTo } from '../go';
 import { useState } from 'react';
 import { api, cents, dayLong, dayShort, forgetLoaded, money, useData } from '../lib';
-import { Fold, MoneyInput } from '../ui';
+import { Fold, MoneyInput, Tuck } from '../ui';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -194,7 +194,7 @@ function OneGig({ g, ha, took }: { g: any; ha: { id: string; name: string }[]; t
             </div>
           ))}
           {got.length > 0 && <p className="sub">Paid lately: {got.slice(0, 5).map((j: any) => `${j.name} (${money(j.amount)})`).join(', ')}.</p>}
-          <p className="sub">When a deposit close to a job's amount arrives and is filed as {g.name}, Ledger checks the job off by itself, as long as there is only one job it could be. If it could be more than one, it asks you here.</p>
+          <Tuck q="How a job is checked off by itself">When a deposit close to a job's amount arrives and is filed as {g.name}, Ledger checks the job off by itself, as long as there is only one job it could be. If it could be more than one, it asks you here.</Tuck>
           <h4>Weeks with no job typed in</h4>
           <p className="sub">So the forecast doesn't show you earning nothing once your typed jobs run out, it uses an estimate for any week or month without one.</p>
           {roughFields}

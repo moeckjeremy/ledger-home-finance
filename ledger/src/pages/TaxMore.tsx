@@ -2,7 +2,7 @@ import { jump } from '../go';
 import { at } from '../base';
 import { useState } from 'react';
 import { api, cents, money, useData } from '../lib';
-import { Modal, NumField, pickReceipt, shrinkPicture } from '../ui';
+import { Modal, NumField, pickReceipt, shrinkPicture, Tuck } from '../ui';
 
 // "More about your household" on the Taxes page (added 2026-11-18): everything the tax estimate can
 // take into account beyond the main salaries. All of it is optional and kept in one setting,
@@ -103,7 +103,7 @@ export function TaxMore({ t, reload }: { t: any; reload: () => void }) {
       </Part>
 
       <Part title="Children and other dependents" summary={m.dependents.length ? `${m.dependents.length} listed` : Number(t.settings.kids) > 0 ? `${t.settings.kids} under 17 (ages not entered)` : 'None'}>
-        <p className="sub">The credit depends on age: $2,200 for a child under 17, $500 for an older child or another dependent such as a parent you support. Children under 13 count for the child care credit, and children under 19 (under 24 if a student) for the earned income credit. Once anyone is listed here, this list is used in place of "Children under 17" above.</p>
+        <Tuck q="How the credit depends on age">The credit depends on age: $2,200 for a child under 17, $500 for an older child or another dependent such as a parent you support. Children under 13 count for the child care credit, and children under 19 (under 24 if a student) for the earned income credit. Once anyone is listed here, this list is used in place of "Children under 17" above.</Tuck>
         {m.dependents.map((x: any, i: number) => (
           <div key={i} className="row">
             <span className="grow">{x.kind === 'child' ? 'Child' : 'Other dependent'}, born {x.born}<small>Age {age(x.born)} at the end of {t.year}{x.student ? ' · full-time student' : ''}</small></span>
@@ -120,7 +120,7 @@ export function TaxMore({ t, reload }: { t: any; reload: () => void }) {
       </Part>
 
       <Part title="Other jobs this year" summary={m.jobs.length ? `${m.jobs.length} more, ${money(m.jobs.reduce((a: number, j: any) => a + j.wages, 0))}` : 'None'}>
-        <p className="sub">If someone changed jobs or has a second one, the salary boxes above should hold what the main job pays <b>in this calendar year</b>, and each other job goes here with what it paid or will pay this year. A pay stub's year-to-date figure is the easy source.</p>
+        <Tuck q="When someone has more than one job">If someone changed jobs or has a second one, the salary boxes above should hold what the main job pays <b>in this calendar year</b>, and each other job goes here with what it paid or will pay this year. A pay stub's year-to-date figure is the easy source.</Tuck>
         {m.jobs.map((x: any, i: number) => (
           <div key={i} className="row">
             <span className="grow">{x.name || 'Another job'}<small>{two ? (x.who === 'spouse' ? "Spouse's" : 'Yours') + ' · ' : ''}{money(x.wages)} this year{x.pretax ? ` · ${money(x.pretax)} pre-tax` : ''}</small></span>
@@ -156,7 +156,7 @@ export function TaxMore({ t, reload }: { t: any; reload: () => void }) {
       </Part>
 
       <Part title="Marketplace health insurance" summary={m.market.benchmark_month > 0 ? 'Entered' : 'Not used'}>
-        <p className="sub">Only for insurance bought through HealthCare.gov. The help with premiums is settled on the tax return: earn more than expected and some is paid back, earn less and you get more. For {t.year} there is no help at all above four times the poverty line.</p>
+        <Tuck q="Who this is for, and how it is settled">Only for insurance bought through HealthCare.gov. The help with premiums is settled on the tax return: earn more than expected and some is paid back, earn less and you get more. For {t.year} there is no help at all above four times the poverty line.</Tuck>
         <div className="add-grid">
           {MARKET.map(([k, label, hint]) => <NumField key={k} label={label} value={shown(m.market[k])} allowBlank step={k === 'months' || k === 'people' ? 1 : 10} hint={hint} onSave={group('market')(k)} />)}
         </div>
@@ -164,7 +164,7 @@ export function TaxMore({ t, reload }: { t: any; reload: () => void }) {
       </Part>
 
       <Part title="Last year's tax" summary={m.last_year_tax === '' ? 'Not entered' : money(m.last_year_tax)}>
-        <p className="sub">The "total tax" line on last year's federal return (Form 1040 line 24, or line 2 of the Form 8879 you signed to e-file). It is the whole year's tax, not what you paid when you filed. Paying at least that much during this year, through withholding and quarterly payments, avoids the IRS's underpayment penalty even if this year turns out higher.</p>
+        <Tuck q="Where to find this figure, and why it matters">The "total tax" line on last year's federal return (Form 1040 line 24, or line 2 of the Form 8879 you signed to e-file). It is the whole year's tax, not what you paid when you filed. Paying at least that much during this year, through withholding and quarterly payments, avoids the IRS's underpayment penalty even if this year turns out higher.</Tuck>
         <div className="add-grid">
           <NumField label="Total federal tax last year" value={m.last_year_tax} allowBlank step={100} onSave={(v) => put({ last_year_tax: v })} />
         </div>

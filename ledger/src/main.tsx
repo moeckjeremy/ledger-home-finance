@@ -46,6 +46,16 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 // being opened, so the phone's opening logo plays only for the second. Every file box in the app is
 // covered here, whichever page it is on.
 let touchedAt = 0;
+// Inside Ledger's iPhone app, a tap on the menu, the + button or a choice in either asks the phone
+// for its own small tap. One message to the app; nothing is drawn or changed in the page for it.
+// (This is not the Safari trick tried and removed on 2026-11-17, which flipped a hidden switch on
+// every tap and made the phone lag. Outside the app this does nothing at all.)
+addEventListener('pointerdown', (e) => {
+  const app = (window as any).webkit?.messageHandlers?.ledger;
+  if (!app || !(window as any).ledgerApp) return;
+  const hit = (e.target as HTMLElement | null)?.closest?.('.pmenu-btn, .pmenu-sheet a, .pmenu-mid, .fab, .fab-menu a, .fab-menu button, .fab-menu label, .sheet button');
+  if (hit) { try { app.postMessage({ type: 'haptic', kind: hit.matches('.pmenu-btn, .fab') ? 'medium' : 'select' }); } catch { /* not in the app */ } }
+}, { passive: true });
 addEventListener('pointerdown', () => {
   const now = Date.now();
   if (now - touchedAt < 2000) return;

@@ -746,10 +746,42 @@ html[data-season] .mail-when .days button.on:not(.primary):not(.link) { backgrou
 .demo-day small { flex: none; white-space: nowrap; }
 @media (max-width: 760px) { .demo-day { flex-wrap: wrap; } .demo-day small { flex: 1 0 100%; } }
 .bill-link input { min-width: 0; flex: 1 1 220px; }
-/* The owl reading a receipt, and what it read (2026-11-27). Only the owl's own eyes move. */
+/* The owl reading a receipt, and what it read (2026-11-27; reading line by line with the sheet in his wings since 2026-11-29). */
 .owl-reading { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 6px; color: var(--ink2); text-align: center; }
-.owl-reading-art { position: relative; display: inline-block; padding-right: 26px; }
-.owl-receipt { position: absolute; right: 0; bottom: 2px; transform: rotate(8deg); filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25)); }
+.owl-reading-art { position: relative; display: inline-block; }
+.cfo-owl .wing { transform-box: fill-box; }
+.cfo-owl .wing.l { transform-origin: 30% 0; }
+.cfo-owl .wing.r { transform-origin: 70% 0; }
+.cfo-owl.reading .wing.l { transform: rotate(-27deg); }
+.cfo-owl.reading .wing.r { transform: rotate(27deg); }
+.cfo-owl.reading .head { transform: translateY(4px); animation: owl-lines-head 3.6s linear infinite; }
+.cfo-owl.reading .pupils { animation: owl-lines 3.6s linear infinite; }
+.cfo-owl .scan { transform-box: fill-box; transform-origin: left center; animation: owl-scan 3.6s linear infinite; }
+.cfo-owl .tick { transform-box: fill-box; transform-origin: center; transform: scale(0); }
+/* Four lines: across, drop, across. On the third he stops halfway, as if a price caught his eye. */
+@keyframes owl-lines {
+  0% { transform: translate(-3px, 3px); } 22% { transform: translate(3px, 3px); }
+  25% { transform: translate(-3px, 3.7px); } 47% { transform: translate(3px, 3.7px); }
+  50% { transform: translate(-3px, 4.4px); } 58%, 66% { transform: translate(0.6px, 4.4px); } 72% { transform: translate(3px, 4.4px); }
+  75% { transform: translate(-3px, 5.1px); } 97% { transform: translate(3px, 5.1px); } 100% { transform: translate(-3px, 3px); }
+}
+@keyframes owl-lines-head {
+  0%, 21%, 29%, 46%, 54%, 71%, 79%, 96% { transform: translateY(4px); }
+  25%, 50%, 75% { transform: translateY(4.9px); } 62% { transform: translateY(4.6px) rotate(-1.5deg); } 100% { transform: translateY(3.4px); }
+}
+@keyframes owl-scan {
+  0% { transform: translateY(0) scaleX(0); opacity: 1; } 22% { transform: translateY(0) scaleX(1); opacity: 1; } 24% { opacity: 0; }
+  25% { transform: translateY(6.5px) scaleX(0); opacity: 1; } 47% { transform: translateY(6.5px) scaleX(1); opacity: 1; } 49% { opacity: 0; }
+  50% { transform: translateY(13px) scaleX(0); opacity: 1; } 58%, 66% { transform: translateY(13px) scaleX(0.6); opacity: 1; } 72% { transform: translateY(13px) scaleX(1); opacity: 1; } 74% { opacity: 0; }
+  75% { transform: translateY(19.5px) scaleX(0); opacity: 1; } 97% { transform: translateY(19.5px) scaleX(1); opacity: 1; } 100% { transform: translateY(19.5px) scaleX(1); opacity: 0; }
+}
+/* The finish: he looks up with a small nod, and a check mark lands on the sheet. */
+.cfo-owl.reading.done .head { animation: owl-look-up 0.9s ease-out forwards; }
+.cfo-owl.reading.done .pupils { animation: none; transform: none; }
+.cfo-owl.reading.done .scan { animation: none; opacity: 0; }
+.cfo-owl.reading.done .tick { animation: owl-tick 0.5s 0.15s cubic-bezier(0.3, 1.5, 0.5, 1) forwards; }
+@keyframes owl-look-up { 0% { transform: translateY(4px); } 45% { transform: translateY(-1.2px); } 70% { transform: translateY(0.9px); } 100% { transform: translateY(0); } }
+@keyframes owl-tick { from { transform: scale(0); } to { transform: scale(1); } }
 .read-summary { display: flex; align-items: flex-start; gap: 12px; margin: 12px 0 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .read-summary svg { flex: none; }
 .read-summary p { margin: 0; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
@@ -1346,6 +1378,7 @@ a.button-link:hover { border-color: var(--accent); }
 .cfo-owl.thinking .pupils { animation: owl-read 1.3s ease-in-out infinite alternate; }
 @keyframes owl-read { from { transform: translateX(-3.5px); } to { transform: translateX(3.5px); } }
 .cfo-turn.thinking .cfo-owl { margin: 0; flex: none; }
+@media (prefers-reduced-motion: reduce) { .cfo-owl.reading .head { animation: none; transform: translateY(4px); } .cfo-owl.reading .pupils { animation: none; transform: translateY(4px); } .cfo-owl .scan { animation: none; opacity: 0; } .cfo-owl.reading.done .tick { animation: none; transform: scale(1); } .cfo-owl.reading.done .head, .cfo-owl.reading.done .pupils { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cfo-owl .lids, .cfo-owl .head, .cfo-owl.thinking .pupils { animation: none; } .strip-tile, .tile { transform: none; } }
 
 /* Page changes, round two. The page area has its own name, so the browser cross-fades only that:
@@ -2236,7 +2269,9 @@ html[data-season] .seg button.on:not(.primary):not(.link) { background: var(--gl
 .sheet-head small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--ink2); overflow-wrap: anywhere; }
 .sheet-item, html[data-season] button.sheet-item:not(.primary):not(.link) { display: block; width: 100%; height: auto; min-height: 52px; padding: 9px 16px; border: 0; border-radius: 14px; background: var(--hover); color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; text-align: left; white-space: normal; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; transform: none; }
 .sheet-item small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; color: var(--ink3); }
-.sheet-item.danger, html[data-season] button.sheet-item.danger:not(.primary):not(.link) { color: var(--bad); }
+/* Red words on the sheet's own quiet button. The background is said outright: the general red
+   button (button.danger) would otherwise fill it red too, leaving red words on red. */
+.sheet-item.danger, html[data-season] button.sheet-item.danger:not(.primary):not(.link) { color: var(--bad); background: var(--hover); }
 .sheet-item.sheet-cancel, html[data-season] button.sheet-item.sheet-cancel:not(.primary):not(.link) { margin-top: 4px; background: none; border: 1px solid var(--line); text-align: center; color: var(--ink2); }
 .sheet-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; font-size: 14px; color: var(--ink2); }
 .sheet-field input { width: 84px; height: 40px; text-align: right; margin-right: 4px; }
@@ -2299,3 +2334,13 @@ html[data-season] .seg button.on:not(.primary):not(.link) { background: var(--gl
 @media (max-width: 760px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), textarea, select { font-size: 16px !important; }
 }
+
+/* An explanation behind a small "?" (Tuck in src/ui.tsx). */
+.tuck { margin: 6px 0; }
+.tuck > summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; list-style: none; color: var(--ink3); font-size: 13px; user-select: none; -webkit-user-select: none; }
+.tuck > summary::-webkit-details-marker { display: none; }
+.tuck > summary i { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); font-style: normal; font-size: 11px; font-weight: 700; color: var(--ink2); flex: none; }
+.tuck > summary:hover, .tuck[open] > summary { color: var(--ink2); }
+.tuck[open] > summary i { background: var(--accent); border-color: transparent; color: #fff; }
+.tuck > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.tuck-body { margin-top: 6px; color: var(--ink2); font-size: 13.5px; line-height: 1.5; }

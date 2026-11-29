@@ -1,7 +1,7 @@
 import { CatIcon } from '../icons';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { cents, compact, dayShort, money, monthLong, periodLong, monthShort, useData } from '../lib';
-import { Logo, TxAmount, reducedMotion } from '../ui';
+import { Logo, TxAmount, reducedMotion, Tuck } from '../ui';
 
 // The detail behind each dashboard tile, opened by clicking the tile.
 export const INSIGHTS = ['networth', 'spent', 'income', 'saved'] as const;
@@ -78,7 +78,7 @@ function Spent({ d }: { d: any }) {
           {Math.round((d.spent / (d.budget || 1)) * 100)}% of the {money(d.budget)} budget ·{' '}
           <span className={diff <= 0 ? 'good' : 'bad'}>{money(Math.abs(diff))} {diff <= 0 ? 'less' : 'more'}</span> than {d.isCurrent ? `by this point in ${prevName}` : prevName} ({money(d.spentLast)})
         </div>
-        <p className="fine">Counts purchases in spending categories, on any account, on the day they were charged. Card payments and transfers between your accounts are left out so nothing is counted twice.</p>
+        <Tuck q="What is counted">Counts purchases in spending categories, on any account, on the day they were charged. Card payments and transfers between your accounts are left out so nothing is counted twice.</Tuck>
       </section>
       <section className="card">
         <div className="card-head"><h2>By category</h2><a href="#budgets">Budgets</a></div>

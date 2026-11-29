@@ -545,6 +545,21 @@ export function UndoToast() {
     <div className="toast undo-toast" role="status"><span>{t.text}</span>{t.token && <button type="button" disabled={busy} onClick={undo}>Undo</button>}</div>, document.body);
 }
 
+/**
+ * An explanation tucked behind a small "?" (the owner, 2026-11-29: long descriptions "tucked away
+ * ... in a ? bubble"). The page shows only the bubble and a few words; a tap unfolds the rest in
+ * place. Use it for how-something-works text. Leave in the open: figures and results, warnings
+ * before something that can't be undone, and anything that says what is sent off the device.
+ */
+export function Tuck({ q, children }: { q: string; children: React.ReactNode }) {
+  return (
+    <details className="tuck">
+      <summary><i aria-hidden="true">?</i><span>{q}</span></summary>
+      <div className="tuck-body">{children}</div>
+    </details>
+  );
+}
+
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

@@ -1,4 +1,5 @@
 import { WeekTipSettings } from '../WeekTip';
+import { PhoneApp, inPhoneApp } from '../PhoneApp';
 import { GO, jump } from '../go';
 import { SettingsSearch } from '../SettingsSearch';
 import { CurrencySettings } from '../Currency';
@@ -14,7 +15,7 @@ import { AllowanceSwitch } from './Allowance';
 import { at } from '../base';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Fold, MoneyInput, NumField } from '../ui';
+import { Fold, MoneyInput, NumField, Tuck } from '../ui';
 import { StatementReader } from './Statements';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { api, cents, forgetLoaded, money, useData, useGig } from '../lib';
@@ -300,11 +301,11 @@ function Alerts() {
       <div className="add-grid"><NumField label="Tell me when checking will drop below" value={a.low} step={50} hint="Dollars, before the next payday" onSave={(v) => put({ low: Number(v) })} /></div>
       {stubs && <>
         <label className="row check"><span className="grow">Remind us to add pay stubs</span><input type="checkbox" checked={stubs.remindOn !== false} onChange={(e) => remind(e.target.checked)} /></label>
-        <p className="sub">A notice on the dashboard, and a line in the summary email about once a month, when someone with wages has no recent pay stub in for the tax estimate. Off here is off for everyone in the household, on every device.</p>
+        <Tuck q="When this reminds you">A notice on the dashboard, and a line in the summary email about once a month, when someone with wages has no recent pay stub in for the tax estimate. Off here is off for everyone in the household, on every device.</Tuck>
       </>}
       {stmts && <>
         <label className="row check"><span className="grow">Remind us to upload statements</span><input type="checkbox" checked={stmts.on !== false} onChange={(e) => remindStmts(e.target.checked)} /></label>
-        <p className="sub">A notice on the dashboard, and a line in the summary email about once a month, a few days after a debt's statement should be out and hasn't been uploaded. Ledger learns each debt's usual day from the statements already uploaded, so a debt with fewer than three says nothing. Off here is off for everyone in the household, on every device.</p>
+        <Tuck q="When this reminds you">A notice on the dashboard, and a line in the summary email about once a month, a few days after a debt's statement should be out and hasn't been uploaded. Ledger learns each debt's usual day from the statements already uploaded, so a debt with fewer than three says nothing. Off here is off for everyone in the household, on every device.</Tuck>
       </>}
       {a.now.length > 0 && <><div className="group-head"><span>True right now</span><span className="num">{a.now.length}</span></div>{a.now.map((t: string) => <p key={t} className="sub">{t}</p>)}</>}
       {(err || a.error) && <p className="error" role="alert">{err || a.error}</p>}
@@ -1456,7 +1457,7 @@ function HaSensors() {
       <h3 className="setup-sub">Numbers</h3>
       {v.sensors.filter((s: any) => !s.entity.startsWith('binary_')).map(row)}
       {err && <p className="error" role="alert">{err}</p>}
-      <p className="sub">Ledger refreshes them every five minutes. In Home Assistant they appear under Developer tools, States, and can be used in any automation as a trigger or condition. Switch one off and it reads "unavailable" until Home Assistant next restarts, then it is gone.</p>
+      <Tuck q="Using them in Home Assistant">Ledger refreshes them every five minutes. In Home Assistant they appear under Developer tools, States, and can be used in any automation as a trigger or condition. Switch one off and it reads "unavailable" until Home Assistant next restarts, then it is gone.</Tuck>
     </section>
   );
 }
@@ -1982,7 +1983,7 @@ function ApplePay() {
               {r.amount != null && <span className="num">{cents(Number(r.amount))}</span>}
             </div>
           ))}
-          <p className="sub">If a purchase isn't listed here, the phone's report never reached Ledger: the automation didn't run for that payment, the phone couldn't reach your home server at that moment, or Ledger was restarting for an update (last restart {when(data.startedAt)}). Add it with the + button; the bank's entry will still replace it.</p>
+          <Tuck q="If a purchase is missing from this list">If a purchase isn't listed here, the phone's report never reached Ledger: the automation didn't run for that payment, the phone couldn't reach your home server at that moment, or Ledger was restarting for an update (last restart {when(data.startedAt)}). Add it with the + button; the bank's entry will still replace it.</Tuck>
         </div>
       )}
       <form onSubmit={add} noValidate className="token-form">
@@ -2033,6 +2034,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
   const { data: repoStats } = useData<any>('/api/repo');
   const { data: flyStats } = useData<any>('/api/fly');
   const { data: update } = useData<any>('/api/update');
+  const { data: phoneKeys } = useData<any>('/api/glance/keys');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -2245,6 +2247,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword ? null : <Fold id="allowance" title="Allowances" note="A notebook of what you hold for each child"><AllowanceSwitch /></Fold>}
       {needsPassword ? null : <Fold id="email" title="Summary email" note="A short summary sent on the days you choose"><WeeklyEmail /></Fold>}
       {needsPassword ? null : <Fold id="alerts" title="Alerts" note="Emails when checking runs low, a bill is due or a budget tips over, and the pay stub reminder"><Alerts /></Fold>}
+      {needsPassword || auth.demo || !(inPhoneApp() || phoneKeys?.keys?.length) ? null : <Fold id="phone-app" title="iPhone app" note={phoneKeys?.keys?.length ? `The home-screen widget is on for ${phoneKeys.keys.length} phone${phoneKeys.keys.length === 1 ? '' : 's'}` : 'Put what is left before payday on your home screen'}><PhoneApp /></Fold>}
       {needsPassword ? null : <Fold id="tips" title="Feature of the week" note="One suggestion a week in the side menu, on a computer"><WeekTipSettings /></Fold>}
       {needsPassword || !auth.ingress ? null : <Fold id="ha-sensors" title="Home Assistant sensors" note="Optional: let automations react to bills, a low balance or budgets"><HaSensors /></Fold>}
       {needsPassword ? null : <Fold id="ai" title="AI recap and logos" note="Claude writes the recap, reads screenshots and finds logos"><AiRecap /></Fold>}

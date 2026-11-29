@@ -1,6 +1,7 @@
 // "When your budget month starts" (server/period.js): the day of the month a household's budget resets.
 // The 1st unless changed. Shown at the foot of the Budgets page and in Settings, "Budget month".
 import { useState } from 'react';
+import { Tuck } from './ui';
 import { api, forgetLoaded, periodLong, setBudgetDay, useData } from './lib';
 
 const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
@@ -34,7 +35,7 @@ export function BudgetMonth() {
       <p className="sub">{data.day === 1 ? 'It follows the calendar now.' : <>It starts on the {ord(data.day)} now: this month is <b>{periodLong(data.month)}</b>.</>} The day stops at the 28th so that every month has one.</p>
       {chosen !== data.day && (
         <>
-          <p className="sub"><b>What changes:</b> budgets, what's spent and left, the pace line, carry-over, planning the next month, reports by month, the recap, the summary email and budget alerts all follow the new day. A month is named for the month it starts in{chosen === 1 ? '' : `, so "November" would run from November ${chosen} to December ${chosen - 1}`}. <b>What doesn't:</b> taxes, the bills calendar, the checking forecast and net worth stay on real dates.</p>
+          <Tuck q="What follows this day, and what stays on the calendar"><b>What changes:</b> budgets, what's spent and left, the pace line, carry-over, planning the next month, reports by month, the recap, the summary email and budget alerts all follow the new day. A month is named for the month it starts in{chosen === 1 ? '' : `, so "November" would run from November ${chosen} to December ${chosen - 1}`}. <b>What doesn't:</b> taxes, the bills calendar, the checking forecast and net worth stay on real dates.</Tuck>
           <p className="sub">Earlier months are cut again at the new day, so their totals will shift a little, and categories that carry over start carrying again from this month. Nothing is deleted, and you can change it back.</p>
           <div className="add-actions"><button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : chosen === 1 ? 'Go back to the calendar month' : `Start my budget month on the ${ord(chosen)}`}</button><button disabled={busy} onClick={() => setDay(null)}>Never mind</button></div>
         </>

@@ -59,11 +59,12 @@ export function NewsNotice({ mark }: { mark?: ReactNode }) {
   return (
     <div className="bank-attention news-notice" role="status">
       <span className="grow">
-        <b className="news-lead">New in {mark || 'Ledger'}:</b>{' '}
+        <b className="news-lead">New in {mark || 'Ledger'}</b>{' '}
         {shown.map(([title, text, more], i) => (
           <span key={title}>
-            {i > 0 && (i === shown.length - 1 && news.length <= 3 ? ' and ' : ', ')}
-            {more?.go ? <button type="button" className="link" title={text} onClick={() => { newsSeen(title); goToNews(more.go!); }}>{title}</button> : <span title={text}>{title}</span>}
+            {/* A plain link, not a button: a browser treats a button as one solid box, and the comma after it could start a line. */}
+            {more?.go ? <a href="#" className="link" title={text} onClick={(e) => { e.preventDefault(); newsSeen(title); goToNews(more.go!); }}>{title}</a> : <span title={text}>{title}</span>}
+            {i < shown.length - 1 && (i === shown.length - 2 && news.length <= 3 ? ' and ' : ', ')}
           </span>
         ))}
         {news.length > 3 && ` and ${news.length - 3} more`}.

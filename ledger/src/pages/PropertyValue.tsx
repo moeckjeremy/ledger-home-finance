@@ -3,7 +3,7 @@
 // through making a free key at RentCast and giving the address, and says plainly what that sends and where.
 import { useEffect, useRef, useState } from 'react';
 import { api, dayShort, money, useData } from '../lib';
-import { Modal } from '../ui';
+import { Modal, Tuck } from '../ui';
 
 export type Way = 'hand' | 'auto' | 'dep';
 
@@ -234,7 +234,7 @@ export function PropertyValue({ a, onChanged, onClose, start }: { a: any; onChan
           </div>
           {a.dep_rate > 0 && a.dep_date ? <p className="sub good">On: {a.dep_rate}% a year{a.dep_use === 'auto' ? ' for now' : ''}, from {money(a.dep_base)} on {dayShort(a.dep_date)}.{a.dep_use && a.dep_use !== 'auto' && a.dep_use !== 'custom' ? ' That is the earlier flat rate: choose "Work the rate out for me" and Save to use its age and kind.' : ''}</p> : null}
           <Mileage id={a.id} onSaved={onChanged} />
-          <p className="sub"><b>Checking it:</b> look the vehicle up on Kelley Blue Book once or twice a year and type the figure with "Set value". The monthly lowering then carries on from there. To see how this rule compares, look up the same model one year older with about 12,000 more miles: the gap is a year of lowering.</p>
+          <Tuck q="Checking it against Kelley Blue Book"><b>Checking it:</b> look the vehicle up on Kelley Blue Book once or twice a year and type the figure with "Set value". The monthly lowering then carries on from there. To see how this rule compares, look up the same model one year older with about 12,000 more miles: the gap is a year of lowering.</Tuck>
         </>
       )}
       {a.value_note && a.value_note !== 'typed' && mode === 'auto' && <p className="error">The last monthly lookup did not work: {a.value_note}</p>}

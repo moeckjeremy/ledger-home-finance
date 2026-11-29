@@ -22,6 +22,7 @@ import { installAi } from './ai.js';
 import { installCfo } from './cfo.js';
 import { installMail } from './mail.js';
 import { installTap, installTapEndpoint, setStart } from './tap.js';
+import { installGlance, installGlanceEndpoint } from './glance.js';
 import { nameLoanPayments } from './loans.js';
 import { applyNames, installNames } from './names.js';
 import { installScan } from './scan.js';
@@ -103,8 +104,11 @@ installDemo(app);
 app.use((req, res, next) => { if (req.path === '/seasonal-backdrop.js') res.setHeader('Access-Control-Allow-Origin', '*'); next(); });
 // Apple Pay purchases posted by a phone: let in by that phone's key, not by a sign-in.
 installTapEndpoint(app);
+// The home-screen widget's few figures: let in by that phone's key, not by a sign-in.
+installGlanceEndpoint(app);
 installAuth(app);
 installTap(app);
+installGlance(app);
 installRecurring(app);
 installBillCalendar(app);
 installChanges(app);

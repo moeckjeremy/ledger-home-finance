@@ -1,7 +1,7 @@
 import { currencySymbol } from '../lib';
 import { useState } from 'react';
 import { api, dayShort, forgetLoaded, money, useData } from '../lib';
-import { Logo, MoneyInput } from '../ui';
+import { Logo, MoneyInput, Tuck } from '../ui';
 
 /**
  * Accounts page, "Investments": what each investment account holds and how its value has moved.
@@ -113,7 +113,7 @@ export function InvestmentsCard() {
   return (
     <section className="card">
       <div className="card-head"><h2>Investments</h2><span className="num">{money(data.total)}</span></div>
-      <p className="sub first">What each account holds and how its value has moved. A change in value includes money you paid in, which is shown beside it where Ledger can see it. Figures are your bank's latest, or the ones you typed, unless price look-ups are switched on below.</p>
+      <Tuck q="What these figures are">What each account holds and how its value has moved. A change in value includes money you paid in, which is shown beside it where Ledger can see it. Figures are your bank's latest, or the ones you typed, unless price look-ups are switched on below.</Tuck>
       {data.accounts.map((a: any) => <Account key={a.id} a={a} reload={reload} />)}
       <Prices onChanged={reload} />
     </section>

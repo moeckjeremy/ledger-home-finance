@@ -1,4 +1,6 @@
 import { GO, jump } from '../go';
+import { notePay } from '../PayAsk';
+import { inPhoneApp } from '../PhoneApp';
 import { useState } from 'react';
 import { api, cents, dayShort, daysUntil, money, useData } from '../lib';
 import { CategoryPicker, Logo, LogoPicker, More, Skeleton, offerUndo } from '../ui';
@@ -205,7 +207,7 @@ export default function Recurring() {
                   </form>
                 ) : (
                   <small className="wide-only bill-pay" data-go="bill-pay">
-                    {r.pay_url ? <><a className="link" href={r.pay_url} target="_blank" rel="noopener noreferrer">Pay it at {site(r.pay_url)} ↗</a> · <button className="link" onClick={() => openLink(r)}>Change the link</button></>
+                    {r.pay_url ? <><a className="link" href={r.pay_url} target="_blank" rel="noopener noreferrer" onClick={() => notePay(r.name, r.amount, r.pay_from)}>Pay it at {site(r.pay_url)} ↗</a> · <button className="link" onClick={() => openLink(r)}>Change the link</button></>
                       : <button className="link" onClick={() => openLink(r)}>Add a pay link</button>}
                   </small>
                 )}
@@ -221,7 +223,7 @@ export default function Recurring() {
               </span>
               {/* On a phone the row's links are behind this one button. */}
               <More name={r.name} sub={`${cents(r.amount)} · ${r.category}`} items={() => [
-                r.pay_url && { label: 'Pay it', hint: `Opens ${site(r.pay_url)} in a new tab`, run: () => { window.open(r.pay_url, '_blank', 'noopener,noreferrer'); } },
+                r.pay_url && { label: 'Pay it', hint: inPhoneApp() ? `Opens ${site(r.pay_url)} here, inside Ledger` : `Opens ${site(r.pay_url)} in a new tab`, run: () => { notePay(r.name, r.amount, r.pay_from); window.open(r.pay_url, '_blank', 'noopener,noreferrer'); } },
                 { label: r.pay_url ? 'Change the pay link' : 'Add a pay link', hint: 'The page where you pay this bill', run: () => openLink(r) },
                 !r.seasonal && { label: 'Its amount is changing', hint: 'A new amount that starts on a day ahead', run: () => setChanging(r.id) },
                 { label: 'Rename', hint: "Used everywhere this bill's payments appear", run: () => { setRenaming(r.id); setNewName(r.name); setRenameErr(''); } },

@@ -1,0 +1,74 @@
+// A few figures for a phone's home-screen widget.
+//
+// The widget can't sign in the way a browser does, so each phone holds a key of its own, made while
+// signed in (Settings, "iPhone app") and handed straight to the app. Only a hash of it is kept here.
+// The one address a key opens, GET /api/glance, returns three things and nothing else: what is left
+// before payday (or the lowest point ahead), what is in checking now, and the day those are for.
+// No transactions, no account names, no way to change anything. A key can be removed at any time.
+//
+// It sits before the sign-in gate, like the Apple Pay address, and is let in by the key alone.
+import crypto from 'node:crypto';
+import { db, iso, getSetting } from './db.js';
+import { outlook } from './cashflow.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS glance_keys (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL, last_used INTEGER, uses INTEGER NOT NULL DEFAULT 0)`);
+
+const hashOf = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
+const MAX_KEYS = 12;
+
+// Wrong keys are counted by address: twelve in ten minutes and that address waits.
+const misses = new Map();
+const WINDOW = 10 * 60000, LIMIT = 12;
+const from = (req) => String(req.headers['cf-connecting-ip'] || req.socket?.remoteAddress || '');
+function tooMany(req) {
+  const now = Date.now(), list = (misses.get(from(req)) || []).filter((t) => now - t < WINDOW);
+  misses.set(from(req), list);
+  if (misses.size > 2000) misses.clear();
+  return list.length >= LIMIT;
+}
+const noteMiss = (req) => misses.set(from(req), [...(misses.get(from(req)) || []), Date.now()]);
+
+/** What the widget shows. Figures only. */
+export function glance() {
+  const o = outlook();
+  const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const payday = o.nextPayday?.date || null;
+  const noChecking = !o.accounts?.length;
+  return {
+    asOf: o.today, at: Date.now(), currency: getSetting('currency', 'USD') || 'USD',
+    title: noChecking ? 'No checking account yet' : payday ? 'Left before payday' : 'Lowest in the next five weeks',
+    amount: noChecking ? null : Math.round((payday ? o.beforePayday : o.lowest.balance) * 100) / 100,
+    note: noChecking ? '' : payday ? `Payday ${day(payday)}` : o.lowest.date === o.today ? 'Nothing ahead brings it lower' : `On ${day(o.lowest.date)}`,
+    checking: noChecking ? null : Math.round(o.balance * 100) / 100,
+  };
+}
+
+/** Before the sign-in gate: opened by a phone's key. */
+export function installGlanceEndpoint(app) {
+  app.get('/api/glance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (tooMany(req)) return res.status(429).json({ error: 'Too many tries. Wait ten minutes.' });
+    const key = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const row = key.length >= 20 ? db.prepare('SELECT id FROM glance_keys WHERE hash = ?').get(hashOf(key)) : null;
+    if (!row) { noteMiss(req); return res.status(401).json({ error: 'This phone is not connected to the widget. Switch it on in Ledger, Settings, "iPhone app".' }); }
+    db.prepare('UPDATE glance_keys SET last_used = ?, uses = uses + 1 WHERE id = ?').run(Date.now(), row.id);
+    try { res.json(glance()); } catch (e) { console.warn('The widget figures could not be worked out:', e.message); res.status(500).json({ error: 'Ledger could not work the figures out.' }); }
+  });
+}
+
+/** Behind the sign-in: making, listing and removing the keys. */
+export function installGlance(app) {
+  const list = () => ({ keys: db.prepare('SELECT id, name, created_at, last_used, uses FROM glance_keys ORDER BY created_at').all(), sample: (() => { try { return glance(); } catch { return null; } })() });
+  app.get('/api/glance/keys', (_req, res) => res.json(list()));
+  app.post('/api/glance/keys', (req, res) => {
+    const name = String(req.body?.name || '').replace(/[^\p{L}\p{N} '’.,()-]/gu, '').trim().slice(0, 40) || 'iPhone';
+    if (db.prepare('SELECT COUNT(*) n FROM glance_keys').get().n >= MAX_KEYS) return res.status(400).json({ error: 'That is the most phones Ledger keeps. Remove one that is no longer used first.' });
+    const key = crypto.randomBytes(32).toString('base64url');
+    const id = Number(db.prepare('INSERT INTO glance_keys (name, hash, created_at) VALUES (?,?,?)').run(name, hashOf(key), Date.now()).lastInsertRowid);
+    // The key is shown this once, to be handed to the phone. It can't be read back later.
+    res.json({ ...list(), key, id });
+  });
+  app.delete('/api/glance/keys/:id', (req, res) => { db.prepare('DELETE FROM glance_keys WHERE id = ?').run(Number(req.params.id)); res.json(list()); });
+}

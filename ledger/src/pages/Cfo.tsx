@@ -37,28 +37,79 @@ export function CfoSeal({ size = 96 }: { size?: number }) {
   );
 }
 
-/** The CFO in person: an owl in blue glasses and a bow tie. It blinks now and then, and looks from side to side while working on an answer. */
-export function CfoOwl({ size = 120, thinking = false }: { size?: number; thinking?: boolean }) {
+/** The CFO in person: an owl in half-moon reading glasses and a blue bow tie, drawn by hand in curves (2026-11-29; the first one was circles and ovals). It blinks now and then, and looks from side to side while working on an answer. */
+export function CfoOwl({ size = 120, thinking = false, reading = false, done = false, paper = '' }: { size?: number; thinking?: boolean; reading?: boolean; done?: boolean; paper?: string }) {
+  // `reading`: he holds a sheet in his wings and reads it line by line (the receipt reader). `paper` is a
+  // picture to show on the sheet; `done` plays the finish (he looks up, a check mark lands on the sheet).
+  const sheet = 'M41 82h39v35l-4.875-2.4-4.875 2.4-4.875-2.4-4.875 2.4-4.875-2.4-4.875 2.4-4.875-2.4-4.875 2.4z';
   return (
-    <svg className={`cfo-owl ${thinking ? 'thinking' : ''}`} viewBox="0 0 120 132" width={size} height={size * 1.1} aria-hidden="true">
-      <ellipse cx="60" cy="126" rx="30" ry="4" fill="#000" opacity="0.18" />
-      <path d="M44 118l-5 6M48 119v6M52 118l4 6M68 118l-4 6M72 119v6M76 118l5 6" stroke="#e0a13a" strokeWidth="3" strokeLinecap="round" fill="none" />
-      <ellipse cx="60" cy="84" rx="36" ry="38" fill="#6b4a2f" />
-      <ellipse className="wing l" cx="27" cy="86" rx="9" ry="24" fill="#5a3d26" />
-      <ellipse className="wing r" cx="93" cy="86" rx="9" ry="24" fill="#5a3d26" />
-      <ellipse cx="60" cy="92" rx="23" ry="26" fill="#ecd9b8" />
-      <path d="M50 88q3 3 6 0M64 88q3 3 6 0M57 98q3 3 6 0M50 106q3 3 6 0M64 106q3 3 6 0" stroke="#c9ad82" strokeWidth="2" strokeLinecap="round" fill="none" />
+    <svg className={`cfo-owl ${thinking ? 'thinking' : ''} ${reading ? 'reading' : ''} ${done ? 'done' : ''}`} viewBox="0 0 120 132" width={size} height={size * 1.1} aria-hidden="true">
+      <defs>
+        <linearGradient id="owl-body" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="#8a6443"/><stop offset="1" stopColor="#553a25"/></linearGradient>
+        <linearGradient id="owl-head" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stopColor="#94704d"/><stop offset="1" stopColor="#6a4a31"/></linearGradient>
+        <linearGradient id="owl-belly" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6e9cf"/><stop offset="1" stopColor="#dcc39a"/></linearGradient>
+        <radialGradient id="owl-disc" cx="0.5" cy="0.42" r="0.62"><stop offset="0" stopColor="#ead2ab"/><stop offset="1" stopColor="#c39c70"/></radialGradient>
+        <radialGradient id="owl-iris" cx="0.42" cy="0.38" r="0.7"><stop offset="0" stopColor="#ffd25e"/><stop offset="0.7" stopColor="#e79a2a"/><stop offset="1" stopColor="#b86a14"/></radialGradient>
+        <linearGradient id="owl-beak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6c152"/><stop offset="1" stopColor="#c9801f"/></linearGradient>
+        <linearGradient id="owl-tie" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5ea2f0"/><stop offset="1" stopColor="#2f6fc4"/></linearGradient>
+        <radialGradient id="owl-shadow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stopColor="#000" stopOpacity="0.32"/><stop offset="1" stopColor="#000" stopOpacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="61" cy="125.5" rx="34" ry="5.5" fill="url(#owl-shadow)"/>
+      {/* tail */}
+      <path d="M40 112c-5 5-8 9-8 13 5-1 9-3 13-7zM47 115c-3 5-4 8-3 12 4-2 7-5 9-9z" fill="#4a3220"/>
+      {/* feet */}
+      <g fill="#e2a63c"><path d="M46 117c-3 2-6 5-7 8 2 .6 3.400 0 4.600-1.500 .2 1.600 1 2.600 2.600 2.800 1.300-.6 1.800-1.800 1.800-3.200 1 1.300 2.200 1.800 3.800 1.400-.4-3.200-2.600-6-5.800-7.500z"/><path d="M74 117c3 2 6 5 7 8-2 .6-3.400 0-4.600-1.500-.2 1.600-1 2.600-2.600 2.800-1.300-.6-1.800-1.800-1.800-3.200-1 1.300-2.200 1.800-3.800 1.400 .4-3.200 2.600-6 5.800-7.500z"/></g>
+      {/* body */}
+      <path d="M60 46c23 0 37.500 19 36.500 45-.7 18-14.500 30-36.500 30s-35.800-12-36.500-30c-1-26 13.500-45 36.500-45z" fill="url(#owl-body)"/>
+      {/* belly */}
+      <path d="M60 70c15 0 22.500 13 21 28-1.300 13-9.500 21.500-21 21.500s-19.700-8.500-21-21.500c-1.500-15 6-28 21-28z" fill="url(#owl-belly)"/>
+      <g fill="#c7a878"><path d="M49 90c1.600 3.400 4.400 3.400 6 0-1.200 1.500-4.800 1.500-6 0zM65 90c1.600 3.400 4.400 3.400 6 0-1.200 1.500-4.800 1.500-6 0zM57 98.500c1.600 3.400 4.400 3.400 6 0-1.200 1.500-4.800 1.500-6 0zM47.500 105c1.600 3.400 4.400 3.400 6 0-1.200 1.500-4.800 1.500-6 0zM66.500 105c1.600 3.400 4.400 3.400 6 0-1.200 1.500-4.800 1.500-6 0zM57 112c1.600 3.400 4.400 3.400 6 0-1.200 1.500-4.800 1.500-6 0z"/></g>
       <g className="head">
-        <path d="M33 30l-5-19 19 9zM87 30l5-19-19 9z" fill="#5a3d26" />
-        <circle cx="60" cy="46" r="31" fill="#7a5536" />
-        <circle cx="46" cy="47" r="13.5" fill="#f6ead2" /><circle cx="74" cy="47" r="13.5" fill="#f6ead2" />
-        <g className="pupils"><circle cx="46" cy="48" r="5.6" fill="#1d1a17" /><circle cx="74" cy="48" r="5.6" fill="#1d1a17" /><circle cx="48" cy="46" r="1.8" fill="#fff" /><circle cx="76" cy="46" r="1.8" fill="#fff" /></g>
-        <g className="lids" fill="#7a5536"><rect x="32" y="33" width="28" height="28" rx="14" /><rect x="60" y="33" width="28" height="28" rx="14" /></g>
-        <circle cx="46" cy="47" r="15" fill="none" stroke="#4a93ea" strokeWidth="3" /><circle cx="74" cy="47" r="15" fill="none" stroke="#4a93ea" strokeWidth="3" />
-        <path d="M31 45l-5-3M89 45l5-3" stroke="#4a93ea" strokeWidth="3" strokeLinecap="round" />
-        <path d="M60 53l-5 8h10z" fill="#e0a13a" />
-      </g>
-      <path d="M60 79l-12-7v14zM60 79l12-7v14z" fill="#4a93ea" /><circle cx="60" cy="79" r="3.4" fill="#2f6fc4" />
+        {/* head with ear tufts in one shape */}
+        <path d="M60 16c9 0 17 2 23.500 6.500 3.500-3 8-4.800 13-4.500 .8 6.500-1 12.500-4.500 17.500 3.500 9 2 20-5 28.500-6.500 8-16.500 12-27 12s-20.500-4-27-12c-7-8.500-8.500-19.500-5-28.500-3.500-5-5.300-11-4.500-17.500 5-.3 9.500 1.500 13 4.500 6.500-4.500 14.500-6.500 23.500-6.500z" fill="url(#owl-head)"/>
+        <path d="M27 22c1.500 3.500 3.800 6.500 7 9M93 22c-1.500 3.500-3.800 6.500-7 9" stroke="#4a3220" strokeWidth="1.400" fill="none" strokeLinecap="round" opacity=".6"/>
+        <g fill="#d9bb8f" opacity=".55"><circle cx="52" cy="21" r="1.100"/><circle cx="60" cy="19" r="1.300"/><circle cx="68" cy="21.500" r="1"/><circle cx="56" cy="25" r=".9"/><circle cx="64.500" cy="25" r="1"/></g>
+        {/* facial disc */}
+        <path d="M60 33c5.500-8 22-9 27.500 4 4.500 11-1 25-12.500 29.500-6 2.300-11.500 .5-15-4-3.500 4.500-9 6.300-15 4C33.500 62 28 48 32.500 37 38 24 54.500 25 60 33z" fill="url(#owl-disc)"/>
+        {/* eyes */}
+        <ellipse cx="46" cy="47" rx="12.600" ry="13" fill="#fdf6e6"/><ellipse cx="74" cy="47" rx="12.600" ry="13" fill="#fdf6e6"/>
+        <g className="pupils">
+          <circle cx="46.500" cy="48" r="8.200" fill="url(#owl-iris)"/><circle cx="73.500" cy="48" r="8.200" fill="url(#owl-iris)"/>
+          <circle cx="46.500" cy="48" r="4.700" fill="#1b1612"/><circle cx="73.500" cy="48" r="4.700" fill="#1b1612"/>
+          <circle cx="48.600" cy="45.600" r="2" fill="#fff"/><circle cx="75.600" cy="45.600" r="2" fill="#fff"/>
+          <circle cx="44.300" cy="50.600" r=".9" fill="#fff" opacity=".7"/><circle cx="71.300" cy="50.600" r=".9" fill="#fff" opacity=".7"/>
+        </g>
+        <g className="lids" fill="#c9a577"><rect x="32" y="33" width="28" height="28" rx="14"/><rect x="60" y="33" width="28" height="28" rx="14"/></g>
+        {/* brows */}
+        <path d="M34.500 33.500c6.500-5.500 16.500-5 22.500 2.500-7-3.800-14.500-4.600-22.500-2.500z" fill="#5a3f28" opacity=".85"/><path d="M85.500 33.500c-6.500-5.500-16.500-5-22.500 2.500 7-3.800 14.500-4.600 22.500-2.500z" fill="#5a3f28" opacity=".85"/>
+        {/* beak */}
+        <path d="M60 51.500c4 .5 5.800 3.500 4.600 7-1 2.800-2.800 5-4.600 6.500-1.800-1.500-3.600-3.700-4.600-6.500-1.200-3.500 .6-6.500 4.600-7z" fill="url(#owl-beak)"/>
+        <path d="M58.200 53.500c1-.8 2.200-.9 3.200-.4" stroke="#ffe7a6" strokeWidth="1" fill="none" strokeLinecap="round"/>
+      {/* glasses */}
+        <g fill="none" stroke="#e3c16f" strokeLinecap="round" strokeWidth="1.600">
+          <path d="M35 55.500h23a11.500 8.500 0 0 1-23 0zM62 55.500h23a11.500 8.500 0 0 1-23 0z" fill="#ffffff" fillOpacity=".10"/>
+          <path d="M35 55.500l-7.500-6M85 55.500l7.500-6M58 55.500h4"/>
+        </g>
+        </g>
+      {/* bow tie */}
+      <path d="M60 81c-5-5.500-10.500-7.500-14-7-1.300 4.500-1.300 10 0 14.500 3.500 .5 9-1.500 14-7.500z" fill="url(#owl-tie)"/><path d="M60 81c5-5.500 10.500-7.500 14-7 1.300 4.500 1.300 10 0 14.500-3.500 .5-9-1.500-14-7.500z" fill="url(#owl-tie)"/>
+      <path d="M60 81c-4-.6-8-.2-13.400 1.500M60 81c4-.6 8-.2 13.400 1.500" stroke="#245aa3" strokeWidth="1" fill="none" strokeLinecap="round" opacity=".7"/>
+      <rect x="56.400" y="76.800" width="7.200" height="8.400" rx="2.600" fill="#2a63b3"/><path d="M57.800 78.600h4.400" stroke="#7db5f5" strokeWidth="1" strokeLinecap="round"/>
+      {reading && (
+        <g className="paper">
+          <path d={sheet} fill="#000" opacity=".2" transform="translate(1 1.6)" />
+          <clipPath id="owl-sheet"><path d={sheet} /></clipPath>
+          <path d={sheet} fill="#fbfaf6" />
+          {paper
+            ? <image href={paper} x="41" y="82" width="39" height="35" preserveAspectRatio="xMidYMin slice" clipPath="url(#owl-sheet)" opacity=".94" />
+            : <path d="M46 88.500h20M46 95h29M46 101.500h17M46 108h29" stroke="#a3a8b4" strokeWidth="1.800" strokeLinecap="round" />}
+          <rect className="scan" x="43" y="86" width="35" height="5" rx="2.500" fill="#4a93ea" opacity=".32" />
+          <g className="tick"><circle cx="60.500" cy="99" r="9" fill="#2fae6a" /><path d="M56 99.300l3.200 3.200 5.800-6.400" stroke="#fff" strokeWidth="2.200" fill="none" strokeLinecap="round" strokeLinejoin="round" /></g>
+        </g>
+      )}
+      {/* wings */}
+      <g className="wing l"><path d="M27 74c-7 11-7 30 6 41 1-5 1.400-9 .8-13 2 2.500 3.600 3.500 5.700 4-1.500-5-1.800-9-1.400-13 1.400 2 2.600 3 4.400 3.600-4-8-8-16-15.500-22.600z" fill="#4f3622"/><path d="M27.500 78c-3 9-2 20 3.500 28M32 84c-.5 6 .5 12 3.500 17" stroke="#3b2717" strokeWidth="1.100" fill="none" strokeLinecap="round" opacity=".7"/></g>
+      <g className="wing r"><path d="M93 74c7 11 7 30-6 41-1-5-1.400-9-.8-13-2 2.500-3.600 3.500-5.700 4 1.500-5 1.800-9 1.400-13-1.400 2-2.600 3-4.400 3.600 4-8 8-16 15.500-22.600z" fill="#4f3622"/><path d="M92.500 78c3 9 2 20-3.500 28M88 84c.5 6-.5 12-3.500 17" stroke="#3b2717" strokeWidth="1.100" fill="none" strokeLinecap="round" opacity=".7"/></g>
     </svg>
   );
 }

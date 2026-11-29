@@ -3,7 +3,7 @@ import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceDot, 
 import { useEffect, useState } from 'react';
 import { api, cents, compact, dayShort, daysUntil, money, periodLong, monthShort, signed, useData, useGig, lastLoaded, noteLoaded } from '../lib';
 import { GoalsMini } from './Goals';
-import { Logo, Meter, NumField, Roll, Skeleton, TxAmount, reducedMotion, isPhone } from '../ui';
+import { Logo, Meter, NumField, Roll, Skeleton, TxAmount, reducedMotion, isPhone, Tuck } from '../ui';
 import { celebrate, once } from '../celebrate';
 
 function Tip({ active, payload, label, title }: any) {
@@ -362,9 +362,9 @@ function Outlook({ o, reload }: { o: any; reload: () => void }) {
       ))}
       {o.events.length > shown.length && <button className="show-all" onClick={() => setAll(true)}>Show all {o.events.length}</button>}
       {all && o.events.length > 5 && <button className="show-all" onClick={() => setAll(false)}>Show fewer</button>}
-      <small style={{ marginTop: 8 }}>
+      <Tuck q="What the small figures mean">
         The small figure under each amount is the checking balance after it. If you know what a bill or paycheck will really be, or that it will come on a different day, choose Change on its row and the forecast follows; it applies to that one bill or payday, not later ones. The forecast starts from what's in checking now: the bank's posted balance less pending purchases and any you've entered or scanned.
-      </small>
+      </Tuck>
     </section>
   );
 }
