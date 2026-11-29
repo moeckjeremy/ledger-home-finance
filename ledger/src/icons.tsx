@@ -1,6 +1,6 @@
 // Ledger's own icon set. Categories are stored with an emoji (Budgets lets you type any
 // emoji for a new one); the ones below are drawn instead, as a line icon on a tile tinted
-// with the category's colour, so the lists look the same on every device. An emoji that
+// with the category's color, so the lists look the same on every device. An emoji that
 // isn't in this list is shown as it is.
 import type { ReactNode } from 'react';
 

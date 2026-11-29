@@ -14,11 +14,13 @@ const fold = (id: string, inner?: string, at?: string): Go => ({ page: 'connecti
 
 // `id` is the section's fold id where it has one; that is also what "You open most" counts.
 const PLACES: Place[] = [
-  { id: 'look', title: 'Appearance', why: 'Backdrops, holiday scenes and colourways', words: 'theme background wallpaper scene holiday christmas colour color look style skin', go: { page: 'connections', at: '[data-go="appearance"]' } },
-  { id: 'look-colours', title: 'Light or dark, colours and typeface', why: 'In Appearance: light or dark, text colour, accent, font and display size', words: 'dark light mode night font typeface text size bigger larger smaller zoom accent', go: { page: 'connections', fold: 'look-colours' } },
-  { id: 'look-team', title: "Team Theme", why: 'In Appearance: your sports team as the look, from its logo', words: 'team theme sports football basketball baseball college school mascot logo colours colors theme fan', go: { page: 'connections', fold: 'look-team', at: '[data-go="team-look"]' } },
-  { id: 'look-photo', title: 'Your own photo', why: 'In Appearance: a picture of yours as the backdrop', words: 'photo picture image wallpaper background custom', go: { page: 'connections', fold: 'look-photo' } },
-  { id: 'look-motion', title: 'Motion', why: 'In Appearance: moving scenes, characters and page fades', words: 'animation animations moving characters fireworks fade reduce still', go: { page: 'connections', fold: 'look-motion' } },
+  { id: 'look', title: 'Appearance', why: 'Color themes, holiday scenes, a team or a photo of your own', words: 'theme background wallpaper scene holiday christmas color color look style skin', go: { page: 'connections', at: '[data-go="appearance"]' } },
+  { id: 'look-preset', title: 'Preset Color Theme', why: 'In Appearance: Onyx, Ivory and the other still backdrops, with light or dark', words: 'preset color color colorway theme onyx ivory copper midnight aurora dark light mode night plain', go: { page: 'connections', fold: 'look-preset', at: '[data-go="look-preset"]' } },
+  { id: 'look-custom', title: 'Custom Color Theme', why: 'In Appearance: a backdrop from colors you choose', words: 'custom own color color colors colors blend gradient theme', go: { page: 'connections', fold: 'look-custom' } },
+  { id: 'look-scenes', title: 'Holiday and Season Themes', why: 'In Appearance: moving scenes, with their characters, fireworks, leaves and snow', words: 'holiday season scene christmas thanksgiving halloween easter winter autumn spring summer snow leaves characters fireworks animation moving still motion', go: { page: 'connections', fold: 'look-scenes', at: '[data-go="look-scenes"]' } },
+  { id: 'look-colors', title: 'Text, Size and Accent', why: 'In Appearance: display size, typeface, text and accent color, and the fade between pages', words: 'font typeface text size bigger larger smaller zoom accent fade animation page transition', go: { page: 'connections', fold: 'look-colors', at: '[data-go="look-general"]' } },
+  { id: 'look-team', title: "Team Themes", why: 'In Appearance: your sports team as the look, from its logo', words: 'team theme sports football basketball baseball college school mascot logo colors colors theme fan', go: { page: 'connections', fold: 'look-team', at: '[data-go="team-look"]' } },
+  { id: 'look-photo', title: 'Your Own Photo', why: 'In Appearance: a picture of yours as the backdrop', words: 'photo picture image wallpaper background custom', go: { page: 'connections', fold: 'look-photo' } },
   { id: 'password', title: 'Password', why: 'Change your password, sign out, or give another adult a sign-in', words: 'login log in sign in signin sign out signout logout security people person spouse partner user users devices', go: { page: 'connections', at: '[data-go="password"]' } },
   { id: 'passkeys', title: 'Passkeys', why: 'Sign in with Face ID, Touch ID or your device PIN', words: 'face id touch id fingerprint biometric passkey passwordless', go: { page: 'connections', at: '[data-go="passkeys"]' } },
   { id: 'bank', title: 'SimpleFIN Sync', why: 'Connects your bank so purchases arrive by themselves', words: 'bank banks connect connection sync token simplefin automatic link plaid feed', go: fold('bank') },
@@ -47,7 +49,7 @@ const PLACES: Place[] = [
   { id: 'vipkid', title: 'Class calendar', why: 'Reads your booked classes to work out pay', words: 'vipkid class classes calendar caldav booked', go: fold('vipkid') },
 ];
 // Everyday words offered before anything is typed, so nobody has to guess what to type.
-const STARTERS = ['Bank', 'Password', 'Colours', 'Paycheck', 'Email', 'Backup'];
+const STARTERS = ['Bank', 'Password', 'Colors', 'Paycheck', 'Email', 'Backup'];
 
 const there = (p: Place) => {
   const f = p.go.fold ? (Array.isArray(p.go.fold) ? p.go.fold[0] : p.go.fold) : '';
@@ -98,7 +100,7 @@ export function SettingsSearch() {
   const hits = !term ? [] : places
     .map((p) => {
       const title = norm(p.title), why = norm(p.why), words = norm(p.words).split(' ');
-      // "colours" should find "colour", "banks" should find "bank".
+      // "colors" should find "color", "banks" should find "bank".
       const one = (t: string) => (title.startsWith(t) ? 4 : title.includes(t) ? 3 : words.some((w) => w.startsWith(t)) || norm(p.words).includes(t) ? 2 : why.includes(t) ? 1 : 0);
       const score = Math.max(one(term), term.length > 3 && term.endsWith('s') ? one(term.slice(0, -1)) : 0);
       return { p, score };

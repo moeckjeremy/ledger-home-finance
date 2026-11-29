@@ -52,7 +52,7 @@ export function installVin(app) {
     const year = Math.round(Number(r?.ModelYear));
     const thisYear = new Date().getFullYear();
     if (!r || !Number.isFinite(year) || year < 1980 || year > thisYear + 1 || !tidy(r.Make)) {
-      return res.status(404).json({ error: 'That VIN was not recognised. Check it against the registration, or fill the boxes in by hand.' });
+      return res.status(404).json({ error: 'That VIN was not recognized. Check it against the registration, or fill the boxes in by hand.' });
     }
     const make = title(tidy(r.Make)), model = tidy(r.Model);
     res.json({ year, make, model, kind: kindOf(r), name: [year, make, model].filter(Boolean).join(' ') });

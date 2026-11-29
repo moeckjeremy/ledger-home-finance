@@ -36,15 +36,15 @@ export function celebrate() {
   const c = canvas.getContext('2d')!;
   c.scale(dpr, dpr);
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4a93ea';
-  // In a team's look the confetti is in the team's colours (src/team.ts).
-  const colours = teamConfetti() || [accent, '#f5c542', '#3fbf7f', '#ef6b6b', '#ffffff', '#b58cf2'];
+  // In a team's look the confetti is in the team's colors (src/team.ts).
+  const colors = teamConfetti() || [accent, '#f5c542', '#3fbf7f', '#ef6b6b', '#ffffff', '#b58cf2'];
   const bits = Array.from({ length: 150 }, (_, i) => {
     const fromLeft = i % 2 === 0;
     const angle = (fromLeft ? -Math.PI / 3 : (-2 * Math.PI) / 3) + (Math.random() - 0.5) * 0.9;
     const speed = 9 + Math.random() * 11;
     return {
       x: fromLeft ? w * 0.08 : w * 0.92, y: h * 0.72, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      size: 5 + Math.random() * 6, spin: Math.random() * 6, turn: (Math.random() - 0.5) * 0.4, colour: colours[i % colours.length], round: i % 5 === 0,
+      size: 5 + Math.random() * 6, spin: Math.random() * 6, turn: (Math.random() - 0.5) * 0.4, color: colors[i % colors.length], round: i % 5 === 0,
     };
   });
   const t0 = performance.now();
@@ -58,7 +58,7 @@ export function celebrate() {
       c.save();
       c.globalAlpha = Math.max(0, Math.min(1, (life - age) / 700));
       c.translate(b.x, b.y); c.rotate(b.spin);
-      c.fillStyle = b.colour;
+      c.fillStyle = b.color;
       if (b.round) { c.beginPath(); c.arc(0, 0, b.size / 2, 0, Math.PI * 2); c.fill(); }
       else c.fillRect(-b.size / 2, -b.size / 4, b.size, b.size / 2 * Math.abs(Math.cos(b.spin * 2)) + 1.5);
       c.restore();

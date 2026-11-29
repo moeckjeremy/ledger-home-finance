@@ -1,5 +1,5 @@
 // Merchant logos. The app asks for a logo by website domain (netflix.com); this
-// fetches it once, keeps it in the database, and serves it from there afterwards.
+// fetches it once, keeps it in the database, and serves it from there afterward.
 // Three sources, in order: Logo.dev, a logo database with proper company logos, when a key for it is
 // saved (setting `logodev_key`, or LEDGER_LOGODEV_KEY for a family copy; a free account's
 // publishable key, never printed); then Google's public icon service, then DuckDuckGo's; neither of those needs a key. Your browser never contacts the icon

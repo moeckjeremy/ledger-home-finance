@@ -325,7 +325,7 @@ export async function addPasskey(name: string) {
     response = await startRegistration({ optionsJSON: options });
   } catch (e: any) {
     if (e?.name === 'InvalidStateError') { try { localStorage.setItem('ledger-passkey-here', '1'); } catch { /* private window */ } }
-    throw new Error(e?.name === 'InvalidStateError' ? 'This device already has a passkey for Ledger.' : e?.name === 'NotAllowedError' ? 'Adding the passkey was cancelled.' : "This device couldn't create a passkey.");
+    throw new Error(e?.name === 'InvalidStateError' ? 'This device already has a passkey for Ledger.' : e?.name === 'NotAllowedError' ? 'Adding the passkey was canceled.' : "This device couldn't create a passkey.");
   }
   await api('/api/passkeys', { method: 'POST', body: { ticket, response, name } });
   try { localStorage.setItem('ledger-passkey-here', '1'); } catch { /* private window */ }
@@ -338,7 +338,7 @@ export async function passkeySignIn() {
   try {
     response = await startAuthentication({ optionsJSON: options });
   } catch (e: any) {
-    throw new Error(e?.name === 'NotAllowedError' ? 'Sign-in was cancelled.' : "The passkey couldn't be used on this device.");
+    throw new Error(e?.name === 'NotAllowedError' ? 'Sign-in was canceled.' : "The passkey couldn't be used on this device.");
   }
   await api('/api/auth/passkey/verify', { method: 'POST', body: { ticket, response } });
   try { localStorage.setItem('ledger-passkey-here', '1'); } catch { /* private window */ }
@@ -815,7 +815,7 @@ function WaitingRequest({ r, busy, none, act }: { r: any; busy: boolean; none: b
   const [ai, setAi] = useState('mine');
   const approve = () => {
     const about = ai === 'own' ? ' Your AI will be off for their copy; the email tells them how to add their own.' : ' Their AI features will run on your account, up to the monthly limit.';
-    if (confirm(`Approve ${r.name}? Their link and sign-in codes will go to ${r.email}, so only approve an address you recognise.${about}`)) act(() => api(`/api/family/requests/${r.id}/approve`, { method: 'POST', body: { ai } }));
+    if (confirm(`Approve ${r.name}? Their link and sign-in codes will go to ${r.email}, so only approve an address you recognize.${about}`)) act(() => api(`/api/family/requests/${r.id}/approve`, { method: 'POST', body: { ai } }));
   };
   return (
     <div className="row copy-row">
@@ -1038,7 +1038,7 @@ export function Paydays() {
             </select>
           </label>
           <label>{f.kind === 'job' ? 'Whose paycheck' : 'What to call it'}<input type="text" value={f.name} maxLength={60} placeholder={f.kind === 'job' ? 'Your paycheck (Acme)' : f.kind === 'pension' ? 'Pension' : f.kind === 'benefits' ? 'Social Security' : 'Rent from the upstairs flat'} onChange={set('name')} /></label>
-          <label>A word from its deposit at the bank<input type="text" value={f.match} placeholder="acme" onChange={set('match')} /><small>Lets the app recognise the deposit when it lands. Leave blank if you have no bank connection.</small></label>
+          <label>A word from its deposit at the bank<input type="text" value={f.match} placeholder="acme" onChange={set('match')} /><small>Lets the app recognize the deposit when it lands. Leave blank if you have no bank connection.</small></label>
           <label>How often
             <select value={f.how} onChange={set('how')}>
               <option value="twice">Twice a month</option><option value="once">Once a month</option>
@@ -1700,7 +1700,7 @@ const SCENES: [string, string][] = [
 ];
 const blend = (colors: string[], angle = 135) => (colors.length === 1 ? colors[0] : `linear-gradient(${angle}deg, ${colors.join(', ')})`);
 
-/** A row of colour dots with "Automatic" first and a colour picker last. */
+/** A row of color dots with "Automatic" first and a color picker last. */
 function ColorChoice({ value, choices, auto, onChange, label }: { value: string; choices: string[]; auto: string; onChange: (v: string) => void; label: string }) {
   return (
     <div className="dots" role="group" aria-label={label}>
@@ -1709,14 +1709,14 @@ function ColorChoice({ value, choices, auto, onChange, label }: { value: string;
         <button key={c} type="button" className={`dot ${value.toLowerCase() === c ? 'on' : ''}`} style={{ background: c }} aria-pressed={value.toLowerCase() === c} aria-label={`${label}: ${c}`} onClick={() => onChange(c)} />
       ))}
       <label className="pick-color">
-        <input type="color" value={value || choices[0]} aria-label={`${label}: choose any colour`} onChange={(e) => onChange(e.target.value)} />
-        Any colour
+        <input type="color" value={value || choices[0]} aria-label={`${label}: choose any color`} onChange={(e) => onChange(e.target.value)} />
+        Any color
       </label>
     </div>
   );
 }
 
-// How the app looks on this device: backdrop, colours and typeface. Remembered on this device only.
+// How the app looks on this device: backdrop, colors and typeface. Remembered on this device only.
 function Appearance() {
   const el = document.querySelector('seasonal-backdrop');
   const [look, setLook] = useState<Look>(readLook);
@@ -1730,7 +1730,7 @@ function Appearance() {
     try { localStorage.setItem(key, value); } catch { /* private window: applies until reload */ }
   };
   const change = (c: Partial<Look>) => setLook(saveLook(c));
-  // Whether the page is showing dark right now, to preview the colourways as they'll appear.
+  // Whether the page is showing dark right now, to preview the colorways as they'll appear.
   // Redraw when the device itself switches between light and dark, so the choices shown keep up.
   const [, deviceFlipped] = useState(0);
   useEffect(() => {
@@ -1764,26 +1764,31 @@ function Appearance() {
   const changed = JSON.stringify(look) !== JSON.stringify(STANDARD_LOOK);
   // What each folded part is set to, shown beside its title.
   const lookNote = [
-    custom ? '' : look.scheme === 'auto' && photoOn ? 'Suits your photo' : look.scheme === 'auto' ? 'Automatic' : look.scheme === 'light' ? 'Light' : 'Dark',
-    look.accent || look.ink ? 'your colours' : '',
     `${FONTS.find((f) => f.id === look.font)?.label} typeface`,
+    look.accent || look.ink ? 'your colors' : '',
+    `${fade}-second page fade`,
   ].filter(Boolean).join(', ');
-  const motionNote = [`${fade}-second fade`, `${phone ? 'fireworks' : 'characters'} ${cast ? 'on' : 'off'}`, `snow ${motion ? 'on' : 'off'}`].join(', ');
+  const presetName = look.backdrop === 'none' ? (darkNow ? 'Onyx' : 'Ivory') : COLORWAYS.find((w) => w.id === look.backdrop)?.label || '';
+  // Light or dark belongs with each theme it applies to, so the same control is shown inside those folds.
+  const lightDark = (auto = 'Automatic') => (
+    <div className="look-scheme" data-go="look-scheme">
+      <span className="label">Light or dark</span>
+      <div className="dots" role="group" aria-label="Light or dark">
+        {(['auto', 'light', 'dark'] as const).map((v) => (
+          <button key={v} type="button" className={`dot auto ${look.scheme === v ? 'on' : ''}`} aria-pressed={look.scheme === v} onClick={() => change({ scheme: v })}>{v === 'auto' ? auto : v === 'light' ? 'Light' : 'Dark'}</button>
+        ))}
+      </div>
+      {auto === 'Automatic' && <small>Automatic follows this device's own setting.</small>}
+    </div>
+  );
   return (
     <section className="card" data-go="appearance">
       <div className="card-head"><h2>Appearance</h2>{changed && <button className="link" onClick={() => change(STANDARD_LOOK)}>Back to the standard look</button>}</div>
       <p className="sub first">Saved on this device only.</p>
 
-      <div className="look-row">
-        <span className="label">Holiday and season scenes</span>
-        <select value={isScene ? look.backdrop : ''} aria-label="Holiday and season scenes" onChange={(e) => e.target.value && change({ backdrop: e.target.value })}>
-          {!isScene && <option value="">Not in use</option>}
-          {SCENES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
-      </div>
-
-      <div className="look-row">
-        <span className="label">Still colourways</span>
+      <Fold plain id="look-preset" title="Preset Color Theme" startOpen={!!presetName} note={presetName ? `${presetName}, in use` : 'Not in use'}>
+      <div className="look-row" data-go="look-preset">
+        <small>Still backdrops: nothing moves. Onyx and Ivory are Ledger's plain dark and light looks.</small>
         <div className="swatches">
           {/* The app's plain look, with solid panels and no glass. */}
           {/* Both are always offered (it was one swatch named by the device's light or dark setting, so a
@@ -1800,11 +1805,13 @@ function Appearance() {
             </button>
           ))}
         </div>
+        {COLORWAYS.some((w) => w.id === look.backdrop) && lightDark()}
       </div>
+      </Fold>
 
-      <Fold plain id="look-custom" title="Your own colours" note={custom ? 'In use' : 'Not in use'}>
+      <Fold plain id="look-custom" title="Custom Color Theme" startOpen={custom} note={custom ? 'In use' : 'Not in use'}>
       <div className="look-row">
-        <small>One colour for a solid backdrop, or up to four blended together. Light or dark text is chosen to suit them.</small>
+        <small>One color for a solid backdrop, or up to four blended together. Light or dark text is chosen to suit them.</small>
         <div className="swatches">
           <button type="button" className={`swatch ${custom ? 'on' : ''}`} aria-pressed={custom} onClick={() => change({ backdrop: 'custom' })}>
             <i style={{ background: blend(look.colors, look.angle) }} />Custom
@@ -1815,11 +1822,11 @@ function Appearance() {
             <div className="custom-colors">
               {look.colors.map((c, i) => (
                 <span className="stop" key={i}>
-                  <input type="color" value={c} aria-label={`Colour ${i + 1}`} onChange={(e) => setColor(i, e.target.value)} />
-                  {look.colors.length > 1 && <button type="button" className="link" aria-label={`Remove colour ${i + 1}`} onClick={() => change({ colors: look.colors.filter((_, j) => j !== i) })}>Remove</button>}
+                  <input type="color" value={c} aria-label={`Color ${i + 1}`} onChange={(e) => setColor(i, e.target.value)} />
+                  {look.colors.length > 1 && <button type="button" className="link" aria-label={`Remove color ${i + 1}`} onClick={() => change({ colors: look.colors.filter((_, j) => j !== i) })}>Remove</button>}
                 </span>
               ))}
-              {look.colors.length < 4 && <button type="button" onClick={() => change({ colors: [...look.colors, look.colors.at(-1) as string] })}>Add a colour</button>}
+              {look.colors.length < 4 && <button type="button" onClick={() => change({ colors: [...look.colors, look.colors.at(-1) as string] })}>Add a color</button>}
               {look.colors.length > 1 && (
                 <select value={look.angle} aria-label="Direction of the blend" onChange={(e) => change({ angle: Number(e.target.value) })}>
                   <option value="160">Corner to corner</option>
@@ -1835,13 +1842,32 @@ function Appearance() {
       </div>
       </Fold>
 
-      <Fold plain id="look-team" title="Team Theme" note={look.backdrop === 'team' && readTeam() ? `${readTeam()!.name || 'Your team'}, in use` : readTeam() ? 'Not in use' : 'None chosen'}>
-        <TeamLook inUse={look.backdrop === 'team'} use={() => change({ backdrop: 'team' })} standard={() => change(STANDARD_LOOK)} />
+      <Fold plain id="look-scenes" title="Holiday and Season Themes" startOpen={isScene} note={isScene ? `${SCENES.find(([id]) => id === look.backdrop)?.[1]}, in use` : 'Not in use'}>
+      <div className="look-row" data-go="look-scenes">
+        <small>Moving scenes with falling leaves or snow and, on a computer, holiday characters. Automatic changes with the calendar.</small>
+        <select value={isScene ? look.backdrop : ''} aria-label="Holiday and season themes" onChange={(e) => e.target.value && change({ backdrop: e.target.value })}>
+          {!isScene && <option value="">Not in use: choose one</option>}
+          {SCENES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+        {isScene && lightDark()}
+      </div>
+      <label className="row check">
+        <span className="grow">{phone ? 'Holiday fireworks' : 'Holiday characters and fireworks'}<small>{phone ? 'Behind the page on New Year\'s and the Fourth of July. The characters appear on the computer only' : 'The turkey, Santa, the ghost and friends stand at the foot of the side menu; fireworks stay behind the page'}</small></span>
+        <input type="checkbox" checked={cast} onChange={(e) => { setCast(e.target.checked); try { localStorage.setItem('ledger-backdrop-characters', e.target.checked ? 'on' : 'off'); } catch { /* private window */ } el?.setAttribute('characters', !e.target.checked ? 'off' : phone ? 'fireworks' : 'on'); }} />
+      </label>
+      <label className="row check">
+        <span className="grow">Falling leaves and snow<small>Turn off to keep a holiday scene still</small></span>
+        <input type="checkbox" checked={motion} onChange={(e) => { setMotion(e.target.checked); keep('ledger-backdrop-motion', e.target.checked ? 'on' : 'off', 'motion'); }} />
+      </label>
       </Fold>
 
-      <Fold plain id="look-photo" title="Your own photo" note={photoOn ? 'In use' : pic ? 'Not in use' : 'None chosen'}>
+      <Fold plain id="look-team" title="Team Themes" startOpen={look.backdrop === 'team'} note={look.backdrop === 'team' && readTeam() ? `${readTeam()!.name || 'Your team'}, in use` : readTeam() ? 'Not in use' : 'None chosen'}>
+        <TeamLook inUse={look.backdrop === 'team'} use={() => change({ backdrop: 'team' })} standard={() => change(STANDARD_LOOK)} scheme={lightDark()} />
+      </Fold>
+
+      <Fold plain id="look-photo" title="Your Own Photo" startOpen={photoOn} note={photoOn ? 'In use' : pic ? 'Not in use' : 'None chosen'}>
       <div className="look-row look-photo">
-        <small>Use a picture of your own as the backdrop. It is kept on this device only and is never sent to Ledger's server, so each phone or computer chooses its own. Ledger picks light or dark text, tints the cards and takes an accent colour from the picture to suit it.</small>
+        <small>Use a picture of your own as the backdrop. It is kept on this device only and is never sent to Ledger's server, so each phone or computer chooses its own. Ledger picks light or dark text, tints the cards and takes an accent color from the picture to suit it.</small>
         <div className="add-actions">
           <label className={`button primary ${picBusy ? 'busy' : ''}`}>{picBusy ? 'Preparing…' : pic ? 'Choose a different photo' : 'Choose a photo'}<input type="file" accept="image/*" disabled={picBusy} onChange={pickPhoto} hidden /></label>
           {pic && !photoOn && <button type="button" onClick={() => change({ backdrop: 'photo' })}>Use it again</button>}
@@ -1857,37 +1883,27 @@ function Appearance() {
                 <label>Dim the photo<input type="range" min="0" max="80" step="5" value={pic.dim} onChange={(e) => tunePhoto({ dim: Number(e.target.value) })} /><span>{pic.dim}%</span></label>
                 <label>Zoom in<input type="range" min="1" max="3" step="0.05" value={framing(pic).zoom} onChange={(e) => tunePhoto({ zoom: Number(e.target.value) })} /><span>{framing(pic).zoom === 1 ? 'Fit' : `${framing(pic).zoom.toFixed(1)}x`}</span></label>
                 <label>Blur it<input type="range" min="0" max="24" step="2" value={pic.blur} onChange={(e) => tunePhoto({ blur: Number(e.target.value) })} /><span>{pic.blur === 0 ? 'Sharp' : `${pic.blur}`}</span></label>
-                <small>More dimming makes words that sit straight on the picture easier to read. Light or dark text follows the picture unless you choose one below.</small>
+                <small>More dimming makes words that sit straight on the picture easier to read. Light or dark text follows the picture unless you choose one here.</small>
               </div>
             )}
           </>
         )}
+        {photoOn && lightDark('Suits the photo')}
       </div>
       </Fold>
 
-      <Fold plain id="look-colours" title="Light or dark, colours and typeface" note={lookNote}>
-      {!custom && (
-        <div className="look-row">
-          <span className="label">Light or dark</span>
-          <small>Automatic follows this device's own setting.</small>
-          <div className="dots" role="group" aria-label="Light or dark">
-            {(['auto', 'light', 'dark'] as const).map((v) => (
-              <button key={v} type="button" className={`dot auto ${look.scheme === v ? 'on' : ''}`} aria-pressed={look.scheme === v} onClick={() => change({ scheme: v })}>{v === 'auto' ? 'Automatic' : v === 'light' ? 'Light' : 'Dark'}</button>
-            ))}
-          </div>
-        </div>
-      )}
-
+      <Fold plain id="look-colors" title="Text, Size and Accent" note={lookNote}>
+      <div className="look-row" data-go="look-general"><small>These apply whichever theme is in use.</small></div>
       <div className="look-row">
-        <span className="label">Accent colour</span>
+        <span className="label">Accent color</span>
         <small>Used for buttons, links, highlights and chart lines. Automatic follows the backdrop.</small>
-        <ColorChoice label="Accent colour" value={look.accent} choices={ACCENTS} auto="Automatic" onChange={(v) => change({ accent: v })} />
+        <ColorChoice label="Accent color" value={look.accent} choices={ACCENTS} auto="Automatic" onChange={(v) => change({ accent: v })} />
       </div>
 
       <div className="look-row">
-        <span className="label">Text colour</span>
-        <small>Automatic is near-white on dark and near-black on light. Smaller print uses a softer shade of the same colour.</small>
-        <ColorChoice label="Text colour" value={look.ink} choices={INKS} auto="Automatic" onChange={(v) => change({ ink: v })} />
+        <span className="label">Text color</span>
+        <small>Automatic is near-white on dark and near-black on light. Smaller print uses a softer shade of the same color.</small>
+        <ColorChoice label="Text color" value={look.ink} choices={INKS} auto="Automatic" onChange={(v) => change({ ink: v })} />
       </div>
 
       <div className="look-row">
@@ -1900,9 +1916,6 @@ function Appearance() {
           {FONTS.map((f) => <option key={f.id} value={f.id} style={{ fontFamily: f.stack || undefined }}>{f.label}</option>)}
         </select>
       </div>
-      </Fold>
-
-      <Fold plain id="look-motion" title="Motion" note={motionNote}>
       <div className="row">
         <span className="grow">Fade between pages<small>How long one page takes to fade into the next. Try each, then tap around the menu.</small></span>
         <select value={fade} aria-label="Fade between pages" onChange={(e) => {
@@ -1916,14 +1929,6 @@ function Appearance() {
           <option value="0.8">Very slow (0.8 seconds)</option>
         </select>
       </div>
-      <label className="row check">
-        <span className="grow">{phone ? 'Holiday fireworks' : 'Holiday characters and fireworks'}<small>{phone ? 'Behind the page on New Year\'s and the Fourth of July. The characters appear on the computer only' : 'The turkey, Santa, the ghost and friends stand at the foot of the side menu; fireworks stay behind the page'}</small></span>
-        <input type="checkbox" checked={cast} onChange={(e) => { setCast(e.target.checked); try { localStorage.setItem('ledger-backdrop-characters', e.target.checked ? 'on' : 'off'); } catch { /* private window */ } el?.setAttribute('characters', !e.target.checked ? 'off' : phone ? 'fireworks' : 'on'); }} />
-      </label>
-      <label className="row check">
-        <span className="grow">Falling leaves and snow<small>Turn off to keep a holiday scene still</small></span>
-        <input type="checkbox" checked={motion} onChange={(e) => { setMotion(e.target.checked); keep('ledger-backdrop-motion', e.target.checked ? 'on' : 'off', 'motion'); }} />
-      </label>
       </Fold>
     </section>
   );
@@ -1999,7 +2004,7 @@ function ApplePay() {
           <div className="tap-copy"><code>{address}</code><button type="button" onClick={() => copy('address', address)}>{copied === 'address' ? 'Copied' : 'Copy address'}</button></div>
           <ol>
             <li>On the iPhone, open <b>Shortcuts</b>, tap <b>Automation</b> at the bottom, then <b>+</b>.</li>
-            <li>Choose <b>Transaction</b>. Tick the cards to report (Apple Card, and your debit card if you like), leave every category ticked, choose <b>Run Immediately</b> and tap <b>Next</b>.</li>
+            <li>Choose <b>Transaction</b>. Check the cards to report (Apple Card, and your debit card if you like), leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>.</li>
             <li>Tap <b>New Blank Automation</b>, then search for and add the action <b>Get Contents of URL</b>. Be careful: there is a similar one called "Get Component of URL", which is the wrong one. The right one has a green icon and offers a Method setting.</li>
             <li>In the URL box, paste the address above. Tap the arrow to show more, and set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
             <li>Add four text fields to the body:
@@ -2283,7 +2288,7 @@ function PhotoFrame({ url, pic, onChange }: { url: string; pic: PhotoMeta; onCha
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}>
         <i style={{ backgroundImage: `url("${url}")` }} />
       </div>
-      <small>This window is the shape of this screen. Drag the picture to move it into place, and zoom in below to crop closer.{moved && <> <button type="button" className="link" onClick={() => onChange({ x: 50, y: 50, zoom: 1 })}>Centre it again</button></>}</small>
+      <small>This window is the shape of this screen. Drag the picture to move it into place, and zoom in below to crop closer.{moved && <> <button type="button" className="link" onClick={() => onChange({ x: 50, y: 50, zoom: 1 })}>Center it again</button></>}</small>
     </>
   );
 }

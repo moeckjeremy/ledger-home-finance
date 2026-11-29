@@ -127,7 +127,7 @@ export function installTapEndpoint(app) {
     if (wrong.length >= 10) return res.status(429).json({ error: 'Too many wrong keys. Try again in 15 minutes.' });
     const b = req.body || {};
     const key = db.prepare('SELECT * FROM tap_keys WHERE hash = ?').get(hashOf(b.key || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')));
-    if (!key) { wrong.push(Date.now()); noteTap('wrong key'); return res.status(401).json({ error: "That key isn't recognised." }); }
+    if (!key) { wrong.push(Date.now()); noteTap('wrong key'); return res.status(401).json({ error: "That key isn't recognized." }); }
     const amount = round(toAmount(b.amount));
     const merchant = String(b.merchant || b.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!merchant) { noteTap('nothing to record', { phone: key.name, detail: 'The phone sent no merchant name.' }); return res.status(400).json({ error: 'No merchant was sent.' }); }

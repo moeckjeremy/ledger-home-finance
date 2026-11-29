@@ -79,7 +79,7 @@ function Account({ a, reload }: { a: any; reload: () => void }) {
         </div>
       ))}
       {a.holdings.length > 6 && <button className="link" onClick={() => setMore(!more)}>{more ? 'Show fewer' : `Show all ${a.holdings.length} holdings`}</button>}
-      {!a.byHand && Math.abs(gap) >= 1 && <small className="sub">The holdings listed add up to {money(a.held)}; the rest of the account ({money(gap)}) is cash or something the bank doesn't itemise.</small>}
+      {!a.byHand && Math.abs(gap) >= 1 && <small className="sub">The holdings listed add up to {money(a.held)}; the rest of the account ({money(gap)}) is cash or something the bank doesn't itemize.</small>}
       {form === 'new' ? <HoldingForm account={a.id} onDone={done} /> : (a.byHand || a.holdings.length === 0 || typed) && (
         <p className="sub invest-add">
           {a.holdings.length === 0 && (a.byHand ? 'Nothing is listed in this account yet. ' : "Your bank doesn't list what's inside this account. You can list it yourself. ")}

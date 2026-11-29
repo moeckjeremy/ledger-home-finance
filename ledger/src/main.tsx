@@ -25,7 +25,7 @@ backdrop.setAttribute('motion', read('ledger-backdrop-motion', 'on'));
 const phone = matchMedia('(max-width: 760px)').matches;
 backdrop.setAttribute('characters', read('ledger-backdrop-characters', 'on') === 'off' ? 'off' : phone ? 'fireworks' : 'on');
 document.body.prepend(backdrop);
-// The backdrop, colours and typeface chosen in Settings, "Appearance".
+// The backdrop, colors and typeface chosen in Settings, "Appearance".
 // A device that has never chosen starts with this copy's own default, which the server gives
 // ('none', plain Onyx, on a family copy; the holiday scenes on the owner's). The very first visit
 // doesn't know it yet, so it starts plain and the answer arrives a moment later.

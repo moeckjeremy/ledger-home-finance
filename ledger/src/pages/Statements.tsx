@@ -5,7 +5,7 @@ import { Modal, shrinkPicture } from '../ui';
 
 // Reading statements (server/statements.js): choose several PDF statements, or photos of them, at once.
 // Each is read by Claude in turn and laid out for checking: which account it belongs to, its closing balance,
-// what was paid, interest, the minimum and the rate. Nothing is saved until "Save what's ticked".
+// what was paid, interest, the minimum and the rate. Nothing is saved until "Save what's checked".
 const asDataUrl = (file: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error("That file couldn't be opened.")); r.readAsDataURL(file); });
 const DEBTS = ['credit', 'auto', 'mortgage', 'loan'];
 const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'no date');
@@ -17,7 +17,7 @@ export function StatementReader({ onClose, onSaved, forAccount, forImport }: { o
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [done, setDone] = useState<any>(null);
-  // Opened from Settings, Import a file: the transactions are the point, so that box starts ticked.
+  // Opened from Settings, Import a file: the transactions are the point, so that box starts checked.
   const [keep, setKeep] = useState({ history: true, rate: true, transactions: !!forImport });
   const accounts: any[] = info?.accounts || [];
 
@@ -104,10 +104,10 @@ export function StatementReader({ onClose, onSaved, forAccount, forImport }: { o
             <label className="hint-every"><input type="checkbox" checked={keep.history} onChange={(e) => setKeep({ ...keep, history: e.target.checked })} /> Add each statement's balance, payment and interest to that debt's graph</label>
             <label className="hint-every"><input type="checkbox" checked={keep.rate} onChange={(e) => setKeep({ ...keep, rate: e.target.checked })} /> Set each debt's rate and monthly payment from its newest statement</label>
             {txCount > 0 && <label className="hint-every"><input type="checkbox" checked={keep.transactions} onChange={(e) => setKeep({ ...keep, transactions: e.target.checked })} /> Also add the {txCount} listed {txCount === 1 ? 'transaction' : 'transactions'} (any already in Ledger are skipped)</label>}
-            {txCount > 0 && keep.transactions && <small>Worth a look afterwards: a transaction read from a statement can be misread. They are added to the account each statement is for.</small>}
+            {txCount > 0 && keep.transactions && <small>Worth a look afterward: a transaction read from a statement can be misread. They are added to the account each statement is for.</small>}
             {ready.length < good.length && <small className="bad">{good.length - ready.length} {good.length - ready.length === 1 ? 'statement has' : 'statements have'} no account chosen and will be left out.</small>}
             <div className="add-actions">
-              <button type="button" className="primary" disabled={!!busy || !ready.length || !(keep.history || keep.rate || keep.transactions)} onClick={save}>Save what's ticked</button>
+              <button type="button" className="primary" disabled={!!busy || !ready.length || !(keep.history || keep.rate || keep.transactions)} onClick={save}>Save what's checked</button>
               <button type="button" onClick={onClose}>Cancel</button>
             </div>
           </div>

@@ -203,7 +203,7 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
     setErr('');
     try {
       const r = await api('/api/categories/suggest/apply', { method: 'POST', body: { items: [{ merchant: m, category_id: Number(chosen[m]) }], remember } });
-      // The shop stays in the list with a tick, so it is plain that it was saved and where it went.
+      // The shop stays in the list with a check mark, so it is plain that it was saved and where it went.
       const name = expense.find((c) => String(c.id) === String(chosen[m]))?.name || 'its new category';
       setShops((shops || []).map((x) => (x.merchant === m ? { ...x, filed: `${r.moved} purchase${r.moved === 1 ? '' : 's'} moved to ${name}${r.rules ? ', and put there from now on' : ''}` } : x)));
       reload(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh'));
@@ -214,7 +214,7 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
     try {
       const r = await api('/api/categories/suggest', { method: 'POST' });
       setRows(r.suggestions.map((s: any) => ({ ...s, on: true })));
-      if (!r.suggestions.length) setNote("Claude didn't recognise any of them well enough to suggest a category.");
+      if (!r.suggestions.length) setNote("Claude didn't recognize any of them well enough to suggest a category.");
       else if (r.unsure) setNote(`${r.unsure} it wasn't sure about were left in Other.`);
     } catch (e: any) { setErr(e.message); }
     setBusy('');
@@ -241,7 +241,7 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
         {!rows && <button className="link" title="On this device. Nothing changes: they simply stay in Other." onClick={() => hideFor(36500)}>Hide for good</button>}
       </div>
       {shops && !rows && <>
-        <p className="sub">Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the <b>Save</b> button that appears beside it (or <b>Save all</b> once you've chosen several), and the shop turns into a green tick saying where it went.</p>
+        <p className="sub">Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the <b>Save</b> button that appears beside it (or <b>Save all</b> once you've chosen several), and the shop turns into a green check mark saying where it went.</p>
         {shops.length === 0 && <p className="sub">Nothing is left in Other.</p>}
         {allButton}
         {shops.map((sh) => sh.filed ? (
@@ -412,7 +412,7 @@ function ReadSummary({ rows, cats, account }: { rows: any[]; cats: any[]; accoun
       : <>You made a purchase at <b>{one.merchant}</b> {what} for <b>{money}</b>{one.date ? <> on {dayShort(one.date)}</> : null}{account ? <>, using your <b>{account}</b></> : null}.</>;
   } else {
     const fresh = rows.filter((r) => !r.already).length;
-    said = <>I found <b>{rows.length} transactions</b>{account ? <> for your <b>{account}</b></> : null}{fresh < rows.length ? <>; {rows.length - fresh} {rows.length - fresh === 1 ? 'is' : 'are'} already in Ledger and left unticked</> : null}.</>;
+    said = <>I found <b>{rows.length} transactions</b>{account ? <> for your <b>{account}</b></> : null}{fresh < rows.length ? <>; {rows.length - fresh} {rows.length - fresh === 1 ? 'is' : 'are'} already in Ledger and left unchecked</> : null}.</>;
   }
   const known = one?.already;
   return (

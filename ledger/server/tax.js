@@ -30,7 +30,7 @@
 //    unemployment taxed; the first $6,000 each of employer pensions and of IRA withdrawals after
 //    59 1/2 exempt; an extra $29 credit at 65, and another for a 65-year-old not using the
 //    retirement exemption; student loan interest allowed; half of self-employment tax is not in
-//    its list of adjustments (which settles the old open question). Not modelled for Arkansas:
+//    its list of adjustments (which settles the old open question). Not modeled for Arkansas:
 //    its low-income tables, the $60 credit for incomes under about $27,600, its child care
 //    credit, any break on capital gains, and itemizing differences (it reuses the federal items
 //    without state income tax).

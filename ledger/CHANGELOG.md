@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.41
+
+- Team Theme can use two logos. Where a team has a second mark (Notre Dame's monogram and its
+  leprechaun, say), the first stays in the small spots, the side menu and the phone's + button, and the
+  second is shown large and faint behind the page and in the phone's menu. A menu there flips the two
+  or uses the first one everywhere, and a second logo can be added by hand for a team you uploaded.
+- The Team Theme section is much shorter. With no team it shows only the Find box, with "use its
+  website" and "upload a logo" as links. With a team it shows the team, "Change team" and three folds
+  (Logos, Colors, Name) that hold the adjustments. Nothing was removed.
+- Appearance is regrouped into folds, in this order: Preset Color Theme, Custom Color Theme, Holiday and
+  Season Themes, Team Themes, Your Own Photo, then Text, Size and Accent. Light or dark now sits inside
+  each theme it applies to, and the switches for holiday characters, fireworks, leaves and snow are with
+  the holiday themes. The theme in use starts open; your choices are unchanged.
+- A side gig paid by booked classes: the dashboard's class goal card now says whether the month is on
+  target. Days that aren't open for booking yet are filled in at your usual pace, each week's count is
+  listed, and next month's bookings get their own line as soon as they exist.
+- Fixed: for a side gig paid by booked classes, the month's incentive was expected a week early in the
+  forecast whenever a month ended on a Sunday.
+- A side gig paid by booked classes: paste a copy of your schedule page into the class goal card and
+  Ledger picks out trial classes and ones booked at short notice (which pay a little more). A trial whose
+  student didn't come can be checked as a no-show. It is read on your own Ledger, sent nowhere, and no
+  student's name is kept.
+
 ## 0.1.40
 
 - Fixed, in the Home Assistant phone app: after moving from one page to another, the page you left could
@@ -11,21 +34,21 @@
 ## 0.1.39
 
 - Your team as the look. Settings, Appearance, "Team Theme": type a college or professional team
-  and choose it from the logos shown, or upload a logo. Ledger uses the team's own colours, lays the
+  and choose it from the logos shown, or upload a logo. Ledger uses the team's own colors, lays the
   logo large and soft behind the page, and on a computer stands it at the foot of the side menu. Teams
   are found in a list the server downloads about once a week from ESPN's public team lists (about 940
   teams: NFL, NBA, MLB, NHL, WNBA, MLS and college), with TheSportsDB as the fallback. The logo is
-  kept on that device only, and the app ships with no team's logo or colours. On a phone the + button
-  wears the logo and the opening screen shows it; charts take a second colour from the team, and the
-  confetti for a paid-off debt or a month under budget is in the team's colours. On a computer the
+  kept on that device only, and the app ships with no team's logo or colors. On a phone the + button
+  wears the logo and the opening screen shows it; charts take a second color from the team, and the
+  confetti for a paid-off debt or a month under budget is in the team's colors. On a computer the
   team's name is written across the top of the dashboard, in one of five letterings you choose. It
   works on a light page or a dark one, remembers your last four teams for one-tap switching, and can
   show the large logo as a pale outline. An uploaded logo has a plain or shaded box removed from behind
-  it and takes the box's colour as the team's; you type its name, or have your AI read it. For a
+  it and takes the box's color as the team's; you type its name, or have your AI read it. For a
   school or club the list doesn't have, give its website: Ledger reads the name, the site's own logo
-  and its colours from that page. Two colour pickers let you correct the colours by hand.
+  and its colors from that page. Two color pickers let you correct the colors by hand.
 - In a Team Theme the phone's menu dial carries the team's logo, large and faint, behind the CFO seal.
-- A new still colourway, Copper: a night-blue page with a copper accent (light version too).
+- A new still colorway, Copper: a night-blue page with a copper accent (light version too).
 - The guided tour has a new stop, "Make it yours", on changing how Ledger looks.
 - Where each dollar goes. Reports has a new table showing each kind of spending as a share of the
   month's income (or of everything spent), with fixed bills and everything else subtotalled, what was
@@ -36,7 +59,7 @@
 
 - Your balance on every day ahead. On the Recurring page's calendar, each coming day shows your
   projected checking balance at the end of that day, worked out from the bills, card payments and
-  paychecks Ledger knows about, with the lowest day pointed out. A tick box takes your usual everyday
+  paychecks Ledger knows about, with the lowest day pointed out. A checkbox takes your usual everyday
   spending off as well.
 - Test a purchase. Under the calendar, type an amount and a day to see what it would do to the days
   ahead and whether checking would run low. Nothing is saved.
@@ -46,7 +69,7 @@
   calendar use the new figure.
 - Adding a vehicle is one step. Choosing "Lower it a little each month" in "Add an account by hand" now
   asks its model year, kind, how well the model holds its value and (optionally) the odometer right
-  there, and "Add it" sets everything up. Before, a second panel opened afterwards and asked how its
+  there, and "Add it" sets everything up. Before, a second panel opened afterward and asked how its
   value is kept all over again. A year in the name, such as "2020 RAV4", fills in the model year.
 
 ## 0.1.37
@@ -77,7 +100,7 @@
   it a little each month so it isn't frozen until you next update it. It is an estimate, not a Kelley
   Blue Book value; a button opens Kelley Blue Book for checking it, and typing a new figure restarts
   the lowering from there. Nothing is sent anywhere.
-- The setup guide can add a vehicle whose value lowers itself: tick "It's a vehicle" beside its
+- The setup guide can add a vehicle whose value lowers itself: check "It's a vehicle" beside its
   name and value.
 - The rate a vehicle's value is lowered at is now worked out from its model year, its kind (car, SUV,
   pickup, hybrid or electric) and, once there are odometer readings, its real mileage, using averages
@@ -146,13 +169,13 @@
 - Categories in your own order. On the Budgets page the arrows beside a category (or "⋯" on a phone)
   move it up or down within its list, and every category menu in the app follows the same order.
   Nothing filed in a category changes.
-- Organise, beside each category: move it between flexible spending and fixed bills, put it in a group
+- Organize, beside each category: move it between flexible spending and fixed bills, put it in a group
   of your own (Giving, Food, Kids…), merge it into another category so its history goes with it, or
   hide one you no longer use without losing its past.
 - Plan next month before it starts. "Plan next month's budget" at the top of the Budgets page opens the
   coming month; amounts typed there begin on the 1st and this month is left alone. Works with both ways
   of budgeting.
-- A category can be left out of the budget (Organise, "Leave it out of the budget"): for work expenses
+- A category can be left out of the budget (Organize, "Leave it out of the budget"): for work expenses
   you are paid back for, and the like. What is filed there counts in no budget, total or report, and
   the Budgets page shows what went out and what came back.
 - Accounts and savings goals can be moved up and down. Goals that share an account are filled from the
@@ -288,9 +311,9 @@
 
 - Every side gig can now say how it pays (Settings, "Side gig"): the average of its deposits as before; about the same each week or month; booked sessions read from a calendar at your own rate; or jobs you type in with what you expect and when.
 - A booking calendar can be one of your Home Assistant calendars, with nothing to paste, or a private iCal address. For the first, the add-on reads that calendar's events from Home Assistant: a third call, read-only like the other two.
-- The forecast uses a labelled estimate past your last booked session and in weeks with no job typed in.
+- The forecast uses a labeled estimate past your last booked session and in weeks with no job typed in.
 - Jobs past their pay day move to "Owed to you" and stay until you say what happened; the dashboard mentions them.
-- A deposit close to a job's amount ticks it off only when it is the one job it could be; otherwise Ledger asks.
+- A deposit close to a job's amount checks it off only when it is the one job it could be; otherwise Ledger asks.
 - With no budgets set, an AI-written recap no longer reports spending against "a $0 budget".
 - Fetching shops' logos from the internet can be switched off in Settings, "AI recap and logos", and the setup guide's last step says so and offers the switch.
 - If Ledger stops answering, Home Assistant now starts it again.

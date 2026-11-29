@@ -33,7 +33,7 @@ function needed(cat) {
   return '';
 }
 
-/** Swap one row with its neighbour in the same section, then number every row 1, 2, 3 in the new order. */
+/** Swap one row with its neighbor in the same section, then number every row 1, 2, 3 in the new order. */
 function step(rows, id, dir, same, table) {
   const at = rows.findIndex((r) => r.id === id);
   if (at < 0) return { status: 404, error: 'That is no longer there.' };

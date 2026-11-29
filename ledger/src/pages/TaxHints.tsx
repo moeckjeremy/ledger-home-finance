@@ -22,7 +22,7 @@ export function TaxHints({ t, onChange }: { t: any; onChange: () => void }) {
   const [what, setWhat] = useState('');
   // Goes up each time "Ask your tax preparer" is pressed, which opens the email for reading and editing.
   const [compose, setCompose] = useState(0);
-  // The purchase that press set aside, so that cancelling the email puts it back where it was.
+  // The purchase that press set aside, so that canceling the email puts it back where it was.
   const [fresh, setFresh] = useState<number | null>(null);
   if (!h) return null;
   if (!h.groups.length && !h.tagged.length && !h.forms.length && !h.dismissed && !h.asking?.length) return <section className="card tax-hints"><p className="sub first">Nothing to look at right now. When a purchase's shop name suggests a tax break (classroom supplies, side gig costs, child care, giving, medical bills, property tax), it will be listed here for a yes or a no.</p></section>;
@@ -156,7 +156,7 @@ function Questions({ h, send, reload, setErr, compose, fresh, clearFresh }: { h:
   const undo = fresh != null && h.asking.some((q: any) => q.id === fresh && !q.askedAt);
   const cancel = async () => {
     setMail(null);
-    if (undo) { await send('ask', { id: fresh, off: true })(); setNote('Cancelled. Nothing was sent, and that purchase is back in the list above.'); }
+    if (undo) { await send('ask', { id: fresh, off: true })(); setNote('Canceled. Nothing was sent, and that purchase is back in the list above.'); }
     clearFresh();
   };
   const waiting = h.asking.filter((q: any) => !q.askedAt).length;

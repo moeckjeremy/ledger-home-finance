@@ -534,8 +534,8 @@ export function installCfo(app, deps) {
     if (!action) return res.status(404).json({ error: 'That suggestion has expired. Ask again and it will be offered afresh.' });
     convo.pending.delete(action.id);
     if (!req.body?.confirm) {
-      convo.messages.push({ role: 'user', content: mask(`(The app reports: I cancelled your proposed change, "${action.summary}" Nothing was changed.)`) }, { role: 'assistant', content: 'Understood, nothing was changed.' });
-      return res.json({ done: false, note: 'Cancelled. Nothing was changed.' });
+      convo.messages.push({ role: 'user', content: mask(`(The app reports: I canceled your proposed change, "${action.summary}" Nothing was changed.)`) }, { role: 'assistant', content: 'Understood, nothing was changed.' });
+      return res.json({ done: false, note: 'Canceled. Nothing was changed.' });
     }
     try {
       const note = carryOut(action);

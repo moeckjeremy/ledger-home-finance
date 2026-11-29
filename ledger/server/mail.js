@@ -85,7 +85,7 @@ export function weeklyFigures({ summaryFor }) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // Email programs ignore most page styling, so everything is tables with the
-// styles written on each cell. Colours are the app's dark theme.
+// styles written on each cell. Colors are the app's dark theme.
 const C = { bg: '#12151b', card: '#1b2029', line: '#2a313d', ink: '#eef1f5', ink2: '#a7b0bd', ink3: '#8d97a5', accent: '#4a93ea', good: '#3ecf8e', bad: '#f0736a', warn: '#e8b34b' };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
@@ -219,7 +219,7 @@ const GOOGLE_G = new URL('./google-g.png', import.meta.url).pathname;
  * laid out like the daily one, not plain text). `parts` is a list of blocks:
  *   { p: 'a paragraph' }                       { steps: ['first', 'second'] }  (numbered)
  *   { button: { label, url } }                 { code: 'ABCD-EFGH', label: 'Your setup code' }
- *   { note: 'small grey print' }                 { heading: 'A section title' }
+ *   { note: 'small gray print' }                 { heading: 'A section title' }
  *   { or: true }   a line with OR in the middle, between two options
  *   { option: { title, logo, tag, intro, steps: [...] } }   (logo: 'google' puts Google's G after the title)   a boxed choice with its own numbered steps (tag is a small badge)
  * Text is escaped here, so callers pass plain words. The plain-text version is still sent alongside.

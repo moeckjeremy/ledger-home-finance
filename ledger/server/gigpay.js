@@ -398,7 +398,7 @@ const fileUnderGig = (txId, jobId) => {
 };
 
 /**
- * Ticks a job off when one deposit, and only one, could be its pay, and that deposit could be for no other
+ * Checks a job off when one deposit, and only one, could be its pay, and that deposit could be for no other
  * job: within $3 or 5% of what was expected (a rounded figure, a tip, a payment service's cut), from ten
  * days before its date to 45 after. Anything less clear-cut is left for the household to say (`asksFor`).
  */

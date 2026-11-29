@@ -4,7 +4,7 @@
 // A statement prints four things this needs: the day it starts, the day it ends, and the balance at each
 // end. Whatever the balance moved by between them is what the transactions in between must add up to. Ledger
 // adds up the ones it has for those days and compares. When they agree, every transaction in that stretch
-// is accounted for. When they don't, the gap is a single figure, and most mistakes leave a recognisable
+// is accounted for. When they don't, the gap is a single figure, and most mistakes leave a recognizable
 // one: something missing, something entered twice, something dated just the other side of the line, or an
 // amount typed the wrong way round. The answer lists whichever of those fit.
 //

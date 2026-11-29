@@ -2,7 +2,7 @@
 // from", then "have it tap into those sources"). Settings, Appearance, "Team Theme" (src/team.ts).
 //
 // Where it comes from: ESPN's public team lists, one per league (college football and basketball, NFL, NBA,
-// MLB, NHL, WNBA, MLS): each team's name, its two colours and the address of its logo. Ledger's server
+// MLB, NHL, WNBA, MLS): each team's name, its two colors and the address of its logo. Ledger's server
 // downloads those lists about once a week and keeps them in a temporary file; a search is then answered
 // from that copy, here, so what a person types goes nowhere. The lists are undocumented and ESPN could
 // change or close them; when they can't be loaded, the name is looked up at TheSportsDB (a public sports
@@ -10,7 +10,7 @@
 //
 // What leaves the copy: nothing about the household and, with the lists loaded, not even the team typed.
 // The browser shows the matching logos straight from ESPN's (or TheSportsDB's) picture site, and the server
-// fetches the one chosen from there. The app ships with no team's logo or colours: these marks belong to
+// fetches the one chosen from there. The app ships with no team's logo or colors: these marks belong to
 // their teams, and Ledger only fetches the one a person picks, for their own screen.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,7 +31,8 @@ const TEST = (!fs.existsSync('/.dockerenv') && process.env.LEDGER_TEAM_URL) || '
 const ESPN = TEST || 'https://site.api.espn.com';
 const TSDB = TEST || 'https://www.thesportsdb.com';
 const PICTURE_HOSTS = TEST ? [new URL(TEST).host] : ['a.espncdn.com', 'r2.thesportsdb.com', 'www.thesportsdb.com'];
-const FILE = path.join(os.tmpdir(), 'ledger-team-bank.json');
+// (The file's name changes when what is kept for each team changes, so an older copy is not read as the new shape.)
+const FILE = path.join(os.tmpdir(), 'ledger-team-bank-2.json');
 const WEEK = 7 * 24 * 3600 * 1000;
 const hex = (v) => (/^[0-9a-f]{6}$/i.test(v || '') ? `#${String(v).toLowerCase()}` : '');
 const plain = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -50,7 +51,9 @@ async function download() {
         const logo = pick('default');
         if (!t?.displayName || !okPicture(logo) || teams.has(logo)) continue;   // a college is listed once, not once per sport
         const dark = pick('dark');
-        teams.set(logo, { name: String(t.displayName).slice(0, 80), nick: String(t.name || '').slice(0, 40), place: String(t.location || '').slice(0, 60), abbr: String(t.abbreviation || '').slice(0, 8), league: label, color: hex(t.color), alt: hex(t.alternateColor), logo, dark: okPicture(dark) ? dark : '' });
+        // Many colleges have a second mark (a mascot beside a monogram, say), drawn for dark pages and for light ones.
+        const second = pick('secondary_logo_on_black_color'), secondLight = pick('secondary_logo_on_white_color');
+        teams.set(logo, { name: String(t.displayName).slice(0, 80), nick: String(t.name || '').slice(0, 40), place: String(t.location || '').slice(0, 60), abbr: String(t.abbreviation || '').slice(0, 8), league: label, color: hex(t.color), alt: hex(t.alternateColor), logo, dark: okPicture(dark) ? dark : '', second: okPicture(second) ? second : okPicture(secondLight) ? secondLight : '', secondLight: okPicture(second) && okPicture(secondLight) ? secondLight : '' });
       }
     } catch { /* that league is left out this time */ }
     await new Promise((r) => setTimeout(r, 400));
@@ -89,7 +92,7 @@ async function elsewhere(q) {
   if (!res.ok) return [];
   const d = await res.json();
   return (d?.teams || []).filter((t) => okPicture(t.strBadge)).slice(0, 3)
-    .map((t) => ({ name: String(t.strTeam || '').slice(0, 80), league: String(t.strLeague || '').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(t.strColour1 || '') ? t.strColour1.toLowerCase() : '', alt: /^#[0-9a-f]{6}$/i.test(t.strColour2 || '') ? t.strColour2.toLowerCase() : '', logo: t.strBadge, dark: '' }));
+    .map((t) => ({ name: String(t.strTeam || '').slice(0, 80), league: String(t.strLeague || '').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(t.strColour1 || '') ? t.strColour1.toLowerCase() : '', alt: /^#[0-9a-f]{6}$/i.test(t.strColour2 || '') ? t.strColour2.toLowerCase() : '', logo: t.strBadge, dark: '', second: '', secondLight: '' }));
 }
 
 export function installTeam(app) {
@@ -98,7 +101,7 @@ export function installTeam(app) {
     if (plain(q).length < 2) return res.status(400).json({ error: 'Type a team, such as its city, school or nickname.' });
     try {
       const teams = await theBank();
-      let found = search(teams, q).map(({ name, league, color, alt, logo, dark }) => ({ name, league, color, alt, logo, dark }));
+      let found = search(teams, q).map(({ name, league, color, alt, logo, dark, second, secondLight }) => ({ name, league, color, alt, logo, dark, second: second || '', secondLight: secondLight || '' }));
       let from = 'list';
       if (!found.length) { try { found = await elsewhere(q); from = 'lookup'; } catch { /* nothing more to try */ } }
       res.json({ teams: found, from, listed: teams.length });
@@ -107,8 +110,8 @@ export function installTeam(app) {
 
   // A team's own website (2026-11-28, the owner: a school the list doesn't have, and "use their website's
   // color scheme to better match"). The page is fetched once, here, under the rules in server/safefetch.js,
-  // and read for three things: a name, the logo the site itself uses, and its colours. Colours are the ones
-  // the page's own source names most often once greys, white and black are set aside, with any it calls
+  // and read for three things: a name, the logo the site itself uses, and its colors. Colors are the ones
+  // the page's own source names most often once grays, white and black are set aside, with any it calls
   // "primary" or "secondary" put first: on a school's site those are the school's. Nothing is kept here.
   app.get('/api/team/site', async (req, res) => {
     const url = webAddress(req.query.url);
@@ -126,7 +129,7 @@ export function installTeam(app) {
     const parts = title.split(/\s+[|\u2013\u2014-]\s+/).map((p) => p.trim()).filter((p) => p && !/^(home|welcome|index|official (web)?site)$/i.test(p));
     const name = (text(meta('og:site_name')) || parts.sort((a, b) => b.length - a.length)[0] || url.hostname.replace(/^www\./, '')).slice(0, 60);
 
-    // Colours.
+    // Colors.
     const count = new Map();
     const note = (hex, by = 1) => { const h = hex.toLowerCase(); count.set(h, (count.get(h) || 0) + by); };
     for (const m of html.matchAll(/#([0-9a-fA-F]{6})\b/g)) note(`#${m[1]}`);
@@ -170,7 +173,7 @@ export function installTeam(app) {
     try {
       response = await new Anthropic({ apiKey: apiKey(), timeout: 60_000, maxRetries: 1 }).messages.create({
         model: model(), max_tokens: 60,
-        system: 'You are shown a sports team or school logo. Reply with only the team or school name written in it, in ordinary capitalisation (for example "Southside Soccer"). If it shows a single letter or no words, reply with the one word NONE. No other words.',
+        system: 'You are shown a sports team or school logo. Reply with only the team or school name written in it, in ordinary capitalization (for example "Southside Soccer"). If it shows a single letter or no words, reply with the one word NONE. No other words.',
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: 'What name is written in this logo?' }] }],
       });
     } catch (e) { return res.status(502).json({ error: readableError(e).message }); }

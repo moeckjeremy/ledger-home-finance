@@ -52,7 +52,7 @@ const SYSTEM = `You identify companies from the short descriptions banks print o
 
 Descriptions are often abbreviated, run together, or carry a store number, city and state, or words like "Debit", "POS" and "SQ *". Read through those: "Tst* Big Orange Midtown Little Rock Ar" is the restaurant Big Orange.
 
-Give a domain only when you are confident which business it is and that it has its own website. Give null when the description is a person, a generic word, a government office or bank transfer you can't tie to one organisation, a small local business whose website you don't actually know, or anything ambiguous. A wrong logo is worse than no logo, so when in doubt give null. Give the bare domain only: no "www.", no "https://", no path.`;
+Give a domain only when you are confident which business it is and that it has its own website. Give null when the description is a person, a generic word, a government office or bank transfer you can't tie to one organization, a small local business whose website you don't actually know, or anything ambiguous. A wrong logo is worse than no logo, so when in doubt give null. Give the bare domain only: no "www.", no "https://", no path.`;
 
 export const finderOn = () => getSetting('logo_finder', '1') === '1' && !!apiKey();
 
@@ -140,7 +140,7 @@ const DRAW_TOOL = {
   strict: true,
   input_schema: { type: 'object', properties: { svg: { type: 'string', description: 'The whole icon as one <svg> element' } }, required: ['svg'], additionalProperties: false },
 };
-const DRAW_SYSTEM = `You draw small icons for a personal finance app. Each one sits beside a transaction at about 32 pixels, so it must read at a glance. Return one SVG element with viewBox="0 0 64 64": a rounded square background (rx about 14) in a pleasant solid colour that suits the subject, and on it a simple, bold, flat illustration of what was asked for, centred, with a few shapes and two to four colours. No fine detail, no gradients needed, no text unless the request asks for letters. Draw your own simple picture of the thing (a car, a house, a scissors) rather than copying a company's trademarked logo. Use only shapes: path, rect, circle, ellipse, line, polygon, polyline, g. No scripts, images, links, fonts or anything fetched from elsewhere.`;
+const DRAW_SYSTEM = `You draw small icons for a personal finance app. Each one sits beside a transaction at about 32 pixels, so it must read at a glance. Return one SVG element with viewBox="0 0 64 64": a rounded square background (rx about 14) in a pleasant solid color that suits the subject, and on it a simple, bold, flat illustration of what was asked for, centered, with a few shapes and two to four colors. No fine detail, no gradients needed, no text unless the request asks for letters. Draw your own simple picture of the thing (a car, a house, a scissors) rather than copying a company's trademarked logo. Use only shapes: path, rect, circle, ellipse, line, polygon, polyline, g. No scripts, images, links, fonts or anything fetched from elsewhere.`;
 // Only a plain drawing gets through: shapes and nothing that can run, link or load.
 const SVG_OK = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polygon', 'polyline', 'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'title']);
 function cleanSvg(text) {

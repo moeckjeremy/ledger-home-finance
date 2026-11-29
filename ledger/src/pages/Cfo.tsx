@@ -173,7 +173,7 @@ function FileCard({ file }: { file: File }) {
   const known = rows.filter((r) => r.already).length;
   return (
     <div className="cfo-file">
-      <p>I found {rows.length} in the picture{known ? `; ${known} ${known === 1 ? 'is' : 'are'} already in Ledger and left unticked` : ''}. Tick what to add to <b>{accountName}</b>.</p>
+      <p>I found {rows.length} in the picture{known ? `; ${known} ${known === 1 ? 'is' : 'are'} already in Ledger and left unchecked` : ''}. Check what to add to <b>{accountName}</b>.</p>
       <div className="cfo-file-rows scan-rows">
         {rows.map((r) => (
           <label key={r.key} className={`cfo-file-row ${r.on ? '' : 'off'}`}>

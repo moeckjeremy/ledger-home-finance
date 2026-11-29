@@ -5,17 +5,17 @@
 // never in anyone's copy of Ledger or its backups. Each device chooses its own.
 //
 // The app adjusts itself to the picture. When one is chosen it is measured once (how bright it is,
-// its colours top and bottom, its most vivid colour) and those few numbers are kept beside it
+// its colors top and bottom, its most vivid color) and those few numbers are kept beside it
 // (localStorage `ledger-photo`). From them: light or dark text, a veil over the picture so words on
-// it stay readable, the tint of the glass cards, and an accent colour taken from the picture.
+// it stay readable, the tint of the glass cards, and an accent color taken from the picture.
 
 export type PhotoMeta = {
   /** Average brightness of the picture, 0 (black) to 1 (white). */
   lum: number;
-  /** Average colour of its top and bottom halves, as #rrggbb. */
+  /** Average color of its top and bottom halves, as #rrggbb. */
   top: string;
   bottom: string;
-  /** Hue (0 to 360) of its most vivid colour, or null when it has none to speak of. */
+  /** Hue (0 to 360) of its most vivid color, or null when it has none to speak of. */
   hue: number | null;
   /** How strongly the picture is veiled, 0 to 80 (percent), and how far it is blurred, 0 to 24 (pixels). */
   dim: number;
@@ -63,8 +63,8 @@ export function savePhotoMeta(m: PhotoMeta) { try { localStorage.setItem(KEY, JS
 export function photoTone(m: PhotoMeta, scheme: 'auto' | 'light' | 'dark') {
   const dark = scheme === 'dark' || (scheme !== 'light' && m.lum < 0.62);
   const toward = dark ? 0 : 255;
-  // The colours behind the picture: shown for the moment before it loads, and they tint the glass.
-  // They must land on the right side of mid-grey, because the backdrop decides light or dark from them.
+  // The colors behind the picture: shown for the moment before it loads, and they tint the glass.
+  // They must land on the right side of mid-gray, because the backdrop decides light or dark from them.
   let by = m.dim / 100, colors = [mix(m.top, toward, by), mix(m.bottom, toward, by)];
   const avg = () => colors.reduce((a, c) => { const [r, g, b] = rgbOf(c); return a + lumOf(r, g, b); }, 0) / colors.length;
   for (let i = 0; i < 12 && (dark ? avg() >= 0.42 : avg() <= 0.58); i++) { by = Math.min(1, by + 0.1); colors = [mix(m.top, toward, by), mix(m.bottom, toward, by)]; }
@@ -74,7 +74,7 @@ export function photoTone(m: PhotoMeta, scheme: 'auto' | 'light' | 'dark') {
     veil: dark ? `rgba(6, 8, 12, ${(m.dim / 100).toFixed(2)})` : `rgba(255, 255, 255, ${(m.dim / 100).toFixed(2)})`,
     blur: m.blur,
     ...framing(m),
-    // The picture's own most vivid colour, made bright enough to read on a dark page or deep enough on a light one.
+    // The picture's own most vivid color, made bright enough to read on a dark page or deep enough on a light one.
     accent: m.hue === null ? '' : hsl(m.hue, dark ? 0.72 : 0.6, dark ? 0.64 : 0.4),
   };
 }
@@ -136,7 +136,7 @@ export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.86));
     if (!blob) throw new Error('That picture could not be prepared.');
 
-    // Measured from a tiny copy: brightness, colour top and bottom, and the most vivid hue.
+    // Measured from a tiny copy: brightness, color top and bottom, and the most vivid hue.
     const N = 24, small = document.createElement('canvas');
     small.width = N; small.height = N;
     const ctx = small.getContext('2d', { willReadFrequently: true })!;
@@ -150,7 +150,7 @@ export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
       lum += lumOf(r, g, b);
       const half = sum[y < N / 2 ? 0 : 1]; half[0] += r; half[1] += g; half[2] += b;
       const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-      if (d < 40 || max < 60) continue;   // greys and near-black have no hue worth taking
+      if (d < 40 || max < 60) continue;   // grays and near-black have no hue worth taking
       let hh = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
       hh = (hh * 60 + 360) % 360;
       const bucket = Math.floor(hh / 30) % 12, weight = (d / 255) * (max / 255);
@@ -182,7 +182,7 @@ export function showPhoto(tone: ReturnType<typeof photoTone> | null) {
     box.id = 'ledger-photo';
     box.setAttribute('aria-hidden', 'true');
     box.append(document.createElement('i'));
-    // Straight after the backdrop, so it lies over the backdrop's colours and under the page.
+    // Straight after the backdrop, so it lies over the backdrop's colors and under the page.
     const back = document.querySelector('seasonal-backdrop');
     if (back) back.after(box); else document.body.prepend(box);
   }

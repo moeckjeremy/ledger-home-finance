@@ -33,7 +33,7 @@ import { db, getSetting, setSetting } from './db.js';
 //     the service or the address;
 //   - the entity is checked to be an ai_task before every call;
 //   - neither the token nor Home Assistant's own error text is logged or sent to the page.
-// The stand-in address is honoured only together with its own stand-in token, for tests.
+// The stand-in address is honored only together with its own stand-in token, for tests.
 const TESTING = () => !!process.env.LEDGER_HA_TOKEN && !!process.env.LEDGER_HA_URL;
 const BASE = () => (TESTING() ? process.env.LEDGER_HA_URL.replace(/\/+$/, '') : 'http://supervisor/core/api');
 const TOKEN = () => (TESTING() ? process.env.LEDGER_HA_TOKEN : process.env.SUPERVISOR_TOKEN || '');

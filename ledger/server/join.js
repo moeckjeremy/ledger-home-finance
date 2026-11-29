@@ -5,7 +5,7 @@
 // internet, so it is kept apart from every copy of the app on purpose: it holds no financial data,
 // it cannot reach any copy's database, and all it stores is who asked (name, email, how they know
 // the host if an older request said, a note). The page stopped asking how they know the host on
-// 2026-11-18: the name and email are enough for him to recognise a family member.
+// 2026-11-18: the name and email are enough for him to recognize a family member.
 //
 // The host's own copy of Ledger (server/family.js) reads and answers the requests through the
 // /admin routes, which need the shared key in the JOIN_KEY environment variable. Requests are only

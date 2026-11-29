@@ -11,8 +11,8 @@
 //           for example only="thanksgiving christmas". Other dates show nothing.
 //   characters  "on" (default) or "off": the holiday characters (a walking turkey, Santa,
 //           a ghost and so on), drawn in front of the page, and the fireworks, drawn behind it
-//   colors      for theme="custom": one to four colours as #rrggbb, separated by commas. One
-//           is a solid colour; more are blended across the page at `angle` degrees (160)
+//   colors      for theme="custom": one to four colors as #rrggbb, separated by commas. One
+//           is a solid color; more are blended across the page at `angle` degrees (160)
 //   stage       a CSS selector for where the characters should stand, such as a side menu
 //           with empty space at its foot; without it they stand at the bottom left
 //   motion  "on" (default) or "off". Motion also stops when the device asks for less.
@@ -103,7 +103,7 @@ export const THEMES = {
     blobs: ['#f8c040', '#40b0d0', '#f08a50'],
     bits: [{ kind: 'glow', n: 30, colors: ['#ffe27a', '#d8f08a'], size: [2, 4.5], speed: [4, 12] }],
   },
-  // Still colourways: a quiet blend of colours, with nothing moving and no characters.
+  // Still colorways: a quiet blend of colors, with nothing moving and no characters.
   midnight: { label: 'Midnight', accent: '#5b8def', flat: true, light: ['#eef2fb', '#d9e3f7', '#c2cfee'], dark: ['#070a14', '#0f1730', '#1b2450'], blobs: ['#3a5fd0', '#6a4fd8', '#1a2a60'], bits: [] },
   aurora: { label: 'Aurora', accent: '#2fbfa5', flat: true, light: ['#eefaf6', '#d3f0e8', '#dcd9f5'], dark: ['#06120f', '#0d2a2a', '#2a1f4a'], blobs: ['#2fbfa5', '#7a5fe0', '#1f6a8a'], bits: [] },
   sunset: { label: 'Sunset', accent: '#f0784a', flat: true, light: ['#fff3ea', '#ffd9c2', '#f4c6dc'], dark: ['#160a12', '#3a1730', '#5a2a1a'], blobs: ['#f0784a', '#c8408a', '#f2b84e'], bits: [] },
@@ -117,10 +117,10 @@ export const THEMES = {
   copper: { label: 'Copper', accent: '#d98a5b', flat: true, light: ['#f7f2ec', '#ece3da', '#dcc9b8'], dark: ['#0b0f16', '#131a25', '#1d2734'], blobs: ['#d98a5b', '#3f6f8f', '#a8603c'], bits: [] },
 };
 
-/** The still colourways, for building a menu of them. */
+/** The still colorways, for building a menu of them. */
 export const COLORWAYS = Object.keys(THEMES).filter((id) => THEMES[id].flat);
 
-// Whether a colour is dark enough to need light text on it.
+// Whether a color is dark enough to need light text on it.
 const luminance = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -213,7 +213,7 @@ if (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer:
 //   body: 'sun' | 'moon' | null, at: where it sits (fractions of the width and height). Not every scene
 //   has one: where fireworks or a rainbow already fill the sky, or there are no figures (Valentine's Day,
 //   which also has no hills: hills: false), it is left out so the scenes don't all look alike.
-//   tint: the hills' colour, [light look, dark look]; extra: what stands on them
+//   tint: the hills' color, [light look, dark look]; extra: what stands on them
 const LAND = {
   thanksgiving: { body: 'sun', at: [0.8, 0.7], glow: '#ffb347', tint: ['#b5651d', '#7a3d16'], extra: 'trees', treeCount: 22, treeSize: 2.1, leaves: ['#d9622b', '#e8a02c', '#b8321e'] },
   autumn: { body: 'sun', at: [0.74, 0.62], glow: '#ffc56b', tint: ['#b5651d', '#6e3a18'], extra: 'trees', treeCount: 22, treeSize: 2.1, leaves: ['#d9622b', '#e8a02c', '#b8321e'] },
@@ -238,7 +238,7 @@ function landscape(view, c) {
   const { w, h } = view, t = view.t || 0, dark = view.isDark, px = view.px || 0, py = view.py || 0;
   const unit = Math.min(w, h);
   c.save();
-  // A daytime sky, where the scene has one, painted over the colour wash behind.
+  // A daytime sky, where the scene has one, painted over the color wash behind.
   if (land.sky) {
     const blue = c.createLinearGradient(0, 0, 0, h);
     land.sky.forEach((col, i) => blue.addColorStop(i / (land.sky.length - 1), col));
@@ -310,19 +310,19 @@ function landscape(view, c) {
     c.beginPath(); c.moveTo(0, h);
     for (let x = 0; x <= w + 16; x += 16) c.lineTo(x, ridge(i, x + shift) - py * (4 + 5 * i));
     c.lineTo(w, h); c.closePath();
-    // The farthest range is first filled solid in the sky's own lowest colour, so the ground hides
+    // The farthest range is first filled solid in the sky's own lowest color, so the ground hides
     // whatever is behind it: a sun on the horizon sinks behind the hills instead of showing through.
     if (i === 0 && ground) { const keep = c.globalAlpha; c.globalAlpha = 1; c.fillStyle = ground; c.fill(); c.globalAlpha = keep; c.fillStyle = tint; }
     c.fill();
     if (i === 2 && land.flowers) {
       // Flowers in bloom across the nearest hill, nodding a little.
-      const colours = ['#ff6fa3', '#ffd84a', '#ffffff', '#c58bff', '#ff8a4a'];
+      const colors = ['#ff6fa3', '#ffd84a', '#ffffff', '#c58bff', '#ff8a4a'];
       for (let n = 0; n < 34; n++) {
         const span = w + 60, x = ((fixed(n + 90) * span - shift) % span + span) % span - 30;
         const y = ridge(2, x + shift) - py * 14 + unit * (0.014 + 0.05 * fixed(n + 91)), k = unit * (0.009 + 0.006 * fixed(n + 92));
         const fx = x + Math.sin(t * 1.2 + n) * k * 0.3, fy = y - k * 2.6;
         c.globalAlpha = 1; c.strokeStyle = '#2f8a45'; c.lineWidth = k * 0.35; c.beginPath(); c.moveTo(x, y); c.lineTo(fx, fy); c.stroke();
-        c.fillStyle = colours[n % colours.length];
+        c.fillStyle = colors[n % colors.length];
         for (let q = 0; q < 5; q++) { c.beginPath(); c.arc(fx + Math.cos(q * 1.257) * k * 0.75, fy + Math.sin(q * 1.257) * k * 0.75, k * 0.62, 0, 6.3); c.fill(); }
         c.fillStyle = '#ffcc33'; c.beginPath(); c.arc(fx, fy, k * 0.5, 0, 6.3); c.fill();
       }
@@ -493,7 +493,7 @@ const FIGURES = {
   // A person, drawn with a person's proportions: a head about a seventh of the height, a neck,
   // shoulders, a coat that tapers to the waist and flares at the hem, arms that bend at the
   // elbow, trousers and shoes. Santa, the leprechaun and the two at the Thanksgiving table share
-  // it and differ in colours, hat, hair, beard and girth (`wide`). Feet stand at y = 0.
+  // it and differ in colors, hat, hair, beard and girth (`wide`). Feet stand at y = 0.
   person(c, t, o) {
     const wd = o.wide || 1, skin = o.skin || '#f0c8a0', dark = '#1c1c20';
     const path = (draw, fill) => { c.beginPath(); draw(); c.closePath(); c.fillStyle = fill; c.fill(); };
@@ -556,7 +556,7 @@ const FIGURES = {
       path(() => { c.moveTo(-7.2, -63); c.bezierCurveTo(-9.5, -54, -5.5, -45.5, 0, -44.5); c.bezierCurveTo(5.5, -45.5, 9.5, -54, 7.2, -63); c.bezierCurveTo(5, -59.4, -5, -59.4, -7.2, -63); }, o.beard);
       path(() => { c.moveTo(0, -60.4); c.bezierCurveTo(-2.4, -62, -6, -60.8, -6.4, -58.6); c.bezierCurveTo(-4, -57.8, -1.4, -58.4, 0, -59.4); c.bezierCurveTo(1.4, -58.4, 4, -57.8, 6.4, -58.6); c.bezierCurveTo(6, -60.8, 2.4, -62, 0, -60.4); }, o.beard);
     } else { c.beginPath(); c.arc(0, -60.2, 2.9, 0.18 * Math.PI, 0.82 * Math.PI); c.lineWidth = 1.1; c.lineCap = 'round'; c.strokeStyle = '#8a4636'; c.stroke(); }
-    // Eyes that blink every few seconds, each in their own time; brows, nose and a little colour in the cheeks.
+    // Eyes that blink every few seconds, each in their own time; brows, nose and a little color in the cheeks.
     if ((t + (o.phase || 0) * 1.7) % 4.3 < 0.13) { L(c, -4, -64.2, -2, -64.2, 0.9, '#222'); L(c, 2, -64.2, 4, -64.2, 0.9, '#222'); }
     else { E(c, -3, -64.4, 1, 1.25, '#fff'); E(c, 3, -64.4, 1, 1.25, '#fff'); E(c, -2.9, -64.3, 0.72, 0.95, '#2a2018'); E(c, 3.1, -64.3, 0.72, 0.95, '#2a2018'); }
     L(c, -4.3, -66.5, -1.8, -66.9, 0.7, o.hair || o.beard === '#fff' ? (o.hair || '#d8d8d8') : '#6a4a32'); L(c, 1.8, -66.9, 4.3, -66.5, 0.7, o.hair || o.beard === '#fff' ? (o.hair || '#d8d8d8') : '#6a4a32');
@@ -862,10 +862,10 @@ class SeasonalBackdrop extends HTMLElement {
     let id = asked === 'auto' ? themeFor() : asked;
     if (asked === 'auto' && only.length && !only.includes(id)) id = 'none';
     let t = THEMES[id];
-    // "custom": your own colours, given as colors="#112233,#445566". One is a solid colour; two or three blend.
+    // "custom": your own colors, given as colors="#112233,#445566". One is a solid color; two or three blend.
     if (id === 'custom') {
       const colors = (this.getAttribute('colors') || '').split(',').map((c) => c.trim()).filter((c) => HEX.test(c)).slice(0, 4);
-      // The accent has to stand out from your colours, so it isn't taken from them.
+      // The accent has to stand out from your colors, so it isn't taken from them.
       if (colors.length) t = { label: 'Custom', accent: this.getAttribute('accent') || (colors.reduce((a, c) => a + luminance(c), 0) / colors.length < 0.5 ? '#4a93ea' : '#2a66c0'), flat: true, own: colors, blobs: [], bits: [] };
     }
     const root = document.documentElement;
@@ -881,7 +881,7 @@ class SeasonalBackdrop extends HTMLElement {
     }
     this.style.display = '';
     const scheme = this.getAttribute('scheme') || 'auto';
-    // Your own colours decide for themselves whether the page on top should be light or dark.
+    // Your own colors decide for themselves whether the page on top should be light or dark.
     this.isDark = t.own ? t.own.reduce((a, c) => a + luminance(c), 0) / t.own.length < 0.5 : scheme === 'dark' || (scheme !== 'light' && this.dark.matches);
     const g = t.own || (this.isDark ? t.dark : t.light);
     const angle = Number(this.getAttribute('angle')) || 160;

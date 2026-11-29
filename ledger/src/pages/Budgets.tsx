@@ -125,10 +125,10 @@ function ZeroSwitch({ z, onChanged }: { z: any; onChanged: () => void }) {
 const PROTECTED = ['Other', 'Income', 'Transfer'];
 
 /**
- * "Organise" for one category: which list it sits in (flexible, fixed, or a group of the household's own),
+ * "Organize" for one category: which list it sits in (flexible, fixed, or a group of the household's own),
  * merging it into another, or hiding it. One window, so a row keeps a short line of links.
  */
-function Organise({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own: any[]; cats: any[]; onClose: () => void; onDone: (note: string) => void; onRemove: () => void }) {
+function Organize({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own: any[]; cats: any[]; onClose: () => void; onDone: (note: string) => void; onRemove: () => void }) {
   const inOwn = cat.group_id && own.some((g) => g.id === cat.group_id);
   const [list, setList] = useState(inOwn ? String(cat.group_id) : cat.fixed ? 'fixed' : 'flex');
   const [fixed, setFixed] = useState(!!cat.fixed);
@@ -168,8 +168,8 @@ function Organise({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own
   });
   const grouped = list !== 'flex' && list !== 'fixed';
   return (
-    <Modal title={`Organise ${cat.name}`} onClose={onClose}>
-      <div className="organise">
+    <Modal title={`Organize ${cat.name}`} onClose={onClose}>
+      <div className="organize">
         {keep && <>
           <h3>Its name and icon</h3>
           <div className="add-actions"><button onClick={() => { onClose(); dispatchEvent(new CustomEvent('ledger-icon-edit', { detail: { id: cat.id, name: cat.name, icon: cat.icon } })); }}>Rename or change the icon</button></div>
@@ -205,7 +205,7 @@ function Organise({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own
           <p className="sub">For a category you no longer use. It leaves this page and every category menu, and its budget goes to 0. Nothing filed in it changes, and its past stays in your totals and reports.</p>
           <div className="add-actions"><button disabled={busy} onClick={hide}>Hide {cat.name}</button></div>
           <h3>Remove it</h3>
-          <p className="sub">Removing throws its history away: everything filed in {cat.name} is moved to Other and can't be told apart afterwards. <b>To keep the history, use Merge or Hide above.</b> Remove suits a category made by mistake or never used.</p>
+          <p className="sub">Removing throws its history away: everything filed in {cat.name} is moved to Other and can't be told apart afterward. <b>To keep the history, use Merge or Hide above.</b> Remove suits a category made by mistake or never used.</p>
           <div className="add-actions"><button className="danger" disabled={busy} onClick={() => { onClose(); onRemove(); }}>Remove {cat.name}</button></div>
         </>}
         {err && <p className="error">{err}</p>}
@@ -229,7 +229,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
   const { data: z, reload: reloadZero } = useData<any>(`/api/zero?month=${month}`);
   const { data: own, reload: reloadGroups } = useData<any[]>('/api/category-groups');
   const reload = () => { reloadSummary(); reloadZero(); reloadGroups(); };
-  const [organising, setOrganising] = useState<any>(null);
+  const [organizing, setOrganizing] = useState<any>(null);
   // (Before the early returns below: hooks must run in the same order on every draw.)
   const [note, setNote] = useState('');
   if (error) return <p className="error">{error}</p>;
@@ -273,7 +273,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
   const newGroup = async () => {
     const name = prompt('Name of the new group (for example Giving, Food or Kids):');
     if (!name?.trim()) return;
-    try { await api('/api/category-groups', { method: 'POST', body: { name } }); setNote(`${name.trim()} added. Use Organise beside a category to put it there.`); changed(); } catch (e: any) { setNote(e.message); }
+    try { await api('/api/category-groups', { method: 'POST', body: { name } }); setNote(`${name.trim()} added. Use Organize beside a category to put it there.`); changed(); } catch (e: any) { setNote(e.message); }
   };
   const renameGroup = async (g: any) => {
     const name = prompt('Name of the group:', g.title);
@@ -367,7 +367,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
       )}
       <section className="card">
         {zeroNow ? <p className="sub" style={{ margin: 0 }}>The box on the right is what each category is given <b>this month</b>. It saves when you leave the field. Each bar shows what the category has to spend: this month's amount plus whatever it had left from before.</p> : <p className="sub" style={{ margin: 0 }}>Change a monthly amount on the right. It saves when you leave the field. <b>Carry over</b> moves whatever is left at the end of a month into the next one, which suits things you save up for, such as clothing, gifts or car repairs.</p>}
-        <p className="sub" style={{ margin: '6px 0 0' }}>{'The arrows (or "⋯" on a phone) move a category up or down. '}<b>Organise</b>{' does the rest: rename, regroup, merge, hide, leave out of the budget, or remove. '}<button className="link" data-go="cat-group" onClick={newGroup}>Make a group of your own</button></p>
+        <p className="sub" style={{ margin: '6px 0 0' }}>{'The arrows (or "⋯" on a phone) move a category up or down. '}<b>Organize</b>{' does the rest: rename, regroup, merge, hide, leave out of the budget, or remove. '}<button className="link" data-go="cat-group" onClick={newGroup}>Make a group of your own</button></p>
         {groups.map((g, gi) => (
           <div key={g.id ? `g${g.id}` : g.title}>
             <div className="group-head">
@@ -382,7 +382,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
               </span> : null}</span>
               <span className="num">{money(g.items.reduce((a: number, c: any) => a + c.spent, 0))} / {money(g.items.reduce((a: number, c: any) => a + c.budget, 0))}</span>
             </div>
-            {g.id && !g.items.length ? <p className="sub group-empty">Nothing here yet. Use Organise beside a category to put it in this group.</p> : null}
+            {g.id && !g.items.length ? <p className="sub group-empty">Nothing here yet. Use Organize beside a category to put it in this group.</p> : null}
             {g.items.map((c: any, i: number) => (
               <div key={c.id} className="budget-row">
                 <div>
@@ -396,7 +396,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
                   !c.zero && { label: c.rollover ? 'Stop carrying over' : 'Carry over', hint: c.rollover ? 'The same budget every month again' : "What's left moves into next month", run: () => carry(c) },
                   i > 0 && { label: 'Move up', hint: 'One place higher in this list and in every category menu', run: () => move(c, 'up') },
                   i < g.items.length - 1 && { label: 'Move down', hint: 'One place lower', run: () => move(c, 'down') },
-                  { label: 'Organise', hint: 'Rename it, change its group, merge, hide or remove it', run: () => setOrganising(c) },
+                  { label: 'Organize', hint: 'Rename it, change its group, merge, hide or remove it', run: () => setOrganizing(c) },
                 ]} />
                 <div className="budget-acts wide-only">
                 <span className="budget-move" data-go="cat-move">
@@ -404,7 +404,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
                   <button className="link budget-remove" disabled={i === g.items.length - 1} aria-label={`Move ${c.name} down`} title="Move down" onClick={() => move(c, 'down')}>↓</button>
                 </span>
                 {!c.zero && <button className="link budget-remove" aria-pressed={!!c.rollover} aria-label={`${c.rollover ? 'Stop carrying over' : 'Carry over'} what is left of ${c.name}`} onClick={() => carry(c)}>{c.rollover ? 'Stop carrying over' : 'Carry over'}</button>}
-                <button className="link budget-remove" data-go="cat-organise" aria-label={`Organise the category ${c.name}`} title="Rename it, change its list or group, merge, hide or remove it" onClick={() => setOrganising(c)}>Organise</button>
+                <button className="link budget-remove" data-go="cat-organize" aria-label={`Organize the category ${c.name}`} title="Rename it, change its list or group, merge, hide or remove it" onClick={() => setOrganizing(c)}>Organize</button>
                 </div>
               </div>
             ))}
@@ -435,7 +435,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
           ))}
         </Fold>
       )}
-      {organising && <Organise cat={organising} own={myGroups} cats={s.categories} onClose={() => setOrganising(null)} onDone={(n) => { setOrganising(null); if (n) setNote(n); changed(); }} onRemove={() => removeCategory(organising)} />}
+      {organizing && <Organize cat={organizing} own={myGroups} cats={s.categories} onClose={() => setOrganizing(null)} onDone={(n) => { setOrganizing(null); if (n) setNote(n); changed(); }} onRemove={() => removeCategory(organizing)} />}
       {z && !planning && <ZeroSwitch z={z} onChanged={reload} />}
       {!planning && <Fold id="budget-startday" title="When your budget month starts" note={budgetDayWords(budgetStartDay())}><BudgetMonth /></Fold>}
     </div>

@@ -1,33 +1,33 @@
 // How the app looks on this device: the backdrop (a holiday scene, a still
-// colourway or your own colours), light or dark, the colour of the text, the
-// accent colour and the typeface. All of it is kept in this browser only
+// colorway or your own colors), light or dark, the color of the text, the
+// accent color and the typeface. All of it is kept in this browser only
 // (localStorage), so a phone and a computer can each look different.
 
 import { photoTone, readPhotoMeta, showPhoto } from './photo';
 import { readTeam, showTeam, teamTone } from './team';
 
 export type Look = {
-  /** A backdrop id: 'auto' (holidays only), 'auto-seasons', 'none' (the plain look, shown as Onyx or Ivory), a holiday or season, a colourway, 'custom', or 'photo' (a picture of your own, kept on this device: src/photo.ts). */
+  /** A backdrop id: 'auto' (holidays only), 'auto-seasons', 'none' (the plain look, shown as Onyx or Ivory), a holiday or season, a colorway, 'custom', or 'photo' (a picture of your own, kept on this device: src/photo.ts). */
   backdrop: string;
-  /** For 'custom': one colour is solid, two to four are blended. */
+  /** For 'custom': one color is solid, two to four are blended. */
   colors: string[];
   /** For 'custom': the direction of the blend, in degrees. */
   angle: number;
   scheme: 'auto' | 'light' | 'dark';
-  /** Text colour as #rrggbb, or '' for the usual one. */
+  /** Text color as #rrggbb, or '' for the usual one. */
   ink: string;
-  /** Accent colour as #rrggbb, or '' to follow the backdrop. */
+  /** Accent color as #rrggbb, or '' to follow the backdrop. */
   accent: string;
   font: string;
 };
 
 export const DEFAULT_LOOK: Look = { backdrop: 'auto', colors: ['#1b2450', '#6a4fd8'], angle: 160, scheme: 'auto', ink: '', accent: '', font: 'system' };
-// What "Back to the standard look" in Settings returns to on every copy: plain Onyx, with the usual colours and
+// What "Back to the standard look" in Settings returns to on every copy: plain Onyx, with the usual colors and
 // typeface (The owner, 2026-11-18: "it's the cleanest look available"). Where a device starts before anyone chooses
 // is a separate thing (`ledger-look-default`: Onyx on a family copy, the holiday scenes on his own).
 export const STANDARD_LOOK: Look = { ...DEFAULT_LOOK, backdrop: 'none' };
 
-/** The still colourways in public/seasonal-backdrop.js, with the colours shown on their buttons. Keep the ids in step with that file. */
+/** The still colorways in public/seasonal-backdrop.js, with the colors shown on their buttons. Keep the ids in step with that file. */
 export const COLORWAYS: { id: string; label: string; light: string[]; dark: string[] }[] = [
   { id: 'midnight', label: 'Midnight', light: ['#eef2fb', '#c2cfee'], dark: ['#0f1730', '#3a5fd0'] },
   { id: 'aurora', label: 'Aurora', light: ['#d3f0e8', '#dcd9f5'], dark: ['#0d2a2a', '#7a5fe0'] },
@@ -52,7 +52,7 @@ export const FONTS: { id: string; label: string; stack: string }[] = [
   { id: 'mono', label: 'Typewriter', stack: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace" },
 ];
 
-/** Colours offered as quick choices for the accent and the text. */
+/** Colors offered as quick choices for the accent and the text. */
 export const ACCENTS = ['#4a93ea', '#2fbfa5', '#3fa66b', '#e0a13a', '#f0784a', '#e05a5a', '#d8628a', '#8f7ae8'];
 export const INKS = ['#ffffff', '#f3ead8', '#cfe3ff', '#d8f3e4', '#17171b', '#2a2233', '#1d2a44', '#2b1d12'];
 
@@ -79,7 +79,7 @@ export function readLook(): Look {
 }
 
 const luminance = (hex: string) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
-/** Whether your own backdrop colours are dark enough to need light text. */
+/** Whether your own backdrop colors are dark enough to need light text. */
 export const customIsDark = (colors: string[]) => colors.reduce((a, c) => a + luminance(c), 0) / colors.length < 0.5;
 
 /** Puts a look into effect. */
@@ -116,14 +116,14 @@ export function applyLook(look: Look = readLook()) {
   if (!sizeWatching) { sizeWatching = true; addEventListener('resize', () => applySize()); }
   const root = document.documentElement;
   const el = document.querySelector('seasonal-backdrop');
-  // A photo of your own: the backdrop is given colours taken from the picture (they show for the moment
+  // A photo of your own: the backdrop is given colors taken from the picture (they show for the moment
   // before it loads, and tint the glass), and the picture itself is laid over them. With no picture
   // measured on this device (storage cleared, or the choice came from elsewhere) it is the plain look.
   const meta = look.backdrop === 'photo' ? readPhotoMeta() : null;
   const photo = meta ? photoTone(meta, look.scheme) : null;
   if (look.backdrop === 'photo' && !photo) look = { ...look, backdrop: 'none' };
   showPhoto(photo);
-  // The Team Theme (src/team.ts): the backdrop is given colours taken from the logo, and the logo is laid soft behind the page.
+  // The Team Theme (src/team.ts): the backdrop is given colors taken from the logo, and the logo is laid soft behind the page.
   const team = look.backdrop === 'team' ? readTeam() : null;
   // A team's look is light or dark as chosen under "Light or dark", or as the device is set when that is on automatic.
   const teamLight = look.scheme === 'light' || (look.scheme === 'auto' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
@@ -144,7 +144,7 @@ export function applyLook(look: Look = readLook()) {
     else el.setAttribute('only', 'newyear valentines stpatricks easter july4 halloween thanksgiving christmas');
     el.setAttribute('theme', photo || tone ? 'custom' : look.backdrop === 'auto-seasons' ? 'auto' : look.backdrop);
   }
-  // Light or dark: your choice; or, with your own colours, whichever suits them; or else the device's setting.
+  // Light or dark: your choice; or, with your own colors, whichever suits them; or else the device's setting.
   const scheme = tone ? (tone.light ? 'light' : 'dark') : photo ? (photo.dark ? 'dark' : 'light') : look.backdrop === 'custom' ? (customIsDark(look.colors) ? 'dark' : 'light') : look.scheme;
   if (scheme === 'auto') delete root.dataset.scheme; else root.dataset.scheme = scheme;
   const set = (name: string, value: string) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name));
@@ -158,10 +158,10 @@ export function applyLook(look: Look = readLook()) {
   set('--team-dark', tone?.dark || '');
   set('--good', tone?.good || '');
   set('--font', FONTS.find((f) => f.id === look.font)?.stack || '');
-  // The strip at the top of a phone's screen (behind the clock) takes its colour from the page. For a look
-  // made of chosen colours (a team, a photo, your own colours) it is told that colour outright, and told
-  // again whenever the look changes: left to itself the phone kept the colour of whatever was showing when
-  // the app opened, so switching teams left a strip in the old team's colour (the owner's phone, 2026-11-28).
+  // The strip at the top of a phone's screen (behind the clock) takes its color from the page. For a look
+  // made of chosen colors (a team, a photo, your own colors) it is told that color outright, and told
+  // again whenever the look changes: left to itself the phone kept the color of whatever was showing when
+  // the app opened, so switching teams left a strip in the old team's color (the owner's phone, 2026-11-28).
   const bar = tone ? tone.colors[0] : photo ? photo.colors[0] : look.backdrop === 'custom' ? look.colors[0] : '';
   let strip = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-look]');
   if (bar) {

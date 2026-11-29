@@ -4,11 +4,11 @@
 //
 // What one statement gives: the closing balance and date, what was paid, the interest and fees charged, the
 // minimum payment and the rate (with any promotional rate and the day it ends), and, when the statement
-// lists them, its transactions. What is saved, each only if the person leaves it ticked:
+// lists them, its transactions. What is saved, each only if the person leaves it checked:
 //   * a point in that debt's history (table debt_history), which is what its graph draws the past from;
 //   * the rate and minimum payment, taken from the newest statement for each account;
 //   * the listed transactions, through the same importer as "Import a file", so anything the bank feed or an
-//     earlier file already brought in is skipped. Off unless ticked: a misread row is worse than a missing one.
+//     earlier file already brought in is skipped. Off unless checked: a misread row is worse than a missing one.
 // The file is sent to Claude to be read and is not kept. Same key and model as the other readers; each call
 // is logged under "Statements read". The tool is not forced with tool_choice (see server/logofinder.js).
 import Anthropic from '@anthropic-ai/sdk';

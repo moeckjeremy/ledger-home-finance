@@ -4,12 +4,12 @@
 // its amount reduced to what's left, and each part becomes a transaction of its own beside it
 // (same account, date and merchant) carrying `split_of`, the original's id. So every total in the
 // app (budgets, reports, the dashboard, tax claims) counts the parts with no changes, and each part
-// can be recategorised or claimed like any other purchase. The original plus its parts always add
+// can be recategorized or claimed like any other purchase. The original plus its parts always add
 // up to what the bank charged.
 //
 // What keeps that true elsewhere:
 //   - bank sync (server/simplefin.js) sets a split original to the bank's amount less its parts;
-//   - a file import (server/importer.js) recognises a split purchase by its whole amount;
+//   - a file import (server/importer.js) recognizes a split purchase by its whole amount;
 //   - "apply to every purchase from this merchant" leaves split purchases alone (server/index.js);
 //   - removing an original you added by hand removes its parts too.
 // A purchase the bank lists as pending can't be split: its row is replaced when it posts. One you

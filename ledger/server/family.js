@@ -249,7 +249,7 @@ async function notify() {
   const lines = fresh.map((r) => `${r.name} <${r.email}>${r.relation ? `\n  How they know you: ${r.relation}` : ''}${r.note ? `\n  Their note: ${r.note}` : ''}`);
   try {
     await sendNote('', fresh.length === 1 ? `Ledger: ${fresh[0].name} asked for a copy` : `Ledger: ${fresh.length} people asked for a copy`,
-      `${fresh.length === 1 ? 'Someone has' : 'Some people have'} asked for their own copy of Ledger:\n\n${lines.join('\n\n')}\n\nTo approve or decline, open Ledger and go to Settings, Family requests.\nOnly approve an email address you recognise: their link and sign-in codes will go to it.`);
+      `${fresh.length === 1 ? 'Someone has' : 'Some people have'} asked for their own copy of Ledger:\n\n${lines.join('\n\n')}\n\nTo approve or decline, open Ledger and go to Settings, Family requests.\nOnly approve an email address you recognize: their link and sign-in codes will go to it.`);
     setSetting('join_notified', fresh[fresh.length - 1].id);
   } catch (e) {
     console.warn('Family requests: the notification could not be sent.', e.message);

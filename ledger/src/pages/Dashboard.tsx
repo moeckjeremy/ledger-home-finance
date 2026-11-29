@@ -58,6 +58,9 @@ function ClassGoal({ name }: { name: string }) {
           ? <>You need <b>{g.remaining} more</b>, about {g.perDay} a day for the rest of the month.</>
           : <b className="good">Goal reached.</b>}
       </p>
+      <ClassOutlook g={g} />
+      <ClassExtras marks={v.marks} reload={reload} />
+      {g.next && <ClassOutlook g={{ ...g.next, target: g.target }} month={g.next.month} />}
       <div className="add-grid">
         <NumField label="Monthly class goal" value={g.target} onSave={async (t) => { await api('/api/vipkid/goal', { method: 'POST', body: { target: t } }); reload(); }} />
         {(g.trackedFrom || g.taughtBefore > 0) && (
@@ -69,6 +72,125 @@ function ClassGoal({ name }: { name: string }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * What the calendar can't tell Ledger about a class: which are trials, which were booked at short
+ * notice, and which trials had no student. A copy of the schedule page, pasted here, supplies the
+ * first two; a no-show is checked by hand.
+ */
+function ClassExtras({ marks, reload }: { marks: any; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [said, setSaid] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!marks) return null;
+  const read = async () => {
+    setBusy(true); setErr(''); setSaid('');
+    try {
+      const r = await api('/api/vipkid/schedule', { method: 'POST', body: { text } });
+      if (r.payments) setSaid(`Verified ${r.read} class${r.read === 1 ? '' : 'es'} from your payment page, ${cents(r.total)} in all (${Object.entries(r.kinds).map(([k, n]) => `${n} ${String(k).toLowerCase().replace(/_/g, ' ')}`).join(', ')})${r.added ? `; ${r.added} weren't on the calendar` : ''}.`);
+      else setSaid(`Read ${r.read} class${r.read === 1 ? '' : 'es'}: ${r.trials} trial${r.trials === 1 ? '' : 's'}, ${r.short} paid for short notice${r.unpaidShort ? ` (${r.unpaidShort} more at short notice that don't qualify)` : ''}${r.added ? `, ${r.added} that the calendar didn't have` : ''}.`);
+      setText(''); reload();
+    } catch (x: any) { setErr(x.message); }
+    setBusy(false);
+  };
+  const noShow = async (start: string, on: boolean) => {
+    try { await api('/api/vipkid/no-show', { method: 'POST', body: { start, on } }); reload(); } catch (x: any) { setErr(x.message); }
+  };
+  const when = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const past = marks.trials.filter((t: any) => t.past), ahead = marks.trials.length - past.length;
+  return (
+    <div className="class-extras" data-go="class-extras">
+      <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Hide class verification' : 'Class verification'}
+      </button>
+      {!open && marks.marked > 0 && (
+        <span className="sub"> · {marks.verified} of {marks.taughtCount} taught classes verified this month{marks.trials.length ? `, ${marks.trials.length} trial${marks.trials.length === 1 ? '' : 's'}` : ''}{marks.noShows ? `, ${marks.noShows} no-show${marks.noShows === 1 ? '' : 's'}` : ''}{marks.short ? `, ${marks.short} at short notice (+${money(marks.shortPay)})` : ''}</span>
+      )}
+      {open && (
+        <div className="class-extras-body">
+          <p className="sub">
+            Your calendar only says a class is booked. After classes are paid, paste a copy of your payment details page here and Ledger records what each one
+            really paid and how it ended, so short notice, late feedback and no-shows are all counted as they happened. The forecast learns from them. Paste as
+            often as you like: a class pasted twice is counted once. It is read on your own Ledger and sent nowhere. (A copy of the schedule page works too, for
+            marking trials and short notice before they are paid.)
+          </p>
+          <label className="field"><span>Paste your payment page</span>
+            <textarea rows={5} value={text} onChange={(e) => { setText(e.target.value); setErr(''); }} placeholder={'2026-11-17 21:00\n…\nAS_SCHEDULED\n…\n7.00'} />
+          </label>
+          <div className="add-actions">
+            <button type="button" className="primary" disabled={busy || text.trim().length < 20} onClick={read}>{busy ? 'Verifying…' : 'Verify classes'}</button>
+          </div>
+          {said && <p className="sub good">{said}</p>}
+          {err && <p className="sub bad">{err}</p>}
+          {marks.trials.length > 0 && (
+            <>
+              <p className="sub"><b>Trials this month.</b> A no-show marks itself once it is on your payment page. To mark one sooner, check it: it then pays {cents(marks.noShowPay)} and doesn't count toward the incentive.{ahead > 0 ? ` ${ahead} more ${ahead === 1 ? 'is' : 'are'} still ahead.` : ''}</p>
+              <div className="class-trials">
+                {past.length === 0 && <span className="sub">None taught yet.</span>}
+                {past.map((t: any) => (
+                  <label key={t.start} className="class-trial">
+                    <input type="checkbox" checked={t.noShow} onChange={(e) => noShow(t.start, e.target.checked)} />
+                    <span>{when(t.start)}</span>
+                    <small>{t.noShow ? `No-show: ${cents(marks.noShowPay)}` : 'Taught'}</small>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Whether the month is heading for the class goal, counting days that aren't open for booking yet. */
+function ClassOutlook({ g, month }: { g: any; month?: string }) {
+  const o = g.outlook;
+  if (!o || (o.verdict === 'reached' && !month)) return null;
+  const name = month ? new Date(`${month}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long' }) : '';
+  const days = `${o.openDays} day${o.openDays === 1 ? '' : 's'}`;
+  const head: Record<string, [string, string]> = {
+    on: ['good', 'On target'], close: ['warn', 'Close'], behind: ['bad', 'Behind'], short: ['bad', `${g.remaining} short`], unknown: ['', 'Too early to say'], reached: ['good', 'Already there'],
+  };
+  const [tone, word] = head[o.verdict] || head.unknown;
+  const most = Math.max(1, ...o.weeks.map((w: any) => w.units));
+  return (
+    <div className="class-outlook" data-go="class-outlook">
+      <p className="class-verdict">
+        {month && <>{name} so far: {g.booked} booked. </>}<b className={tone}>{word}.</b>{' '}
+        {o.verdict === 'reached' && <>{g.booked} of {g.target} are already on the calendar.</>}
+        {o.verdict === 'short' && <>The whole month is open for booking and {g.booked} of {g.target} are on the calendar.</>}
+        {o.verdict === 'unknown' && <>Classes are booked through {dayShort(o.through)}; the last {days} of the month aren't open yet, and there isn't enough history to estimate them.</>}
+        {(o.verdict === 'on' || o.verdict === 'close' || o.verdict === 'behind') && (
+          <>
+            Booked through {dayShort(o.through)}. The last {days} aren't open yet; {o.basis === 'month' ? `at the pace of this month's fullest booked week (${o.paceWeek})` : `at your usual pace (about ${o.paceWeek} a week)`} they add about {o.expected}, for <b>about {o.projected}</b> of {g.target}, worth about {money(o.projectedPay)} with the incentive.
+            {o.verdict !== 'on' && <> That is {o.short} short: you'd need about {o.perOpenDay} a day on those days, or more in the weeks already open.</>}
+          </>
+        )}
+      </p>
+      {o.weeks.length > 0 && !month && (
+        <div className="class-weeks" role="list" aria-label="Classes by week this month">
+          {o.weeks.map((w: any) => (
+            <div className="class-week" role="listitem" key={w.from}>
+              <span>Week of {dayShort(w.from)}</span>
+              <div className="track"><div className="fill" style={{ width: `${(w.units / most) * 100}%` }} /></div>
+              <span className="num">{w.units}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {!month && <p className="sub">
+        {o.basisWeeks >= 2 && <>Your usual week over the last {o.basisWeeks} weeks is about {o.usualWeek}. </>}
+        {o.learned?.pay != null
+          ? <>Adjusted by your last {o.learned.confirmed} confirmed classes: pay has run {o.learned.pay}% of the standard rate, {o.learned.kept}% of classes kept their incentive credit, and about {o.learned.extra} in 100 weren't on the calendar{o.learned.adjust ? ` (${o.learned.adjust > 0 ? '+' : ''}${o.learned.adjust} to the forecast)` : ''}. </>
+          : <>Paste your payment page as classes are paid and the forecast learns from them ({o.learned?.confirmed || 0} of 40 confirmed so far). </>}
+        Days and weeks follow Beijing time, as VIPKid's month does. Short-notice classes aren't on the calendar, so the real count usually runs a little higher.
+      </p>}
+    </div>
   );
 }
 

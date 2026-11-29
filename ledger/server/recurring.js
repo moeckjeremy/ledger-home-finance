@@ -167,7 +167,7 @@ function detect(kind = 'expense') {
       // Two charges is thin evidence: skip everyday shopping categories, and
       // require near-identical amounts unless it's a bill-type category.
       if (items.length === 2 && (EVERYDAY.has(last.category) || (!last.fixed && !close(last.amount, prev.amount, 0.1)))) continue;
-      // A bill that hasn't come round in 45 days has probably been cancelled.
+      // A bill that hasn't come round in 45 days has probably been canceled.
       if (days(last.date, today) > 45) continue;
       const amounts = items.map((r) => r.amount);
       // A price change: every earlier charge matched, and only the latest differs.

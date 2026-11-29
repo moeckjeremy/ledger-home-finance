@@ -194,7 +194,7 @@ function OneGig({ g, ha, took }: { g: any; ha: { id: string; name: string }[]; t
             </div>
           ))}
           {got.length > 0 && <p className="sub">Paid lately: {got.slice(0, 5).map((j: any) => `${j.name} (${money(j.amount)})`).join(', ')}.</p>}
-          <p className="sub">When a deposit close to a job's amount arrives and is filed as {g.name}, Ledger ticks the job off by itself, as long as there is only one job it could be. If it could be more than one, it asks you here.</p>
+          <p className="sub">When a deposit close to a job's amount arrives and is filed as {g.name}, Ledger checks the job off by itself, as long as there is only one job it could be. If it could be more than one, it asks you here.</p>
           <h4>Weeks with no job typed in</h4>
           <p className="sub">So the forecast doesn't show you earning nothing once your typed jobs run out, it uses an estimate for any week or month without one.</p>
           {roughFields}

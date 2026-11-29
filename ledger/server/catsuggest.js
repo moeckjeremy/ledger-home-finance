@@ -4,7 +4,7 @@
 // Ledger files a purchase from a keyword list and the household's own rules; whatever those miss goes to
 // Other. Here Claude is shown the merchant names sitting in Other (names only: no amounts, dates or
 // accounts) and the household's own category names, and says which category each most likely belongs in,
-// or "Other" when it can't tell. Nothing moves until the person ticks and presses File: each yes refiles
+// or "Other" when it can't tell. Nothing moves until the person checks and presses File: each yes refiles
 // that merchant's purchases that are still in Other and, when "remember" is on, writes a rule so the next
 // one files itself. Payments to people and bank wording are never sent.
 import Anthropic from '@anthropic-ai/sdk';
@@ -59,7 +59,7 @@ const SYSTEM = `You sort purchases into a household's budget categories from the
 
 Descriptions are often abbreviated, run together, or carry a store number, city or words like "SQ *", "TST*", "SP " and "PY *" (those prefixes mean a payment processor: read past them to the shop's name). Decide what kind of business each one is and choose the one category from the list that a typical purchase there belongs in.
 
-Choose Other when you do not recognise the business, when the description is a person's name or a generic word, or when the business sells such different things that no single category fits. A wrong category is worse than Other, so do not guess. Use only the category names you are given, spelled exactly.`;
+Choose Other when you do not recognize the business, when the description is a person's name or a generic word, or when the business sells such different things that no single category fits. A wrong category is worse than Other, so do not guess. Use only the category names you are given, spelled exactly.`;
 
 export function installCatSuggest(app) {
   app.get('/api/categories/suggest', (_req, res) => {
@@ -144,7 +144,7 @@ export function installCatSuggest(app) {
     const valid = new Set(choices().map((c) => c.id));
     const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 300) : [];
     const remember = req.body?.remember !== false;
-    if (!other || !items.length) return res.status(400).json({ error: 'Tick at least one to file.' });
+    if (!other || !items.length) return res.status(400).json({ error: 'Check at least one to file.' });
     const move = db.prepare(`UPDATE transactions SET category_id = ? WHERE id IN (SELECT t.id FROM transactions t WHERE t.merchant = ? AND t.category_id = ? AND t.amount < 0 AND t.waiting = 0 AND ${NOT_SPLIT})`);
     const rule = db.prepare('INSERT INTO rules (merchant, category_id) VALUES (?, ?) ON CONFLICT(merchant) DO UPDATE SET category_id = excluded.category_id');
     let moved = 0, rules = 0;

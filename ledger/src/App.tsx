@@ -1,6 +1,6 @@
 import { WeekTip } from './WeekTip';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
-import { teamLogo, activeTeam } from './team';
+import { teamLogo, teamArt, activeTeam } from './team';
 import { OwedNotice } from './pages/GigPay';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -137,7 +137,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
       {open && (
         <nav className="pmenu-sheet" aria-label="Pages">
           {/* In a Team Theme the logo lies large and faint in the dial's glass, behind the seal and the pages (the owner, 2026-11-28). */}
-          {team && <i className={`pmenu-team ${team.shape}`} aria-hidden="true" style={{ '--logo': `url("${teamLogo()}")` } as React.CSSProperties} />}
+          {team && <i className={`pmenu-team ${team.shape}`} aria-hidden="true" style={{ '--logo': `url("${teamArt()}")` } as React.CSSProperties} />}
           {/* Ask your CFO in the middle, with the pages, Settings and About in a ring around it. */}
           {[...tabs.map((p) => ({ id: p.id, name: p.short })), { id: 'connections' as PageId, name: 'Settings' }, { id: 'about' as PageId, name: 'About' }].map((p, i, all) => (
             <a key={p.id} href={`#${p.id}`} className={page === p.id ? 'on' : ''} aria-current={page === p.id ? 'page' : undefined} style={{ '--a': `${(360 / all.length) * i}deg`, '--n': i } as React.CSSProperties} onClick={() => setOpen(false)}>

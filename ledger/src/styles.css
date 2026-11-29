@@ -190,7 +190,7 @@ button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink2); min-width: 0; }
 .field input { font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; height: 34px; padding: 0 10px; width: 100%; }
 .field small { font-weight: 400; }
-/* In a grid of fields, each field's label, box, hint and error sit on lines shared with its neighbours, so
+/* In a grid of fields, each field's label, box, hint and error sit on lines shared with its neighbors, so
    a label that wraps onto two lines no longer pushes its box below the others (his screenshot of "Costs
    that lower your tax", 2026-11-23). A short label sits just above its box. */
 .ha-sensors code { font-size: .82em; opacity: .8; word-break: break-all; }
@@ -291,9 +291,9 @@ button:disabled, input:disabled { opacity: 0.5; cursor: default; }
 .group-acts .wide-only { display: inline-flex; gap: 12px; }
 .group-acts button:disabled, .order-move button:disabled { opacity: .3; cursor: default; }
 .group-empty { margin: 4px 0 8px; }
-.organise h3 { margin: 18px 0 6px; font-size: 15px; }
-.organise h3:first-child { margin-top: 0; }
-.organise .add-actions select { min-width: 0; flex: 1 1 180px; }
+.organize h3 { margin: 18px 0 6px; font-size: 15px; }
+.organize h3:first-child { margin-top: 0; }
+.organize .add-actions select { min-width: 0; flex: 1 1 180px; }
 .order-move { display: inline-flex; gap: 10px; }
 .budget-move button:disabled { opacity: .3; cursor: default; }
 .budget-row input { width: 100%; text-align: right; }
@@ -367,6 +367,18 @@ p.advice { margin: 12px 0 0; }
 .track.goal { position: relative; margin: 4px 0 10px; }
 .track.goal .fill { position: absolute; left: 0; top: 0; bottom: 0; height: auto; }
 .track.goal .fill.booked { opacity: 0.35; }
+.class-outlook { margin: 4px 0 14px; }
+.class-extras { margin: 0 0 14px; }
+.class-extras-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+.class-extras-body p { margin: 0; }
+.class-extras-body textarea { width: 100%; min-width: 0; font: inherit; color: var(--ink); background: var(--field, var(--panel)); border: 1px solid var(--field-line, var(--line)); border-radius: 10px; padding: 10px 12px; }
+.class-trials { display: grid; gap: 6px; }
+.class-trial { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.class-trial small { color: var(--ink2); }
+.class-verdict { margin: 0 0 10px; line-height: 1.5; }
+.class-weeks { display: grid; gap: 6px; margin-bottom: 10px; }
+.class-week { display: grid; grid-template-columns: 108px minmax(0, 1fr) 34px; align-items: center; gap: 10px; color: var(--ink2); font-size: 13px; }
+.class-week .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
 .outlook-top .value .sub { font-size: 14px; font-weight: 400; }
 
 /* Merchant logos */
@@ -951,7 +963,7 @@ html[data-season] .mail-when .days button.on:not(.primary):not(.link) { backgrou
 @keyframes ico-lights { 0%, 100% { opacity: 0; } 18%, 75% { opacity: 0.95; } }
 @keyframes ico-lights-soft { 0%, 100% { opacity: 0; } 18%, 75% { opacity: 0.28; } }
 
-/* Light or dark chosen in Settings (or decided by your own backdrop colours),
+/* Light or dark chosen in Settings (or decided by your own backdrop colors),
    whatever the device is set to. These repeat the values of the default and
    prefers-color-scheme blocks above; change them together. */
 html[data-scheme='light'] {
@@ -983,7 +995,7 @@ html[data-season][data-scheme='dark'] {
   --panel: rgba(40, 38, 44, 0.6); --field: rgba(48, 46, 54, 0.75); --accent: color-mix(in srgb, var(--season-accent) 62%, white);
 }
 
-/* Appearance: colour swatches and the custom colour controls. */
+/* Appearance: color swatches and the custom color controls. */
 .look-row { padding: 12px 0; border-top: 1px solid var(--line); }
 .look-row > .label { display: block; font-weight: 600; margin-bottom: 2px; }
 .look-row > small { display: block; color: var(--ink3); margin-bottom: 8px; }
@@ -1311,7 +1323,7 @@ a.button-link:hover { border-color: var(--accent); }
 @media (max-width: 760px) { .cfo-turn { max-width: 94%; } .cfo-ask { bottom: 84px; } }
 @media (prefers-reduced-motion: reduce) { .cfo-dots i { animation: none; opacity: 0.6; } .cfo-button:hover .cfo-seal { transform: none; } }
 
-/* Ledger's own category icons: a line drawing on a tile tinted with the category's colour. */
+/* Ledger's own category icons: a line drawing on a tile tinted with the category's color. */
 .emoji.glyph { background: color-mix(in srgb, var(--tint) 20%, transparent); color: color-mix(in srgb, var(--tint) 72%, var(--ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 38%, transparent); }
 .emoji.glyph svg { width: 60%; height: 60%; display: block; }
 .row:hover > .emoji.glyph, .tx:hover > .emoji.glyph { background: color-mix(in srgb, var(--tint) 32%, transparent); }
@@ -1560,7 +1572,7 @@ html[data-season] .cfo-panel { background: color-mix(in srgb, var(--bg) 82%, tra
 .stub-table input { font: inherit; width: 118px; text-align: right; height: 32px; padding: 0 8px; color: var(--ink); background: var(--field, var(--panel)); border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 760px) { .stub-table input { width: 84px; } }
 
-/* First-run setup: one step at a time in a centred column. Everything is sized from one figure
+/* First-run setup: one step at a time in a centered column. Everything is sized from one figure
    that grows with the window, so it fills a large screen and reads comfortably from a desk
    (The owner, on a 27-inch screen: the first version was "hard to read"). */
 .setup { min-height: 100dvh; display: flex; justify-content: center; padding: 2.2em 20px 4em; font-size: clamp(17px, 1.2vw, 25px); }
@@ -1738,7 +1750,7 @@ html[data-season] .about { padding: 10px 22px; border-radius: 22px; background: 
 
 /* About: a topic opens in a glass pop-up, read a page at a time (Reader in src/pages/About.tsx). */
 .about-overlay { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: 18px; background: rgba(6, 8, 12, 0.42); animation: about-dim 0.2s ease-out both; }
-/* (The dimming fades by colour, not opacity: a fading parent would stop the pop-up's glass from blurring the page behind.) */
+/* (The dimming fades by color, not opacity: a fading parent would stop the pop-up's glass from blurring the page behind.) */
 @keyframes about-dim { from { background: rgba(6, 8, 12, 0); } }
 .about-pop { zoom: var(--zoom, 1); width: min(760px, 100%); height: min(calc(84vh / var(--zoom, 1)), 640px); display: flex; flex-direction: column; border-radius: 26px; color: var(--ink);
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(34px) saturate(1.6); backdrop-filter: blur(34px) saturate(1.6);
@@ -1834,7 +1846,7 @@ html[data-season] .about { padding: 10px 22px; border-radius: 22px; background: 
     background: color-mix(in srgb, var(--panel) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
     border: 1px solid color-mix(in srgb, #fff 20%, transparent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent); }
   .pmenu-shade { position: fixed; inset: 0; z-index: 19; background: rgba(6, 8, 12, 0.36); animation: about-dim 0.2s ease-out both; }
-  /* A round dial: the items sit on a ring, each turned out from the centre by its own angle (--a) and turned back upright. */
+  /* A round dial: the items sit on a ring, each turned out from the center by its own angle (--a) and turned back upright. */
   .pmenu-sheet { --size: min(348px, calc(100vw - 16px)); --ring: calc(var(--size) * 0.365);
     position: fixed; left: 50%; margin-left: calc(var(--size) / -2); bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 20; width: var(--size); height: var(--size); border-radius: 50%;
     background: color-mix(in srgb, var(--panel) 82%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
@@ -1851,7 +1863,7 @@ html[data-season] .about { padding: 10px 22px; border-radius: 22px; background: 
      CLAUDE · FINANCIAL · OFFICER (The owner, 2026-11-23). */
   .pmenu-sheet a.pmenu-mid { transform: none; width: 120px; height: 126px; margin: -66px 0 0 -60px; border-radius: 20px; gap: 2px; font-size: 12.5px; font-weight: 600; background: none; border: 0; }
   .pmenu-sheet a.pmenu-mid .cfo-seal { width: 102px; height: 102px; flex: none; }
-  /* Still, with no blur: a picture at low strength, or the logo's shape alone cut out of one colour. */
+  /* Still, with no blur: a picture at low strength, or the logo's shape alone cut out of one color. */
   .pmenu-team { position: absolute; inset: 12%; pointer-events: none; opacity: 0.16; background: var(--logo) center / contain no-repeat; }
   .pmenu-team.pale { opacity: 0.11; background: var(--ink); -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
   /* Like the other icons, the seal moves once when the dial opens: it swells a little and settles back.
@@ -2033,7 +2045,7 @@ a.button-link.strong { background: var(--ink); color: var(--bg); border-color: t
   border: 1px solid color-mix(in srgb, #fff 22%, transparent); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5), inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent);
   transition: left 0.32s cubic-bezier(0.3, 0.8, 0.3, 1), top 0.32s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.2s; }
 .tour-layer.still .tour-light, .tour-layer.still .tour-card { transition: none; }
-/* A photo of your own as the backdrop (src/photo.ts). It lies over the backdrop's colours and under the page,
+/* A photo of your own as the backdrop (src/photo.ts). It lies over the backdrop's colors and under the page,
    still, with a veil so words on it stay readable. The inner piece is larger than the screen by the blur, so
    blurred edges never show. */
 #ledger-team { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
@@ -2059,12 +2071,23 @@ html[data-scheme='light'] .team-name { text-shadow: none; }
 @media (max-height: 840px) { .team-mark { display: none; } }
 .look-team { display: grid; gap: 10px; }
 .team-preview { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; color: #fff; }
+.team-two { display: grid; gap: 8px; }
+.team-pick { display: grid; gap: 10px; }
+.look-scheme { display: grid; gap: 6px; }
+.team-ways { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: 13.5px; color: var(--ink2); }
+label.link { cursor: pointer; color: var(--accent); }
+.team-fine summary { cursor: pointer; font-size: 12.5px; color: var(--ink3); }
+.team-fine small { display: block; margin-top: 6px; }
+.team-folds > .fold.plain > .fold-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-bottom: 14px; }
+.team-folds select, .team-folds input[type='range'] { max-width: 100%; min-width: 0; }
+.team-pick { grid-template-columns: minmax(0, 1fr); }
+.team-preview img + img { width: 72px; margin-left: -4px; }
 .team-preview img { width: 96px; height: 64px; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55)); flex: none; }
 .team-preview span { display: grid; gap: 2px; min-width: 0; } .team-preview small { color: rgba(255, 255, 255, 0.8); }
 .team-preview.light { color: #17171b; } .team-preview.light small { color: rgba(20, 20, 30, 0.72); }
-.team-colours { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
-.team-colours label { display: inline-flex; align-items: center; gap: 8px; }
-.team-colours input[type='color'] { width: 38px; height: 30px; padding: 0; border-radius: 8px; background: none; box-shadow: none; cursor: pointer; }
+.team-colors { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+.team-colors label { display: inline-flex; align-items: center; gap: 8px; }
+.team-colors input[type='color'] { width: 38px; height: 30px; padding: 0; border-radius: 8px; background: none; box-shadow: none; cursor: pointer; }
 .team-site { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
 .team-site small i { display: inline-block; width: 16px; height: 16px; border-radius: 5px; vertical-align: -3px; margin-right: 4px; border: 1px solid var(--line); }
 .team-kept { display: grid; gap: 6px; }

@@ -47,7 +47,7 @@ const PAY_STEPS: [site: string, intro: string, steps: string[]][] = [
     '"Apply payment to" fills itself in as Form 1040-ES once Estimated Tax is chosen.',
     'Tax period: the year the payment is FOR. A payment made on January 15 is still for the year that just ended.',
     'Verify your identity with an earlier year\'s return: use the name and Social Security number of the first person listed on it, and the address exactly as it was on that return. If your latest return was filed recently, the IRS may not have processed it yet, so pick the year before.',
-    'Enter the amount and a payment date no later than the due date, then your bank details. Tick the box for an emailed confirmation.',
+    'Enter the amount and a payment date no later than the due date, then your bank details. Check the box for an emailed confirmation.',
     'Review, sign electronically and submit. Save or print the confirmation and keep it with your tax papers.',
   ]],
   ['Arkansas: ATAP', 'Have ready: your bank routing and account numbers and your Social Security number. No sign-in is needed.', [
@@ -57,7 +57,7 @@ const PAY_STEPS: [site: string, intro: string, steps: string[]][] = [
     'Payment type: "Estimated Payment" for a payment during the year, or "Return Payment" for what a filed return says you owe.',
     'Tax year: the year the payment is for. For an estimated payment, choose the quarter: 1 for April 15, 2 for June 15, 3 for September 15, 4 for January 15.',
     'Choose checking or savings and enter the bank details, a payment date no later than the due date, and the amount.',
-    'Review, tick the box saying you have, and submit. Save or print the confirmation.',
+    'Review, check the box saying you have, and submit. Save or print the confirmation.',
   ]],
 ];
 
@@ -77,7 +77,7 @@ function ChooseState({ onPick }: { onPick: (code: string) => void }) {
 export function StatePick({ value, onPick, label = 'Your state' }: { value: string; onPick: (code: string) => void; label?: string }) {
   const { data: states } = useData<any[]>('/api/tax/states');
   // "Not in the United States" is a choice here too: it switches the whole tax section off, and choosing a
-  // state afterwards switches it back on.
+  // state afterward switches it back on.
   const taxesOn = useTaxes();
   const choose = async (v: string) => {
     if (v === NOT_US) return void setTaxes(false);
@@ -115,7 +115,7 @@ function PayLinks({ year, arkansas = true, arkansasCanWait = false, state }: { y
               <p><a className="button-link" href={site.startsWith('Arkansas') ? PAY_AR : PAY_IRS} target="_blank" rel="noreferrer">Open {site.startsWith('Arkansas') ? 'ATAP' : 'IRS Direct Pay'}</a></p>
             </div>
           ))}
-          <p className="sub">Afterwards, type what you paid under "estimated payments made" on the Taxes page, so Ledger counts it. For this page, the tax period to choose is {year}.</p>
+          <p className="sub">Afterward, type what you paid under "estimated payments made" on the Taxes page, so Ledger counts it. For this page, the tax period to choose is {year}.</p>
         </Modal>
       )}
       <div className="add-actions">
@@ -125,7 +125,7 @@ function PayLinks({ year, arkansas = true, arkansasCanWait = false, state }: { y
       </div>
       <small>
         These open the government's own sites in a new tab. At the IRS, choose "Estimated Tax" as the reason, Form 1040-ES, and tax year {year}; Direct Pay takes it from a bank account at no charge, and <a href={PAY_IRS_ALL} target="_blank" rel="noreferrer">the IRS lists its other ways to pay</a> (a card costs a fee).
-        {arkansas ? ` At Arkansas, choose to make a payment for individual income tax as an estimated payment.${arkansasCanWait ? " Arkansas doesn't require one before you file at this level, so paying ahead there is your choice." : ''}` : ''}{elsewhere ? ` For ${elsewhere}, estimated payments are made on its revenue department's own website; search for "${elsewhere} estimated income tax payment" and check the address ends in .gov.` : ''} Ledger can't make or see the payment: afterwards, type what you paid under "estimated payments made" so it counts.
+        {arkansas ? ` At Arkansas, choose to make a payment for individual income tax as an estimated payment.${arkansasCanWait ? " Arkansas doesn't require one before you file at this level, so paying ahead there is your choice." : ''}` : ''}{elsewhere ? ` For ${elsewhere}, estimated payments are made on its revenue department's own website; search for "${elsewhere} estimated income tax payment" and check the address ends in .gov.` : ''} Ledger can't make or see the payment: afterward, type what you paid under "estimated payments made" so it counts.
       </small>
     </div>
   );
@@ -719,7 +719,7 @@ export default function Taxes() {
       <h3 className="tax-group">What it's built from</h3>
       <Fold id="tax-adds" title={compare ? `What ${G} adds` : 'How the estimate adds up'} note={compare ? `${money(t.extra)} of the year's tax, which nobody withholds` : noState ? `${money(w.fedIncomeTax + (w.seTax || 0))} federal` : `${money(w.fedIncomeTax + (w.seTax || 0))} federal and ${money(w.arTax)} ${ST}`}>
       {gigOn && <section className="tiles in-fold">
-        <div className="tile"><div className="label">{G} so far in {t.year}</div><div className="value">{money(t.ytd)}</div><div className="sub">{t.deposits} payments labelled {G}</div></div>
+        <div className="tile"><div className="label">{G} so far in {t.year}</div><div className="value">{money(t.ytd)}</div><div className="sub">{t.deposits} payments labeled {G}</div></div>
         <div className="tile"><div className="label">{t.usingOverride ? 'Your estimate for the year' : 'Projected for the year'}</div><div className="value">{money(t.vipkidIncome)}</div><div className="sub">{t.usingOverride ? `pace so far suggests ${money(t.projected)}` : 'at your pace so far'}</div></div>
         <div className="tile"><div className="label">Tax owed on {G}</div><div className="value">{money(t.extra)}</div><div className="sub">{money(t.extraFederal)} federal{noState ? '' : ` · ${money(t.extraArkansas)} ${ST}`}</div></div>
         <div className="tile"><div className="label">Set aside</div><div className="value">{pct(t.setAsideRate)}</div><div className="sub">of each {G} payment</div></div>

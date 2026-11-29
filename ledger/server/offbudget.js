@@ -9,7 +9,7 @@
 //   accounts.off_budget       1 = left out
 //   transactions.acct_out     set on a row once this has looked at it: the category it had (for a row
 //                             that was moved to Transfer), so each row is only ever moved once. A category
-//                             chosen by hand afterwards therefore stays: that is how one purchase on a
+//                             chosen by hand afterward therefore stays: that is how one purchase on a
 //                             left-out account can be made to count.
 //
 // Only spending (and refunds of it) is moved. Money in filed as income stays income: pay that lands in a

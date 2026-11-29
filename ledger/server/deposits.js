@@ -1,6 +1,6 @@
 // Money in that isn't pay (added 2026-11-18, the owner's idea).
 //
-// Until now any deposit Ledger didn't recognise was filed as Income, so birthday money, a card's
+// Until now any deposit Ledger didn't recognize was filed as Income, so birthday money, a card's
 // rewards, a balance transfer, a reimbursement or cash paid in all inflated a household's income.
 // On his own copy fifteen such deposits, about $18,600, were counted as income in 2026.
 //
