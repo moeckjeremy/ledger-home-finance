@@ -1,9 +1,10 @@
 import { GO, jump } from '../go';
 import { notePay } from '../PayAsk';
-import { inPhoneApp } from '../PhoneApp';
+import { logoDomain } from '../logos';
+import { inPhoneApp, inMacApp } from '../PhoneApp';
 import { useState } from 'react';
 import { api, cents, dayShort, daysUntil, money, useData } from '../lib';
-import { CategoryPicker, Logo, LogoPicker, More, Skeleton, offerUndo } from '../ui';
+import { CategoryPicker, Logo, LogoPicker, More, Skeleton, offerUndo, Empty, Tuck } from '../ui';
 import { ChangeAhead } from '../ChangeAhead';
 import { BillCalendar } from './BillCalendar';
 
@@ -118,7 +119,11 @@ export default function Recurring() {
     try { await api('/api/bills/link', { method: 'PUT', body: { name: r.name, url } }); setLinking(null); refresh(); }
     catch (e: any) { setLinkErr(e.message); }
   };
-  const openLink = (r: any) => { setLinking(r.id); setLinkUrl(r.pay_url || ''); setLinkErr(''); };
+  const openLink = (r: any) => { setLinking(r.id); setLinkUrl(payUrl(r)); setLinkErr(''); };
+  // Where a bill is paid: the link the household saved, or else the company's own website when Ledger already
+  // knows it for this bill's logo. A guess is worked out here from the name, is never saved, and sends nothing.
+  const guessUrl = (r: any) => { const d = r.pay_url ? null : logoDomain(r.name); return d && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !d.endsWith('.upload') ? `https://${d}` : ''; };
+  const payUrl = (r: any) => r.pay_url || guessUrl(r);
   const site = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'its website'; } };
   const hide = async (r: any) => { await api('/api/recurrings/ignore', { method: 'POST', body: { merchant: r.merchant, amount: r.amount } }); refresh(); };
   const remove = async (r: any) => { const x = await api(`/api/recurrings/${r.id}`, { method: 'DELETE' }); refresh(); offerUndo(`${r.name} removed.`, x.undo); };
@@ -168,7 +173,10 @@ export default function Recurring() {
           {!adding && <button data-tour="add-bill" onClick={() => setAdding(true)}>Add a bill</button>}
         </div>
         {s.upcoming.length === 0 && (
-          <p className="sub first">No recurring bills found yet. Ledger looks for charges from the same merchant about a month apart, so it needs at least two months of history. You can also add one yourself.</p>
+          <>
+            <Empty icon="🔁" action={{ label: 'Add a bill', run: () => (document.querySelector('[data-tour="add-bill"]') as HTMLElement | null)?.click() }}>Bills and subscriptions show up here once they've come out twice.</Empty>
+            <Tuck q="How Ledger finds them">It looks for charges from the same merchant about a month apart, so it needs at least two months of history. A bill it hasn't found yet can be added by hand.</Tuck>
+          </>
         )}
         {s.upcoming.map((r: any) => {
           const n = daysUntil(r.next);
@@ -187,12 +195,12 @@ export default function Recurring() {
                 {renaming === r.id && renameErr && <small className="bad" role="alert">{renameErr}</small>}
                 <small>
                   {renaming !== r.id && <span className="wide-only"><button className="link" onClick={() => { setRenaming(r.id); setNewName(r.name); setRenameErr(''); }} aria-label={`Rename ${r.name}`}>Rename</button> · <LogoPicker name={r.name} /> · </span>}
-                  {r.category} · {r.rhythm ? r.rhythm : r.month ? `once a year, ${MONTHS[r.month - 1]} ${r.day}` : `around day ${r.day}`}
+                  {r.category}{r.rhythm ? ` · ${r.rhythm}` : r.month ? ` · once a year, ${MONTHS[r.month - 1]} ${r.day}` : ''}
                   {r.seasonal
                     ? <> · {r.known ? `exact amount, from the bill dated ${dayShort(r.billed)}` : 'estimated from past bills for this time of year'}<span className="wide-only"> · <button className="link" onClick={() => hide(r)}>Not a bill</button></span></>
                     : r.source === 'found'
                     ? <> · found in your transactions ({r.count} payments{r.variable ? ', amount varies' : ''})<span className="wide-only"> · <button className="link" onClick={() => hide(r)}>Not a bill</button></span></>
-                    : <> · added by you<span className="wide-only"> · <button className="link" onClick={() => { setAdding(false); setEditing(r); scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button> · <button className="link" onClick={() => remove(r)}>Remove</button></span></>}
+                    : <><span className="wide-only"> · <button className="link" onClick={() => { setAdding(false); setEditing(r); scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button> · <button className="link" onClick={() => remove(r)}>Remove</button></span></>}
                 </small>
                 {r.forecast?.length > 0 && (
                   <small>Then {r.forecast.map((f: any, i: number) => `${i ? ', ' : ''}${f.known ? '' : 'about '}${money(f.amount)} on ${dayShort(f.date)}`).join('')}</small>
@@ -207,12 +215,12 @@ export default function Recurring() {
                   </form>
                 ) : (
                   <small className="wide-only bill-pay" data-go="bill-pay">
-                    {r.pay_url ? <><a className="link" href={r.pay_url} target="_blank" rel="noopener noreferrer" onClick={() => notePay(r.name, r.amount, r.pay_from)}>Pay it at {site(r.pay_url)} ↗</a> · <button className="link" onClick={() => openLink(r)}>Change the link</button></>
+                    {payUrl(r) ? <><a className="link" href={payUrl(r)} target="_blank" rel="noopener noreferrer" title={r.pay_url ? undefined : "Ledger's guess from the bill's name. Change the link if it is the wrong site."} onClick={() => notePay(r.name, r.amount, r.pay_from)}>Pay it at {site(payUrl(r))} ↗</a> · <button className="link" onClick={() => openLink(r)}>Change the link</button></>
                       : <button className="link" onClick={() => openLink(r)}>Add a pay link</button>}
                   </small>
                 )}
                 {linking === r.id && linkErr && <small className="bad" role="alert">{linkErr}</small>}
-                {linking === r.id && <small>Ledger doesn't pay anything. This only opens the company's own page in a new tab.</small>}
+                {linking === r.id && <small>Ledger doesn't pay anything. This only opens the company's own page.</small>}
                 {changing !== r.id && !r.seasonal && <small className="wide-only"><button className="link" data-go="bill-change" onClick={() => setChanging(r.id)}>Its amount is changing</button></small>}
                 <ChangeAhead kind="bill" name={r.name} changes={r.changes} open={changing === r.id} onClose={() => setChanging(null)} onChanged={refresh} />
                 {r.previous && <small className={r.amount > r.previous ? 'bad' : 'good'}>{r.amount > r.previous ? 'Up' : 'Down'} from {cents(r.previous)} last time</small>}
@@ -223,12 +231,12 @@ export default function Recurring() {
               </span>
               {/* On a phone the row's links are behind this one button. */}
               <More name={r.name} sub={`${cents(r.amount)} · ${r.category}`} items={() => [
-                r.pay_url && { label: 'Pay it', hint: inPhoneApp() ? `Opens ${site(r.pay_url)} here, inside Ledger` : `Opens ${site(r.pay_url)} in a new tab`, run: () => { notePay(r.name, r.amount, r.pay_from); window.open(r.pay_url, '_blank', 'noopener,noreferrer'); } },
-                { label: r.pay_url ? 'Change the pay link' : 'Add a pay link', hint: 'The page where you pay this bill', run: () => openLink(r) },
-                !r.seasonal && { label: 'Its amount is changing', hint: 'A new amount that starts on a day ahead', run: () => setChanging(r.id) },
+                payUrl(r) && { label: 'Pay it', hint: (inPhoneApp() && !inMacApp() ? `Opens ${site(payUrl(r))} here, inside Ledger` : `Opens ${site(payUrl(r))}`) + (r.pay_url ? '' : ". Ledger's guess: change the link if it is the wrong site"), run: () => { notePay(r.name, r.amount, r.pay_from); window.open(payUrl(r), '_blank', 'noopener,noreferrer'); } },
+                r.source === 'manual' && !r.seasonal && { label: 'Edit', hint: 'Amount, day or category', run: () => { setAdding(false); setEditing(r); scrollTo({ top: 0 }); } },
                 { label: 'Rename', hint: "Used everywhere this bill's payments appear", run: () => { setRenaming(r.id); setNewName(r.name); setRenameErr(''); } },
                 { label: 'Change the icon', run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: r.name, label: String(r.name).trim() } })) },
-                r.source === 'manual' && !r.seasonal && { label: 'Edit', hint: 'Amount, day or category', run: () => { setAdding(false); setEditing(r); scrollTo({ top: 0 }); } },
+                { label: payUrl(r) ? 'Change the pay link' : 'Add a pay link', hint: 'The page where you pay this bill', run: () => openLink(r) },
+                !r.seasonal && { label: 'Its amount is changing', hint: 'A new amount that starts on a day ahead', run: () => setChanging(r.id) },
                 r.source === 'manual' && !r.seasonal ? { label: 'Remove', danger: true, run: () => remove(r) } : { label: 'Not a bill', hint: 'Hides it from this list', run: () => hide(r) },
               ]} />
             </div>

@@ -88,6 +88,12 @@ export const dayLong = (d: string) => parse(d).toLocaleDateString('en-US', { wee
 let budgetDay = 1;
 export function setBudgetDay(d?: number) { budgetDay = d && d >= 1 && d <= 28 ? Math.round(d) : 1; }
 export const budgetStartDay = () => budgetDay;
+
+// Which dashboard arrangement this copy starts a device on: 'classic' for a household that had Ledger
+// before the redesign, 'calm' for a new one (`/api/auth/status`, setting `dash_base`).
+let dashStart: 'classic' | 'calm' = 'classic';
+export function setDashBase(b?: string) { dashStart = b === 'calm' ? 'calm' : 'classic'; }
+export const dashBase = () => dashStart;
 /** The budget month running today. */
 export const currentPeriod = () => {
   const d = new Date(), m = new Date(d.getFullYear(), d.getMonth() - (d.getDate() >= budgetDay ? 0 : 1), 1);

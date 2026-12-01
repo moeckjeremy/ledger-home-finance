@@ -154,6 +154,8 @@ export function installAuth(app) {
       // setting `start_look` says 'auto', which is set on the owner's own copy and nowhere else.
       currency: currency(),
       logoV: logoVersion(),   // changes when the logo source changes, so browsers fetch the pictures again
+      dash: getSetting('dash_base') === 'calm' ? 'calm' : 'classic',   // which dashboard arrangement a device starts on (server/db.js)
+      holidays: getSetting('holidays') || '',   // the holidays this household has checked, for the automatic scenes
       budgetDay: startDay(),   // the day a budget month starts (server/period.js); 1 unless changed
       look: !process.env.LEDGER_SETUP_CODE && getSetting('start_look') === 'auto' ? 'auto' : 'none',
       // A family copy's sign-in screen offers "Forgot your password?" (a reset code from whoever runs the copies).

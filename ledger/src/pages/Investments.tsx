@@ -1,7 +1,7 @@
 import { currencySymbol } from '../lib';
 import { useState } from 'react';
 import { api, dayShort, forgetLoaded, money, useData } from '../lib';
-import { Logo, MoneyInput, Tuck } from '../ui';
+import { Logo, MoneyInput, Tuck, sure, offerUndo } from '../ui';
 
 /**
  * Accounts page, "Investments": what each investment account holds and how its value has moved.
@@ -45,8 +45,7 @@ function Account({ a, reload }: { a: any; reload: () => void }) {
   const [more, setMore] = useState(false);
   const done = () => { setForm(null); reload(); dispatchEvent(new CustomEvent('ledger-refresh')); };
   const remove = async (h: any) => {
-    if (!confirm(`Remove ${h.name} from ${a.name}?`)) return;
-    await api(`/api/holdings/${h.id}`, { method: 'DELETE' }); forgetLoaded(); done();
+    const r = await api(`/api/holdings/${h.id}`, { method: 'DELETE' }); forgetLoaded(); done(); offerUndo(`${h.name} removed from ${a.name}.`, r.undo);
   };
   const shown = more ? a.holdings : a.holdings.slice(0, 6);
   const typed = a.holdings.some((h: any) => h.manual);

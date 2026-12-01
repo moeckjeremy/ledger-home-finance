@@ -13,15 +13,36 @@
 // device remembers what it has seen.
 export type NewsGo = { page?: string; fold?: string; at?: string; open?: 'cfo' };
 export const JUST_ADDED: [title: string, text: string, more?: { date: string; go?: NewsGo }][] = [
+  ['A fresh look', 'Ledger has a fresh design: the answer comes first, there\'s less on screen at once, and every page works the same way. Your dashboard now opens on the Ledger forecast, and lists drag into your own order by six dots.', { date: '2026-11-30', go: { page: 'dashboard', at: '[data-mod="outlook"]' } }],
   ['Your balance on every day ahead', 'On the Recurring page, switch to Calendar: each coming day shows your projected checking balance after that day\'s bills and paychecks, and "Test a purchase" shows what spending an amount on a chosen day would do first.', { date: '2026-11-27', go: { page: 'recurring', at: '[data-go="cal-test"], [data-go="cal-balance"], [data-go="bills-view"]' } }],
   ['Your home in your net worth', 'Add your home, a vehicle or other property on the Accounts page, at a value you type, so your net worth counts what your mortgage and car loans paid for. Reports also has a new picture of where the month\'s money went, and Recurring a calendar of your bills.', { date: '2026-11-27', go: { page: 'accounts', at: '[data-go="add-by-hand"]' } }],
   ['Try a different payoff plan', 'On the Debt page, "Try a different plan" sets smallest balance first beside highest rate first, and lets you try another monthly extra or a one-time amount to see what it would do. Nothing changes until you decide.', { date: '2026-11-27', go: { page: 'debt', fold: 'debt-try', at: '[data-go="plan-try"]' } }],
   ['Your own order and groups', 'On the Budgets page, move categories up and down, put them in groups of your own, merge two together or hide one you no longer use. Accounts and savings goals can be reordered too.', { date: '2026-11-26', go: { page: 'budgets', at: '[data-go="cat-organize"], [data-go="cat-group"]' } }],
-  ['Leave an account out of the budget', 'For "fun money" accounts, a child\'s account, or anything you want to see but not count. On the Accounts page, choose "Leave out of the budget" on an account: its balance still shows, and its spending stops counting toward your budgets and totals.', { date: '2026-11-24', go: { page: 'accounts', at: '[data-go="off-budget"], [data-go~="account-row"] .more-btn' } }],
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-11-30', [
+    'A fresh design on every page. Nothing you have entered changes.',
+    "The dashboard opens on the Ledger forecast: what's left before payday, a line of your checking balance through the days ahead, and a plain sentence saying whether you're clear. Tap a row to change its amount or date.",
+    '"Customize this page" at the foot of the dashboard: show, hide and drag its blocks into your own order on any device, and choose which figure is the big one.',
+    'Drag by the six dots: dashboard blocks, budget categories, accounts, savings goals, and debts in your own payoff order.',
+    'On the Debt page, "Pay off" chooses the order your plan follows: smallest balance first, highest rate first, or your own.',
+    'Every row\'s choices are behind one "⋯", on a computer as on a phone. Removing a goal, a holding, an account kept by hand or a category offers Undo for ten minutes in place of "Are you sure?".',
+    'Over budget is shown in amber with the word "over"; red is kept for a balance below zero and for Remove.',
+    'Settings is in groups with a search box, and sections that are simply on or off have their switch right on the row.',
+    'Taxes leads with what needs you, then what you can expect back or still owe, and says which state it is estimating for.',
+    'The setup guide asks one question a screen, and the tour is seven stops with "Show me everything" for the rest.',
+    'A bill with no pay link shows "Pay it at" the company\'s website when Ledger already knows it. Change the link if it is the wrong page.',
+    'Holiday and Season Themes: choose which holidays show, and one box says whether the scene is moving, with a button to pause it or switch it on. A greeting stands at the foot of the side menu in place of the characters.',
+    "Team Themes: a team's own settings stand apart in a panel, an uploaded logo on a white background keeps its white parts, and logo previews are fetched by your Ledger, not your device.",
+    'Your Own Photo: "Adjust framing" over the preview, which now shows the dim and blur you set.',
+    'With AI on, the names of people, employers, accounts and banks are always hidden from it.',
+    "Thirty more of Ledger's own icons, grouped by color; a bill with no logo gets an icon that fits its name.",
+  ]],
   ['2026-11-29', [
+    'Drag a receipt\'s picture onto Ledger from your desktop and it goes straight to the reader.',
+    'In the Mac app: "Did you pay it?" after a bill\'s pay link, a lock switch, and what is left before payday in the menu bar, all under Settings, "App Preferences".',
+    'In the iPhone app, its Face ID lock now has a switch in Settings, "App Preferences".',
     'In the iPhone app, "Did you pay it?" can record a bill from a savings account or a card instead of checking, and remember that account for the bill.',
     'Reading a receipt: your CFO now holds your picture in his wings and reads it line by line, then looks up when he has it.',
     'Your CFO has been redrawn: a hand-drawn owl with feathers, amber eyes and half-moon reading glasses.',
@@ -61,7 +82,7 @@ export const UPDATES: [date: string, items: string[]][] = [
     'Hide names from the AI (Settings, "AI recap and logos"): the recap and Ask your CFO are sent plain labels in place of your names, employers, accounts and banks, and your own names are put back in the answer.',
     'The library Ledger sends email with was updated to close published security advisories.',
     'Reading a receipt: your CFO\'s owl reads it while you wait, then says in a sentence where you shopped, what for, how much and on which account, before you check the details and add it.',
-    'A pay link on a bill: on the Recurring page, "Add a pay link" saves the address of the page where you pay it, and "Pay it" opens that page in a new tab. Ledger never pays anything itself.',
+    'A pay link on a bill: on the Recurring page, "Add a pay link" saves the address of the page where you pay it, and "Pay it" opens that page. Ledger never pays anything itself.',
   ]],
   ['2026-11-26', [
     'Categories can be put in your own order: on the Budgets page, the arrows beside a category (or "⋯" on a phone) move it up or down, and every category menu follows.',

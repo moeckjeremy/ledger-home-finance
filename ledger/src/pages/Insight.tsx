@@ -1,7 +1,7 @@
 import { CatIcon } from '../icons';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { cents, compact, dayShort, money, monthLong, periodLong, monthShort, useData } from '../lib';
-import { Logo, TxAmount, reducedMotion, Tuck } from '../ui';
+import { Logo, TxAmount, reducedMotion, Tuck, Empty, openIn } from '../ui';
 
 // The detail behind each dashboard tile, opened by clicking the tile.
 export const INSIGHTS = ['networth', 'spent', 'income', 'saved'] as const;
@@ -90,7 +90,7 @@ function Spent({ d }: { d: any }) {
               <CatIcon icon={c.icon} edit={{ id: c.id, name: c.name }} />
               <span className="grow wrap">{c.name}
                 <small>
-                  {c.budget > 0 ? <span className={over ? 'bad' : ''}>{over ? `${money(c.spent - c.budget)} over` : `${money(c.budget - c.spent)} left`} of {money(c.budget)}</span> : 'No budget set'}
+                  {c.budget > 0 ? <span className={over ? 'over' : ''}>{over ? `${money(c.spent - c.budget)} over` : `${money(c.budget - c.spent)} left`} of {money(c.budget)}</span> : 'No budget set'}
                   {Math.abs(delta) >= 1 ? <> · {money(Math.abs(delta))} {delta > 0 ? 'more' : 'less'} than {prevName}</> : null}
                 </small>
                 <Share part={c.spent} whole={c.budget || c.spent} over={over} />
@@ -142,7 +142,7 @@ function Income({ d }: { d: any }) {
       </section>
       <section className="card">
         <div className="card-head"><h2>By source</h2></div>
-        {d.sources.length === 0 && <p className="sub first">No income yet this month.</p>}
+        {d.sources.length === 0 && <Empty icon="💵" action={{ label: 'Add a deposit', run: () => openIn('deposit') }}>Paychecks and other income for the month show up here.</Empty>}
         {d.sources.map((r: any) => (
           <div className="row" key={`${r.merchant}|${r.category}`}>
             <Logo edit name={r.merchant} fallback={r.icon} />

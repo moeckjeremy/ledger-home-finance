@@ -3,7 +3,7 @@
 // through making a free key at RentCast and giving the address, and says plainly what that sends and where.
 import { useEffect, useRef, useState } from 'react';
 import { api, dayShort, money, useData } from '../lib';
-import { Modal, Tuck } from '../ui';
+import { Modal, Tuck, sure } from '../ui';
 
 export type Way = 'hand' | 'auto' | 'dep';
 
@@ -163,7 +163,7 @@ export function PropertyValue({ a, onChanged, onClose, start }: { a: any; onChan
               <div className="add-actions">
                 {a.value_auto ? <button disabled={busy} onClick={() => run(() => api(`/api/accounts/${a.id}/value-check`, { method: 'POST' }), (r) => `RentCast now estimates ${money(r.price)}${range(r.low, r.high)}.`)}>Check now</button> : null}
                 {a.value_auto ? <button disabled={busy} onClick={() => run(() => api(`/api/accounts/${a.id}/value-auto`, { method: 'PUT', body: { on: false } }), () => 'Automatic is off, and its address has been forgotten.')}>Switch it off</button> : null}
-                <button className="link" disabled={busy} onClick={() => { if (confirm('Remove your RentCast key from Ledger? Every property goes back to being kept by hand.')) run(() => api('/api/home-value/key', { method: 'DELETE' }), () => 'The key is removed. Nothing more will be looked up.'); }}>Remove my RentCast key</button>
+                <button className="link" disabled={busy} onClick={async () => { if ((await sure('Remove your RentCast key from Ledger? Every property goes back to being kept by hand.'))) run(() => api('/api/home-value/key', { method: 'DELETE' }), () => 'The key is removed. Nothing more will be looked up.'); }}>Remove my RentCast key</button>
               </div>
               <p className="sub">Ledger has asked RentCast {hv.used} time{hv.used === 1 ? '' : 's'} this month, and stops itself at {hv.cap}.</p>
             </>

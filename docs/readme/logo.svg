@@ -33,7 +33,7 @@
   <rect class="bar s1" x="10" y="52" width="11" height="26" rx="5.5"/>
   <rect class="bar s2" x="29" y="36" width="11" height="42" rx="5.5"/>
   <path class="ell s3" pathLength="1" d="M53.5 72.5V14"/>
-  <path class="ell s4" pathLength="1" d="M53.5 72.5H206"/>
+  <defs><mask id="ledger-g-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="216" height="100"><rect width="216" height="100" fill="#fff"/><path d="M143 64V80A10 10 0 0 1 125 88" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round"/></mask></defs><g mask="url(#ledger-g-gap)"><path class="ell s4" pathLength="1" d="M53.5 72.5H206"/></g>
   <path class="ink s5" pathLength="1" d="M66 52H86A10 10 0 1 0 83.1 59.1"/>
   <path class="ink s6" pathLength="1" d="M113 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M113 24V62"/>
   <path class="ink s7" pathLength="1" d="M143 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M143 42V80A10 10 0 0 1 125 88"/>

@@ -7,6 +7,8 @@
 // size on a phone and on a wide screen. Nothing moves.
 import { useEffect, useRef, useState } from 'react';
 import { money, periodLong, useData } from '../lib';
+import { Tuck } from '../ui';
+import { shadesFor } from '../icons';
 
 type Node = { name: string; amount: number; color: string; y?: number; h?: number };
 
@@ -55,9 +57,13 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
     if (data.short > 0) ins.push({ name: 'From what you already had', amount: data.short, color: SHORT });
     // Eight kinds of spending by name, the rest together, so the right-hand side stays readable.
     const spend: any[] = data.spending;
-    const outs: Node[] = spend.slice(0, 8).map((x) => ({ name: x.name, amount: x.amount, color: x.color || REST }));
-    const rest = spend.slice(8).reduce((a, x) => a + x.amount, 0);
-    if (rest > 0) outs.push({ name: `${spend.length - 8} more`, amount: rest, color: REST });
+    // On a phone the small ones crowd each other, so anything under about 3% of the month's spending joins "Other" there.
+    const spent = spend.reduce((a, x) => a + x.amount, 0);
+    const keep = width < 520 ? Math.max(3, Math.min(8, spend.filter((x) => x.amount >= spent * 0.03).length)) : 8;
+    const flowShades = shadesFor(spend.slice(0, keep));
+    const outs: Node[] = spend.slice(0, keep).map((x, i) => ({ name: x.name, amount: x.amount, color: flowShades[i] || REST }));
+    const rest = spend.slice(keep).reduce((a, x) => a + x.amount, 0);
+    if (rest > 0) outs.push({ name: width < 520 ? 'Other' : `${spend.length - keep} more`, amount: rest, color: REST });
     if (data.left > 0) outs.push({ name: 'Left over', amount: data.left, color: LEFT_OVER });
     const total = ins.reduce((a, n) => a + n.amount, 0);
 
@@ -118,9 +124,9 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
           {[...months].reverse().map((m) => <option key={m} value={m}>{periodLong(m)}</option>)}
         </select>
       </div>
-      {data && <p className="sub first">{said} Each band is as thick as its amount.</p>}
+      {data && <p className="sub first">{said}</p>}
       <div ref={ref} className="flow-wrap">{body}</div>
-      <p className="sub">Money in is what was filed as income. Transfers between your own accounts, and anything left out of the budget, are not shown.</p>
+      <Tuck q="What is counted">Money in is what was filed as income. Transfers between your own accounts, and anything left out of the budget, are not shown. Each band is as thick as its amount.</Tuck>
     </section>
   );
 }

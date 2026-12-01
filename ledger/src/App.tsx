@@ -4,11 +4,13 @@ import { PayAsk } from './PayAsk';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
 import { teamLogo, teamArt, activeTeam } from './team';
 import { OwedNotice } from './pages/GigPay';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useId } from 'react';
 import { flushSync } from 'react-dom';
-import { useTaxes, setTaxes, setCurrency, setBudgetDay, periodLong, periodShort } from './lib';
+import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, periodLong, periodShort } from './lib';
 import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession } from './lib';
-import { IconDialog, LogoDialog, UndoToast, reducedMotion } from './ui';
+import { HolidayGreeting } from './Greeting';
+import { applyLook, holidays, setHolidays } from './appearance';
+import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn } from './ui';
 import { setFoundLogos, setLogoVersion } from './logos';
 import Dashboard from './pages/Dashboard';
 import Cfo, { CfoSeal } from './pages/Cfo';
@@ -26,7 +28,7 @@ import About from './pages/About';
 import Tour from './Tour';
 import { NewsNotice, allNewsSeen, useUnseenNews } from './News';
 import { UpdateNotice } from './UpdateNotice';
-import { GO, jump } from './go';
+import { GO, jump, goTo } from './go';
 
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', short: 'Dashboard', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
@@ -217,6 +219,27 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
     addEventListener('ledger-scanned', got);
     return () => removeEventListener('ledger-scanned', got);
   }, []);
+  // A picture of a receipt dragged onto Ledger from the desktop or another window goes straight to the
+  // reader, wherever you are in the app (2026-11-29). Only pictures; anything else is left to the page.
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    let depth = 0;
+    const enter = (e: DragEvent) => { if (!files(e)) return; depth++; setDropping(true); };
+    const leave = (e: DragEvent) => { if (!files(e)) return; depth = Math.max(0, depth - 1); if (!depth) setDropping(false); };
+    const over = (e: DragEvent) => { if (files(e)) e.preventDefault(); };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      depth = 0; setDropping(false);
+      // A file box under the pointer takes its own drop (Import a file, a logo, a tax document).
+      if ((e.target as HTMLElement | null)?.closest?.('input[type="file"]')) return;
+      e.preventDefault();
+      const picture = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      if (picture) arrivedRef.current(picture);
+    };
+    addEventListener('dragenter', enter); addEventListener('dragleave', leave); addEventListener('dragover', over); addEventListener('drop', drop);
+    return () => { removeEventListener('dragenter', enter); removeEventListener('dragleave', leave); removeEventListener('dragover', over); removeEventListener('drop', drop); };
+  }, []);
   const photo = (e: React.MouseEvent) => {
     busyFor(180_000);
     const app = scanner();
@@ -225,6 +248,7 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
   };
   return (
     <div className="fab-wrap">
+      {dropping && <div className="drop-hint" aria-hidden="true"><span>Drop a receipt's picture to read it</span></div>}
       {/* Always in the page (so the picture has somewhere to arrive even if the menu has closed), and invisible rather than removed, which a phone needs before it will open the camera for it. */}
       <input ref={camera} id="ledger-camera" className="camera-box" type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={snapped} />
       {open && (
@@ -269,18 +293,49 @@ function Mark() {
  * every ten seconds. Each stroke has pathLength 1 so it can be drawn on.
  */
 function Logo({ play = false, loop = false, quick = false }: { play?: boolean; loop?: boolean; quick?: boolean }) {
+  const gap = `g-gap-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;   // several logos can be on one page
   return (
     <svg className={`wordmark ${play ? 'play' : ''} ${loop ? 'loop' : ''} ${quick ? 'quick' : ''}`} viewBox="0 0 216 100" role="img" aria-label="Ledger">
       <rect className="bar s1" x="10" y="52" width="11" height="26" rx="5.5" />
       <rect className="bar s2" x="29" y="36" width="11" height="42" rx="5.5" />
       <path className="ell s3" pathLength={1} d="M53.5 72.5V14" />
-      <path className="ell s4" pathLength={1} d="M53.5 72.5H206" />
+      {/* The foot breaks where the g's tail passes through it, like a thread through cloth, so the crossing
+          doesn't turn into a blot at small sizes (2026-11-29). A mask, not a painted patch: it works over any backdrop. */}
+      <defs>
+        <mask id={gap} maskUnits="userSpaceOnUse" x="0" y="0" width="216" height="100">
+          <rect width="216" height="100" fill="#fff" />
+          <path d="M143 64V80A10 10 0 0 1 125 88" fill="none" stroke="#000" strokeWidth="11" strokeLinecap="round" />
+        </mask>
+      </defs>
+      <g mask={`url(#${gap})`}><path className="ell s4" pathLength={1} d="M53.5 72.5H206" /></g>
       <path className="ink s5" pathLength={1} d="M66 52H86A10 10 0 1 0 83.1 59.1" />
       <path className="ink s6" pathLength={1} d="M113 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M113 24V62" />
       <path className="ink s7" pathLength={1} d="M143 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M143 42V80A10 10 0 0 1 125 88" />
       <path className="ink s8" pathLength={1} d="M152 52H172A10 10 0 1 0 169.100 59.100" />
       <path className="ink s9" pathLength={1} d="M181 42V62M181 52A10 10 0 0 1 197.500 44.500" />
     </svg>
+  );
+}
+
+/** Shows the first notice inside it and keeps the others behind a small "N more" link. */
+function NoticeStack({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [count, setCount] = useState(0);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const tally = () => setCount(el.children.length);
+    tally();
+    const watch = new MutationObserver(tally);
+    watch.observe(el, { childList: true });
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <>
+      <div ref={box} className={`notice-stack ${all ? 'all' : ''}`}>{children}</div>
+      {count > 1 && <p className="notice-more"><button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show only the first' : `${count - 1} more ${count - 1 === 1 ? 'notice' : 'notices'}`}</button></p>}
+    </>
   );
 }
 
@@ -364,13 +419,15 @@ export default function App() {
   const [started, setStarted] = useState(!opening);
   const start = useCallback(() => setStarted(true), []);
   const closeOpening = useCallback(() => { setStarted(true); setOpening(false); }, []);
-  return <>{started && <Gate />}{opening && <Opening onDone={closeOpening} onDrawn={start} />}</>;
+  return <>{started && <Gate />}{opening && <Opening onDone={closeOpening} onDrawn={start} />}<AskHost /></>;
 }
 
 function Gate() {
   const { data: auth, reload: reloadAuth } = useData('/api/auth/status');
   if (auth) setLogoVersion((auth as any).logoV);
-  if (auth) setBudgetDay((auth as any).budgetDay);   // which day a budget month starts, before any month is named
+  if (auth) { setBudgetDay((auth as any).budgetDay); setDashBase((auth as any).dash); }
+  // The holidays this household checked: kept for the next start, and the look redrawn if they differ from last time.
+  if (auth && typeof (auth as any).holidays === 'string' && (auth as any).holidays !== holidays()) { setHolidays((auth as any).holidays); applyLook(); }   // which day a budget month starts, before any month is named
   if (auth) setCurrency((auth as any).currency);   // before the pages below draw a single amount
   // Plays once, right after signing in.
   const [welcome, setWelcome] = useState(false);
@@ -791,18 +848,22 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         </a>
         {!narrow && <WeekTip />}
         {!narrow && <TeamMark />}
-        {bank?.sampleData && <div className="sample-note">{bank?.demo ? 'A demo with made-up figures.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
+        {!narrow && <HolidayGreeting />}
+        {bank?.sampleData && <div className="sample-note" data-stage-foot="">{bank?.demo ? 'A demo with made-up figures.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
       </nav>
 
       <main className="main" data-page={page}>
         <DemoBanner />
-        {page === 'dashboard' && <BankAttention a={bank?.attention} />}
-        {page === 'dashboard' && <StubReminder r={stubs?.remind} />}
-        {page === 'dashboard' && <StatementReminder due={stmts?.due} />}
-        {page === 'dashboard' && <OwedNotice />}
-        {page === 'dashboard' && <UpdateNotice />}
-        {page === 'dashboard' && <SignInTip />}
-        {page === 'dashboard' && <NewsNotice mark={<Logo />} />}
+        {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
+        <NoticeStack>
+          {page === 'dashboard' && <BankAttention a={bank?.attention} />}
+          {page === 'dashboard' && <StubReminder r={stubs?.remind} />}
+          {page === 'dashboard' && <StatementReminder due={stmts?.due} />}
+          {page === 'dashboard' && <OwedNotice />}
+          {page === 'dashboard' && <UpdateNotice />}
+          {page === 'dashboard' && <SignInTip />}
+          {page === 'dashboard' && <NewsNotice mark={<Logo />} />}
+        </NoticeStack>
         <header className="topbar">
           {/* The page's own icon sits large and faint behind the start of the title, and the
               title's letters dissolve in from left to right each time the page changes. */}
@@ -848,7 +909,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             {page === 'reports' && <Reports />}
           </>
         ) : months ? (
-          <p className="sub">No transactions yet. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> or add one by hand.</p>
+          <Empty icon="🏦" action={{ label: 'Connect your bank', run: () => goTo(GO.bank) }} quiet={{ label: 'Add one by hand', run: () => openIn('add') }}>Connect your bank, or add a purchase yourself, and your money shows up here.</Empty>
         ) : null}
         </div>
       </main>

@@ -228,8 +228,11 @@ async function prepare(file: Blob, most = 512): Promise<{ url: string; team: str
       // Many such pictures have a thin frame round the box (a darker line, a bevel). Clearing from the edge
       // stops at it, having taken almost nothing; so while almost nothing has gone, it starts again from just
       // inside what was cleared, up to four times. Once a real area has gone it stops, so it never works its
-      // way into the logo itself.
-      for (let peel = 0; peel < 5 && cleared < w * h * 0.08 && seeds.length; peel++) {
+      // way into the logo itself. A thick frame can be a real area all by itself, though: so it also goes on
+      // while what is left is still a plain rectangle (nearly every dot at its edge lies on its outer box),
+      // which a frame's inside is and a logo's outline is not, and the frame is thin and at the very edge.
+      let framed = false;
+      for (let peel = 0; peel < 5 && (cleared < w * h * 0.08 || framed) && seeds.length; peel++) {
         const todo: number[] = [];
         for (const p of seeds) { if (!gone[p]) { gone[p] = 1; todo.push(p); } }
         while (todo.length) {
@@ -245,17 +248,64 @@ async function prepare(file: Blob, most = 512): Promise<{ url: string; team: str
           const cx = i % w, cy = (i - cx) / w;
           if ((cx > 0 && gone[i - 1]) || (cx < w - 1 && gone[i + 1]) || (cy > 0 && gone[i - w]) || (cy < h - 1 && gone[i + w])) seeds.push(i);
         }
+        let x0 = w, x1 = -1, y0 = h, y1 = -1;
+        for (const p of seeds) { const cx = p % w, cy = (p - cx) / w; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
+        let onBox = 0;
+        for (const p of seeds) { const cx = p % w, cy = (p - cx) / w; if (cx - x0 <= 2 || x1 - cx <= 2 || cy - y0 <= 2 || y1 - cy <= 2) onBox++; }
+        framed = seeds.length > 40 && onBox >= seeds.length * 0.9 && cleared < w * h * 0.25 && x0 <= w * 0.06 && w - 1 - x1 <= w * 0.06 && y0 <= h * 0.06 && h - 1 - y1 <= h * 0.06;
       }
       if (cleared > w * h * 0.08 && cleared < w * h * 0.97) {
         // Pockets of the box shut inside the logo (the holes in an S or an O) can't be reached from the edge.
         // Each row's cleared dots give that row's box color (a shaded box changes down the picture), and
         // any dot left in the row that is close to it goes too.
-        for (let j = 0; j < h; j++) {
+        // Not on a white or black background, though: there a shut-in patch of the same white or black is
+        // nearly always part of the logo (a white ball, white lettering), and taking it would hollow the logo out.
+        let an = 0, ar = 0, ag = 0, ab = 0;
+        for (let i = 0; i < w * h; i++) if (gone[i]) { an++; ar += px[i * 4]; ag += px[i * 4 + 1]; ab += px[i * 4 + 2]; }
+        ar /= an || 1; ag /= an || 1; ab /= an || 1;
+        const plainGround = Math.max(ar, ag, ab) - Math.min(ar, ag, ab) < 24 && (Math.min(ar, ag, ab) > 222 || Math.max(ar, ag, ab) < 34);
+        for (let j = 0; j < h && !plainGround; j++) {
           let n = 0, r = 0, g = 0, b = 0;
           for (let i = 0; i < w; i++) { const p = j * w + i; if (gone[p]) { n++; r += px[p * 4]; g += px[p * 4 + 1]; b += px[p * 4 + 2]; } }
           if (n < 4) continue;
           r /= n; g /= n; b /= n;
           for (let i = 0; i < w; i++) { const p = j * w + i; if (!gone[p] && px[p * 4 + 3] > 0 && Math.abs(px[p * 4] - r) + Math.abs(px[p * 4 + 1] - g) + Math.abs(px[p * 4 + 2] - b) <= 46) { gone[p] = 2; } }
+        }
+        // The fringe: a saved picture (a JPEG above all) leaves a ragged line of nearly-background dots round
+        // the logo, which shows as a pale, jagged edge on a dark page. Twice over, a dot that touches what has
+        // gone and is still close to the background beside it goes too; then the dots left at the edge are
+        // faded by how close to that background they are, so the edge is soft and not stepped.
+        const ground = new Int32Array(w * h).fill(-1);
+        for (let i = 0; i < w * h; i++) if (gone[i]) ground[i] = i;
+        const beside = (i: number) => { const cx = i % w, cy = (i - cx) / w; for (const k of [cx > 0 ? i - 1 : -1, cx < w - 1 ? i + 1 : -1, cy > 0 ? i - w : -1, cy < h - 1 ? i + w : -1]) if (k >= 0 && gone[k]) return ground[k]; return -1; };
+        const off = (i: number, k: number) => Math.abs(keep[i * 4] - keep[k * 4]) + Math.abs(keep[i * 4 + 1] - keep[k * 4 + 1]) + Math.abs(keep[i * 4 + 2] - keep[k * 4 + 2]);
+        for (let pass = 0; pass < 2; pass++) {
+          const take: [number, number][] = [];
+          for (let i = 0; i < w * h; i++) { if (gone[i] || !px[i * 4 + 3]) continue; const k = beside(i); if (k >= 0 && off(i, k) <= 84) take.push([i, k]); }
+          for (const [i, k] of take) { gone[i] = 3; ground[i] = k; }
+        }
+        // A dot on the new edge is a blend of the logo and the background. Two dots further in is the logo's
+        // own color: the edge dot takes that color, and is as solid as it is far from the background on the
+        // way to it. So a slanted edge comes out smooth, with no pale steps.
+        const edge: [number, number, number][] = [];
+        for (let i = 0; i < w * h; i++) {
+          if (gone[i] || !px[i * 4 + 3]) continue;
+          const cx = i % w, cy = (i - cx) / w;
+          for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h || !gone[ny * w + nx]) continue;
+            const ix = cx - dx * 2, iy = cy - dy * 2, inner = ix >= 0 && iy >= 0 && ix < w && iy < h && !gone[iy * w + ix] ? iy * w + ix : -1;
+            edge.push([i, ground[ny * w + nx], inner]);
+            break;
+          }
+        }
+        for (const [i, k, inner] of edge) {
+          const o = off(i, k), full = inner >= 0 ? off(inner, k) : 200;
+          if (full < 60) continue; // the logo itself is close to the background here: leave the dot alone
+          const solid = Math.min(1, o / full);
+          if (solid >= 0.97) continue;
+          if (inner >= 0) { px[i * 4] = keep[inner * 4]; px[i * 4 + 1] = keep[inner * 4 + 1]; px[i * 4 + 2] = keep[inner * 4 + 2]; }
+          px[i * 4 + 3] = Math.round(px[i * 4 + 3] * Math.max(0.12, solid));
         }
         // The box's own color is noted before it goes: for a white or black mark on a colored square, that color is the team's.
         // (The most common strong color, so a dark frame doesn't muddy it.)
@@ -319,7 +369,7 @@ export async function chooseTeamLogo(file: Blob, name: string, known?: { team?: 
   const ownTeam = known?.team && HEX.test(known.team) && !(known.team === '#000000' && !known.second) ? known.team : '';
   const ownSecond = known?.second && HEX.test(known.second) && hueOf(known.second) !== null ? known.second : '';
   const was = readTeam();
-  const meta: TeamMeta = { name: name.slice(0, 120), team: ownTeam || main.team, second: ownTeam ? ownSecond : main.second, wash: was?.wash ?? 30, shape: was?.shape ?? 'color', corner: was?.corner ?? true, swap: false, solo: false, banner: was?.banner ?? true, font: was?.font || 'block' };
+  const meta: TeamMeta = { name: name.slice(0, 120), team: ownTeam || main.team, second: ownTeam ? ownSecond : main.second, wash: was?.wash ?? 22, shape: was?.shape ?? 'color', corner: was?.corner ?? true, swap: false, solo: false, banner: was?.banner ?? true, font: was?.font || 'block' };
   if (!put(LOGO, main.url)) throw new Error("This browser wouldn't keep the logo (its storage is full or switched off).");
   put(LOGO_LIGHT, light && light !== main.url ? light : ''); put(SOFT_FOR, '');
   // If the browser has no room for the second mark, the team simply has one.
@@ -395,7 +445,9 @@ export function showTeam(m: TeamMeta | null, light = false) {
     const back = document.querySelector('seasonal-backdrop');
     if (back) back.after(box); else document.body.prepend(box);
   }
-  box.style.setProperty('--team-wash', String(m.wash / 100));
+  // A light page needs less of it than a dark one: the same strength shows through the paler cards and
+  // competes with rows of text, so there it is drawn at about three quarters of what the slider says.
+  box.style.setProperty('--team-wash', String((m.wash / 100) * (light ? 0.72 : 1)));
   (box.firstElementChild as HTMLElement).style.backgroundImage = `url("${soft}")`;
 }
 

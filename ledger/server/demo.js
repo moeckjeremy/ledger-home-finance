@@ -34,6 +34,7 @@ const ALLOWED = [
   /^\/categories(\/\d+(\/(aside|hide|merge|move|place))?)?$/,
   /^\/category-groups(\/\d+(\/move)?)?$/,
   /^\/budget-plan$/, /^\/zero(\/(assign|fill|move|reset))?$/,
+  /^\/debts\/(order|\d+\/move)$/,
   /^\/recurrings(\/\d+|\/ignore(\/\d+)?)?$/, /^\/bills\/(rename|link|pay-from)$/, /^\/changes(\/\d+)?$/, /^\/cashflow\/(amount|pending)$/,
   /^\/goals(\/\d+(\/move)?)?$/, /^\/holdings\/\d+$/, /^\/investments\/\d+\/holdings$/,
   /^\/allowance(\/kids(\/\d+(\/entries)?)?|\/entries\/\d+)?$/,

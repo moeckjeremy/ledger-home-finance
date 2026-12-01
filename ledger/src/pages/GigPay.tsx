@@ -4,7 +4,7 @@
 import { GO, goTo } from '../go';
 import { useState } from 'react';
 import { api, cents, dayLong, dayShort, forgetLoaded, money, useData } from '../lib';
-import { Fold, MoneyInput, Tuck } from '../ui';
+import { Fold, MoneyInput, Tuck, sure } from '../ui';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -113,7 +113,7 @@ function OneGig({ g, ha, took }: { g: any; ha: { id: string; name: string }[]; t
               </div>
               <div className="add-actions">
                 <button disabled={!!busy} onClick={() => send('/api/gig/pay/sync', { method: 'POST', body: { gig: g.id } }, 'sync')}>{busy === 'sync' ? 'Reading…' : 'Read it now'}</button>
-                <button disabled={!!busy} onClick={() => confirm('Stop reading this calendar? Sessions still to come are forgotten; ones already held are kept.') && put({ calendar: '' })}>Disconnect</button>
+                <button disabled={!!busy} onClick={async () => (await sure('Stop reading this calendar? Sessions still to come are forgotten; ones already held are kept.')) && put({ calendar: '' })}>Disconnect</button>
               </div>
             </>
           ) : (
@@ -170,7 +170,7 @@ function OneGig({ g, ha, took }: { g: any; ha: { id: string; name: string }[]; t
                     <span className="gig-job-acts">
                       <button className="link" onClick={() => send(`/api/gig/jobs/${j.id}`, { method: 'PATCH', body: { done: true } })}>Got paid</button>
                       <button className="link" onClick={() => setMoving(j.id)}>Still coming</button>
-                      <button className="link" onClick={() => confirm(`Write off ${j.name} (${cents(j.amount)})? It stops showing as owed.`) && send(`/api/gig/jobs/${j.id}`, { method: 'PATCH', body: { off: true } })}>Write it off</button>
+                      <button className="link" onClick={async () => (await sure(`Write off ${j.name} (${cents(j.amount)})? It stops showing as owed.`)) && send(`/api/gig/jobs/${j.id}`, { method: 'PATCH', body: { off: true } })}>Write it off</button>
                     </span>
                   )}
                 </div>

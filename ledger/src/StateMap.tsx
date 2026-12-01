@@ -12,7 +12,9 @@ export function StateMap({ states, onPick }: { states: State[]; onPick: (code: s
   const [busy, setBusy] = useState(false);
   const by = new Map(states.map((s) => [s.code, s]));
   const chosen = by.get(sel);
-  const pick = (code: string) => { if (by.has(code)) setSel(code); };
+  // On a phone the button that confirms the choice sits below the map, off the screen: bring it into view,
+  // or a tap on a state looks as if it did nothing.
+  const pick = (code: string) => { if (!by.has(code)) return; setSel(code); setTimeout(() => document.querySelector('.state-chosen')?.scrollIntoView({ block: 'center' }), 60); };
   return (
     <div className="state-map">
       <svg viewBox="0 0 975 610" role="group" aria-label="Map of the United States. Choose your state.">

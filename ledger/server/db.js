@@ -202,6 +202,15 @@ if (!tzGiven) { const z = getSetting('time_zone'); if (validZone(z)) process.env
 // No state is assumed for the tax estimate any more (server/states.js). A copy that was already in use when
 // that changed had been shown Arkansas all along, so it keeps Arkansas; a new copy, or one nobody has claimed
 // yet, has no state until its household chooses. Done once.
+// The dashboard redesign (2026-11-29): a household that already had Ledger keeps the dashboard it knows
+// ('classic') and is offered the new one; a copy made from now on starts on the new one ('calm').
+if (getSetting('dash_base') === '') setSetting('dash_base', firstRun ? 'calm' : 'classic');
+// Which holidays a household sees (2026-11-30): a household that already had Ledger keeps all eight, so nothing
+// changes for it; a copy made from now on starts with none and checks the ones it celebrates.
+if (getSetting('holidays_v1') === '') {
+  setSetting('holidays', firstRun ? '' : 'newyear valentines stpatricks easter july4 halloween thanksgiving christmas');
+  setSetting('holidays_v1', '1');
+}
 if (getSetting('state_v1') === '') {
   if (!firstRun && getSetting('tax_state') === '' && getSetting('setup_done') !== '0') setSetting('tax_state', 'AR');
   setSetting('state_v1', '1');

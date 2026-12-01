@@ -2,10 +2,10 @@
 // Claude answers it from the app's own figures. It can look things up but can't
 // change anything. The conversation lives on this page only: leaving the page or
 // pressing "New conversation" starts afresh.
-import { GO, jump } from '../go';
+import { GO, jump, goTo } from '../go';
 import { useEffect, useRef, useState } from 'react';
 import { api, cents, dayShort, useAi, useData, useGig } from '../lib';
-import { shrinkPicture } from '../ui';
+import { shrinkPicture, Empty } from '../ui';
 
 // `actions`: changes the CFO proposed in this answer, each waiting for Confirm or Cancel; `result` once answered.
 type Turn = { who: 'you' | 'cfo'; text: string; sources?: { url: string; title: string }[]; looked?: string[]; cost?: number; failed?: boolean; file?: File; actions?: { id: string; summary: string; result?: string; bad?: boolean }[] };
@@ -233,7 +233,7 @@ function FileCard({ file }: { file: File }) {
             <span className="cfo-file-end">
               <b className={`num ${r.direction === 'in' ? 'good' : ''}`}>{r.direction === 'in' ? '+' : '-'}{cents(Number(r.amount))}</b>
               <select aria-label={`Category for ${r.merchant}`} value={r.category_id} onChange={(e) => edit(r.key, { category_id: e.target.value })}>
-                {(cats ?? []).filter((c) => (r.direction === 'in' ? c.kind !== 'expense' || String(c.id) === r.category_id : c.kind === 'expense' || c.kind === 'aside') || String(c.id) === r.category_id).filter((c) => !c.hidden || String(c.id) === r.category_id).map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+                {(cats ?? []).filter((c) => (r.direction === 'in' ? c.kind !== 'expense' || String(c.id) === r.category_id : c.kind === 'expense' || c.kind === 'aside') || String(c.id) === r.category_id).filter((c) => !c.hidden || String(c.id) === r.category_id).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
               </select>
             </span>
           </label>
@@ -357,7 +357,7 @@ export default function Cfo() {
     return (
       <section className="card cfo-intro">
         <CfoOwl size={128} />
-        <p className="sub">{state.limitNote || <>The CFO is Claude, so it needs AI switched on. Add an Anthropic key under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>.</>}</p>
+        {state.limitNote ? <p className="sub">{state.limitNote}</p> : <Empty action={{ label: 'Set up AI', run: () => goTo(GO.ai) }}>Your CFO runs on Claude. Switch on AI to ask about your money in plain words.</Empty>}
       </section>
     );
   }

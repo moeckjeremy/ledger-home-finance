@@ -86,13 +86,28 @@ const app = express();
 // followed from isn't passed on. The content rules apply only to the built app: scripts and data only
 // from Ledger itself, pictures also from data and blob addresses (receipts, drawn icons).
 app.disable('x-powered-by');
+
+// A Ledger kept inside the Mac app (no server elsewhere): the app starts this process on 127.0.0.1
+// with a secret of its own in LEDGER_LOCAL_SECRET and shows the pages with that secret as a cookie.
+// Any other program on the same computer that asks this address gets nothing, pages included.
+// Only honored on 127.0.0.1, and only for a secret of 32 characters or more; unset everywhere else.
+const LOCAL_SECRET = HOST === '127.0.0.1' && (process.env.LEDGER_LOCAL_SECRET || '').length >= 32 ? process.env.LEDGER_LOCAL_SECRET : '';
+if (LOCAL_SECRET) {
+  const want = Buffer.from(LOCAL_SECRET);
+  app.use((req, res, next) => {
+    const cookie = /(?:^|;\s*)ledger_local=([^;]+)/.exec(req.headers.cookie || '');
+    const got = Buffer.from(String(req.headers['x-ledger-local'] || (cookie && cookie[1]) || ''));
+    if (got.length === want.length && crypto.timingSafeEqual(got, want)) return next();
+    res.status(401).type('text/plain').send('This Ledger can only be opened from its own app.');
+  });
+}
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   // As a Home Assistant add-on the pages are shown inside Home Assistant's own frame, so framing is allowed there and nowhere else.
   const framed = process.env.LEDGER_INGRESS === '1';
   if (!framed) res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://a.espncdn.com https://r2.thesportsdb.com; font-src 'self' data:; connect-src 'self'; ${framed ? '' : "frame-ancestors 'none'; "}base-uri 'self'; form-action 'self'`);
+  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; ${framed ? '' : "frame-ancestors 'none'; "}base-uri 'self'; form-action 'self'`);
   next();
 });
 app.use(express.json({ limit: '8mb' }));
@@ -589,8 +604,18 @@ app.delete('/api/categories/:id', (req, res) => {
   if (String(cat.id) === getSetting('vipkid_category_id') && gig().on) return res.status(400).json({ error: `${cat.name} is your side gig's category. Switch the side gig off in Settings first.` });
   const home = db.prepare('SELECT id, name FROM categories WHERE COALESCE(key, name) = ?').get(cat.kind === 'income' ? 'Income' : 'Other');
   if (!home) return res.status(400).json({ error: 'There is nowhere to move its transactions to.' });
+  let undoToken = '';
   db.exec('BEGIN');
   try {
+    // Kept for Undo: the category and its shop rules go back, and what was filed in it returns to it,
+    // unless it has been filed somewhere else in the meantime. Amounts planned for coming months are not kept.
+    const txIds = db.prepare('SELECT id FROM transactions WHERE category_id = ?').all(cat.id).map((r) => r.id);
+    const billIds = db.prepare('SELECT id FROM recurrings WHERE category_id = ?').all(cat.id).map((r) => r.id);
+    const going = [{ table: 'categories', row: cat }, ...db.prepare('SELECT * FROM rules WHERE category_id = ?').all(cat.id).map((row) => ({ table: 'rules', row }))];
+    const back = [];
+    for (let i = 0; i < txIds.length; i += 400) { const part = txIds.slice(i, i + 400); back.push([`UPDATE transactions SET category_id = ? WHERE category_id = ? AND id IN (${part.map(() => '?').join(',')})`, cat.id, home.id, ...part]); }
+    if (billIds.length) back.push([`UPDATE recurrings SET category_id = ? WHERE category_id = ? AND id IN (${billIds.map(() => '?').join(',')})`, cat.id, home.id, ...billIds]);
+    undoToken = keepForUndo(cat.name, going, { after: back });
     const moved = db.prepare('UPDATE transactions SET category_id = ? WHERE category_id = ?').run(home.id, cat.id).changes;
     db.prepare('UPDATE recurrings SET category_id = ? WHERE category_id = ?').run(home.id, cat.id);
     db.prepare('DELETE FROM rules WHERE category_id = ?').run(cat.id);
@@ -598,7 +623,7 @@ app.delete('/api/categories/:id', (req, res) => {
     forgetPlans(cat.id);
     if (String(cat.id) === getSetting('vipkid_category_id')) setSetting('vipkid_category_id', '');
     db.exec('COMMIT');
-    res.json({ ok: true, moved, to: home.name });
+    res.json({ ok: true, moved, to: home.name, undo: undoToken, label: cat.name });
   } catch (e) {
     db.exec('ROLLBACK');
     res.status(500).json({ error: `That category couldn't be removed: ${e.message}` });
@@ -667,9 +692,9 @@ app.get('/api/reports/flow', (req, res) => {
   const own = ownerWhere(String(req.query.who || ''));
   const mine = own.sql ? ` AND ${own.sql}` : '';
   const sums = (kind, sign) => db.prepare(`
-    SELECT c.name, c.color, ${sign}SUM(t.amount) amount FROM transactions t JOIN categories c ON c.id = t.category_id
+    SELECT c.name, c.color, c.icon, ${sign}SUM(t.amount) amount FROM transactions t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = ? AND t.date >= ? AND t.date < ?${mine} GROUP BY c.id HAVING ${sign}SUM(t.amount) > 0.005 ORDER BY amount DESC`).all(kind, start, end, ...own.args)
-    .map((r) => ({ name: r.name, color: r.color, amount: round(r.amount) }));
+    .map((r) => ({ name: r.name, color: r.color, icon: r.icon, amount: round(r.amount) }));
   const income = sums('income', ''), spending = sums('expense', '-');
   const inn = round(income.reduce((a, r) => a + r.amount, 0)), out = round(spending.reduce((a, r) => a + r.amount, 0));
   res.json({ month, income, spending, in: inn, out, left: round(Math.max(0, inn - out)), short: round(Math.max(0, out - inn)) });
@@ -735,7 +760,7 @@ const SETTING_DEFAULTS = {
   // The state the household pays income tax to (two letters). Empty until chosen: none is assumed.
   tax_state: '',
   your_salary: '0', spouse_salary: '0', pretax_you: '0', pretax_spouse: '0', kids: '0',
-  educators: '0', vipkid_expenses: '0', vipkid_override: '', extra_payment: '', mins_in_budget: '0',
+  educators: '0', vipkid_expenses: '0', vipkid_override: '', extra_payment: '', mins_in_budget: '0', debt_order: 'smallest', debt_own: '',
   // Tax taken out of paychecks for the whole year, and estimated payments already sent. Blank until known.
   withheld_fed: '', withheld_ar: '', paid_fed: '', paid_ar: '',
   // '1' when someone in the household is retired: the tax page then says what its estimate leaves out.
@@ -749,6 +774,15 @@ const settings = () => Object.fromEntries(Object.entries(SETTING_DEFAULTS).map((
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 app.get('/api/settings', (_req, res) => res.json(settings()));
+// The holidays a household celebrates: the automatic scenes show only these (Settings, Appearance).
+const HOLIDAYS = ['newyear', 'valentines', 'stpatricks', 'easter', 'july4', 'halloween', 'thanksgiving', 'christmas'];
+app.put('/api/holidays', (req, res) => {
+  const asked = Array.isArray(req.body?.list) ? req.body.list.map(String) : null;
+  if (!asked || asked.some((h) => !HOLIDAYS.includes(h))) return res.status(400).json({ error: 'Choose from the holidays listed.' });
+  setSetting('holidays', HOLIDAYS.filter((h) => asked.includes(h)).join(' '));
+  res.json({ holidays: getSetting('holidays') });
+});
+
 app.put('/api/settings', (req, res) => {
   for (const [k, v] of Object.entries(req.body || {})) {
     if (!(k in SETTING_DEFAULTS)) continue;
@@ -1057,15 +1091,26 @@ function debtPlan(tryOut = null) {
   // rate. The mortgage waits until everything else is gone.
   // Each debt as it is really paid: its regular payment plus any standing extra.
   const paidAs = (d) => ({ ...d, min_payment: d.min_payment + (d.extra_monthly || 0) });
-  const order = all.filter((d) => ready(d) && d.type !== 'mortgage' && !d.min_only).sort((a, b) => a.balance - b.balance).map(paidAs);
+  const smallest = all.filter((d) => ready(d) && d.type !== 'mortgage' && !d.min_only).sort((a, b) => a.balance - b.balance).map(paidAs);
+  // Which order the household follows (the Debt page's "Pay off" choice): smallest balance first unless they
+  // chose highest rate first, or an order of their own (a list of account ids; any debt not on it goes last,
+  // smallest first). `tryOut.mode` asks for another order without saving it.
+  const mode = ['smallest', 'rate', 'own'].includes(tryOut?.mode || s.debt_order) ? (tryOut?.mode || s.debt_order) : 'smallest';
+  let mine = [];
+  try { mine = JSON.parse(s.debt_own || '[]').map(Number); } catch { mine = []; }
+  const place = (d) => { const i = mine.indexOf(d.id); return i < 0 ? 1e6 : i; };
+  const ownList = [...smallest].sort((a, b) => place(a) - place(b) || a.balance - b.balance);
+  const rateList = [...smallest].sort((a, b) => b.apr - a.apr || a.balance - b.balance);
+  const order = mode === 'rate' ? rateList : mode === 'own' ? ownList : smallest;
   const plan = snowball(order, extra, lump);
   const noExtra = snowball(order, 0);
   // The same debts and the same money, paid highest rate first (the "avalanche"), to set beside the plan.
   // Shown as two sets of figures and nothing more: which order to follow is the household's choice.
-  const byRate = [...order].sort((a, b) => b.apr - a.apr || a.balance - b.balance);
+  const byRate = rateList;
   const rate = snowball(byRate, extra, lump);
+  const small = mode === 'smallest' ? plan : snowball(smallest, extra, lump);
   const sumUp = (list, r) => ({ months: r.paid.every((p) => p != null) ? Math.max(0, ...r.paid) : null, interest: r.interest, first: list[0]?.name || '', order: list.map((d) => d.name) });
-  const compare = { count: order.length, extra, lump, usual, same: order.every((d, i) => d.id === byRate[i].id), smallest: sumUp(order, plan), rate: sumUp(byRate, rate) };
+  const compare = { count: order.length, extra, lump, usual, mode, same: smallest.every((d, i) => d.id === byRate[i].id), smallest: sumUp(smallest, small), rate: sumUp(byRate, rate), chosen: sumUp(order, plan) };
   const done = plan.paid.every((p) => p != null) ? Math.max(0, ...plan.paid) : null;
   const freed = extra + order.reduce((a, d) => a + d.min_payment, 0);
 
@@ -1102,7 +1147,7 @@ function debtPlan(tryOut = null) {
   });
 
   return {
-    debts, extra, compare, usingExcess: s.extra_payment === '',
+    debts, extra, compare, mode, usingExcess: s.extra_payment === '',
     excess: { income, budget, taxSetAside, minimums: cardMinimums, minsInBudget, amount: excessAmount },
     totals: {
       balance: round(all.reduce((a, d) => a + d.balance, 0)), minimums,
@@ -1122,6 +1167,36 @@ app.get('/api/debts/try', (req, res) => {
   const lump = req.query.lump === undefined || req.query.lump === '' ? 0 : amount(req.query.lump);
   if ((req.query.extra !== undefined && req.query.extra !== '' && extra == null) || lump == null) return res.status(400).json({ error: 'Enter amounts of 0 or more.' });
   res.json({ now: debtPlan().compare, tried: debtPlan({ extra, lump }).compare });
+});
+
+// The order the household pays its debts in: smallest balance first, highest rate first, or an order of
+// their own. A choice only: it changes which debt the plan puts spare money on first, and moves no money.
+app.put('/api/debts/order', (req, res) => {
+  const mode = String(req.body?.mode || '');
+  if (!['smallest', 'rate', 'own'].includes(mode)) return res.status(400).json({ error: 'Choose smallest balance first, highest rate first, or your own order.' });
+  // A whole order at once (dragging on the Debt page): it must be the debts in the order now, rearranged.
+  if (mode === 'own' && Array.isArray(req.body?.ids)) {
+    const now = debtPlan().debts.filter((d) => d.order).map((d) => d.id);
+    const ids = req.body.ids.map(Number);
+    if (ids.length !== now.length || new Set(ids).size !== ids.length || ids.some((i) => !now.includes(i))) return res.status(400).json({ error: 'That order has changed since. Try again.' });
+    setSetting('debt_own', JSON.stringify(ids));
+  } else
+  if (mode === 'own' && !getSetting('debt_own', '')) setSetting('debt_own', JSON.stringify(debtPlan().debts.filter((d) => d.order).sort((a, b) => a.order - b.order).map((d) => d.id)));
+  setSetting('debt_order', mode);
+  res.json(debtPlan());
+});
+app.post('/api/debts/:id/move', (req, res) => {
+  const id = Number(req.params.id), up = req.body?.dir === 'up';
+  if (!['up', 'down'].includes(req.body?.dir)) return res.status(400).json({ error: 'Say up or down.' });
+  // Start from the order on screen now, whichever way it was being worked out.
+  const now = debtPlan().debts.filter((d) => d.order).sort((a, b) => a.order - b.order).map((d) => d.id);
+  const i = now.indexOf(id);
+  if (i < 0) return res.status(404).json({ error: "That debt isn't in the payoff order." });
+  const to = up ? i - 1 : i + 1;
+  if (to >= 0 && to < now.length) [now[i], now[to]] = [now[to], now[i]];
+  setSetting('debt_own', JSON.stringify(now));
+  setSetting('debt_order', 'own');
+  res.json(debtPlan());
 });
 app.get('/api/debts', (_req, res) => res.json(debtPlan()));
 
@@ -1203,11 +1278,14 @@ app.delete('/api/accounts/:id', (req, res) => {
   const acc = db.prepare('SELECT * FROM accounts WHERE id = ? AND manual = 1').get(Number(req.params.id));
   if (!acc || acc.type === 'cash') return res.status(400).json({ error: 'Only accounts you added by hand can be removed.' });
   if (db.prepare('SELECT 1 FROM transactions WHERE account_id = ? LIMIT 1').get(acc.id)) return res.status(400).json({ error: "This account has transactions, so it can't be removed." });
+  // Kept for Undo: the account first, then what hangs off it.
+  const going = [{ table: 'accounts', row: acc },
+    ...['balance_history', 'holdings', 'statement_checks'].flatMap((t) => db.prepare(`SELECT * FROM ${t} WHERE account_id = ?`).all(acc.id).map((row) => ({ table: t, row })))];
   db.prepare('DELETE FROM balance_history WHERE account_id = ?').run(acc.id);
   db.prepare('DELETE FROM holdings WHERE account_id = ?').run(acc.id);
   db.prepare('DELETE FROM statement_checks WHERE account_id = ?').run(acc.id);
   db.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
-  res.json({ ok: true });
+  res.json({ ok: true, undo: keepForUndo(acc.name, going), label: acc.name });
 });
 
 installRecap(app, { summaryFor, debtPlan, taxEstimate });

@@ -134,7 +134,12 @@ export function installTapEndpoint(app) {
     if (!(amount > 0) || amount > 20000) { noteTap('nothing to record', { phone: key.name, merchant, detail: `The phone sent no usable amount (${String(b.amount ?? '').slice(0, 30) || 'blank'}).` }); return res.status(400).json({ error: 'No amount was sent.' }); }
     const account = accountFor(b.card, key.account_id);
     if (!account) { noteTap('nothing to record', { phone: key.name, merchant, amount, detail: "The key's account no longer exists." }); return res.status(400).json({ error: "This key's account no longer exists. Make a new key in Settings." }); }
-    const date = today();
+    // The phone's app can hold a purchase made out of reach of home and send it later, with the moment
+    // it happened (`at`, in milliseconds). Believed only for the last ten days and never for the future.
+    const at = Number(b.at);
+    const held = Number.isFinite(at) && at > Date.now() - 10 * 86400000 && at <= Date.now() + 5 * 60000;
+    const then = held ? new Date(at) : null;
+    const date = then ? `${then.getFullYear()}-${String(then.getMonth() + 1).padStart(2, '0')}-${String(then.getDate()).padStart(2, '0')}` : today();
     // A phone can send the same payment twice; the second one within ten minutes is ignored.
     const twin = db.prepare("SELECT 1 FROM transactions WHERE account_id = ? AND date = ? AND abs(amount + ?) < 0.005 AND lower(merchant) = lower(?) AND notes LIKE 'Apple Pay%' AND id > (SELECT COALESCE(MAX(id), 0) - 40 FROM transactions)").get(account.id, date, amount, merchant);
     db.prepare('UPDATE tap_keys SET last_used = ?, uses = uses + 1 WHERE id = ?').run(Date.now(), key.id);
@@ -142,7 +147,7 @@ export function installTapEndpoint(app) {
     // On a bank-fed account it waits for the bank's own entry, like a purchase typed in; on Apple Card it simply stays.
     const waiting = account.type !== 'cash' && !account.manual ? 1 : 0;
     db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting) VALUES (?,?,?,?,?,?,1,?)')
-      .run(account.id, date, merchant, -amount, makeCategorizer()(merchant, -amount, account.type), `Apple Pay, ${key.name}`, waiting);
+      .run(account.id, date, merchant, -amount, makeCategorizer()(merchant, -amount, account.type), `Apple Pay, ${key.name}${date !== today() ? ', sent when the phone was back in reach' : ''}`, waiting);
     refreshBalances();
     noteTap('recorded', { phone: key.name, merchant, amount, detail: account.name });
     res.json({ ok: true, added: true, message: `${merchant} ${cents(amount)} recorded on ${account.name}.` });

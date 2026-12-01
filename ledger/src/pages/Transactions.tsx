@@ -1,12 +1,13 @@
 import { CfoOwl } from './Cfo';
 import { Hint } from '../GoLinks';
-import { GO, jump } from '../go';
-import { at } from '../base';
+import { GO, jump, goTo } from '../go';
+import { at, setPage } from '../base';
 import { EmojiPick } from '../icons';
+import { CatIcon } from '../icons';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff } from '../lib';
-import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck } from '../ui';
+import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck, sure, More, Empty, openIn } from '../ui';
 import type { SheetItem } from '../ui';
 
 // Payment apps and checks cover many unrelated things (a haircut one week,
@@ -89,7 +90,7 @@ function AddForm({ cats, accounts, onAdded, onClose, onNewCategory, start = 'out
         <label>Date<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
         <label>Category
           <select value={f.category_id} onChange={pickCategory}>
-            {cats.filter((c) => !c.hidden || String(c.id) === String(f.category_id)).map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+            {cats.filter((c) => !c.hidden || String(c.id) === String(f.category_id)).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
             <option value="new">＋ New category…</option>
           </select>
         </label>
@@ -153,7 +154,7 @@ function DepositReview({ onChanged }: { onChanged: () => void }) {
           </div>
         ))}
         <div className="add-actions">
-          <button disabled={busy} onClick={() => { if (confirm(`Move all ${all.length} to "Other deposits"? They will stop counting as income.`)) answer(all, false); }}>None of these are income</button>
+          <button disabled={busy} onClick={async () => { if ((await sure(`Move all ${all.length} to "Other deposits"? They will stop counting as income.`))) answer(all, false); }}>None of these are income</button>
           <button disabled={busy} onClick={() => answer(all, true)}>All of these are income</button>
         </div>
       </>}
@@ -234,12 +235,15 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
     <section className="card deposit-review other-review">
       <div className="row">
         <span className="grow wrap"><b>{data.purchases} purchase{data.purchases === 1 ? '' : 's'} from {data.merchants} shop{data.merchants === 1 ? '' : 's'} {data.purchases === 1 ? 'is' : 'are'} filed under "Other"</b>
-          <small>{cents(data.total)} in all. Claude can suggest a category for each from the shop's name (only the names are sent). You check them before anything moves.</small></span>
+          <small>{cents(data.total)} in all.</small></span>
         {!rows && data.canAsk && <button disabled={!!busy} onClick={ask}>{busy || 'Suggest categories'}</button>}
         {!rows && <button data-go="other-show" onClick={show}>{shops ? 'Close the list' : 'Show them'}</button>}
-        {!rows && <button className="link" onClick={() => hideFor(30)}>Hide for a month</button>}
-        {!rows && <button className="link" title="On this device. Nothing changes: they simply stay in Other." onClick={() => hideFor(36500)}>Hide for good</button>}
+        {!rows && <More name="Purchases filed under Other" items={() => [
+          { label: 'Hide for a month', hint: 'On this device', run: () => hideFor(30) },
+          { label: 'Hide for good', hint: 'On this device. Nothing changes: they simply stay in Other.', run: () => hideFor(36500) },
+        ]} />}
       </div>
+      {!rows && data.canAsk && <Tuck q="How suggestions work">Claude can suggest a category for each shop from its name. Only the names are sent, and you check every suggestion before anything moves.</Tuck>}
       {shops && !rows && <>
         <Tuck q="How this list works">Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the <b>Save</b> button that appears beside it (or <b>Save all</b> once you've chosen several), and the shop turns into a green check mark saying where it went.</Tuck>
         {shops.length === 0 && <p className="sub">Nothing is left in Other.</p>}
@@ -260,7 +264,7 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
         {allButton}
         {shops.length > 0 && <label className="other-pick"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Put these shops in the same category from now on</span></label>}
       </>}
-      {!data.canAsk && <p className="sub"><Hint text={data.why} /></p>}
+      {!rows && !data.canAsk && <Tuck q="Suggested categories"><Hint text={data.why} /></Tuck>}
       {rows && rows.length > 0 && <>
         {rows.map((r) => (
           <div key={r.merchant} className="row">
@@ -318,6 +322,8 @@ function TransferForm({ accounts, onAdded, onClose }: { accounts: any[]; onAdded
     if (card && cards.some((a) => String(a.id) === card)) return { from: String(checking?.id ?? own[0]?.id ?? ''), to: card, amount: '', date: todayIso() };
     return { from: String(own.filter((a) => a.type === 'savings').sort((a, b) => (b.balance ?? 0) - (a.balance ?? 0))[0]?.id ?? ''), to: String(checking?.id ?? ''), amount: '', date: todayIso() };
   });
+  // Reached from "Record a payment" on the Debt page: Cancel goes back there.
+  const [fromDebt] = useState(() => { try { return !!sessionStorage.getItem('ledger-pay-debt'); } catch { return false; } });
   useEffect(() => { try { sessionStorage.removeItem('ledger-pay-debt'); } catch { /* private window */ } }, []);
   const paying = cards.some((a) => String(a.id) === f.to);
   const [err, setErr] = useState('');
@@ -358,7 +364,7 @@ function TransferForm({ accounts, onAdded, onClose }: { accounts: any[]; onAdded
       {err && <p className="error" role="alert">{err}</p>}
       <div className="add-actions">
         <button type="submit" className="primary" disabled={busy}>{paying ? 'Record payment' : 'Record transfer'}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="button" onClick={() => { onClose(); if (fromDebt) setPage('#debt'); }}>Cancel</button>
       </div>
     </form>
   );
@@ -599,7 +605,12 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
               <input type="file" accept="image/*" disabled={busy} onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
             {typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && (
-              <label className="pick-photo">Read a receipt
+              <label className="pick-photo" onClick={(e) => {
+                // Inside the iPhone app, the app's own scanner takes it (finds the receipt, straightens it), as from the + menu.
+                const w = window as any, app = w.ledgerApp?.scanner && w.webkit?.messageHandlers?.ledger;
+                if (!app || busy) return;
+                try { app.postMessage({ type: 'scan-receipt' }); e.preventDefault(); } catch { /* fall back to the camera */ }
+              }}>Read a receipt
                 <input type="file" accept="image/*" capture="environment" disabled={busy} onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
             )}
@@ -727,7 +738,7 @@ function SplitForm({ t, cats, onDone, onClose }: { t: any; cats: any[]; onDone: 
           {parts.length > 1 && <button type="button" className="link" onClick={() => setParts(parts.filter((_, j) => j !== i))}>Remove</button>}
         </div>
       ))}
-      <div className="split-part"><span className={`num ${left <= 0 ? 'bad' : ''}`}>{cents(Math.max(0, left))}</span><span className="sub">stays in {t.category}</span></div>
+      <div className="split-part split-rest"><input type="text" readOnly tabIndex={-1} aria-label={`What stays in ${t.category}`} className={left <= 0 ? 'bad' : ''} value={cents(Math.max(0, left))} /><span className="sub">stays in {t.category}, worked out for you</span></div>
       <div className="add-actions">
         <button type="submit" className="primary">Split it</button>
         {parts.length < 8 && <button type="button" onClick={() => setParts([...parts, { category_id: '', amount: '' }])}>Add another part</button>}
@@ -930,7 +941,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   };
   // Leave a transaction out of spending and income (a double-posted charge, say), or put it back.
   const leaveOut = async (t: any, on: boolean) => {
-    if (on && !confirm(`Leave ${t.merchant} (${cents(Math.abs(t.amount))}) out of your ${t.amount > 0 ? 'income' : 'spending and budgets'}? It stays in the list, and "Put back" undoes this.`)) return;
+    if (on && !(await sure(`Leave ${t.merchant} (${cents(Math.abs(t.amount))}) out of your ${t.amount > 0 ? 'income' : 'spending and budgets'}? It stays in the list, and "Put back" undoes this.`))) return;
     try {
       await api(`/api/transactions/${t.id}/leave-out`, { method: 'POST', body: { on } });
       reload();
@@ -983,6 +994,8 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   // On a phone, tapping a row (or its "⋯") opens one sheet of large buttons in place of the fine print's
   // small links. The conditions here mirror the links further down: change them together.
   const [sheet, setSheet] = useState<number | null>(null);
+  // On a computer the row's choices open as a small menu under its "⋯" (the redesign); on a phone, as the sheet.
+  const [sheetAt, setSheetAt] = useState<DOMRect | null>(null);
   // On a phone the checking card is one line until tapped.
   const [estOpen, setEstOpen] = useState(false);
   const sheetFor = (t: any): SheetItem[] => {
@@ -1004,7 +1017,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       !t.receipt && t.amount < 0 && !t.pending && { label: 'Add a receipt', hint: 'A picture kept with this purchase', run: () => addReceipt(t) },
       { label: 'Change the icon', run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: t.merchant, label: String(t.merchant).trim() } })) },
       t.left_out ? { label: 'Put back in your totals', run: () => leaveOut(t, false) }
-        : !t.pending && whole && { label: 'Leave out of your totals', hint: 'For a charge posted twice, or one that should not count', run: () => leaveOut(t, true) },
+        : !t.pending && whole && { label: 'Leave out', hint: 'Out of your totals: for a charge posted twice, or one that should not count', run: () => leaveOut(t, true) },
       (t.waiting || t.manual) && { label: 'Remove', danger: true, run: () => remove(t) },
     ];
   };
@@ -1032,7 +1045,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
             <header className="about-pop-head"><h2>Receipt</h2><button className="about-close" onClick={() => setReceipt(null)} aria-label="Close">×</button></header>
             <div className="about-page receipt-view"><img src={at(`/api/transactions/${receipt}/receipt`)} alt="The receipt kept for this purchase" /></div>
             <footer className="about-pop-foot scan-pop-foot">
-              <button onClick={async () => { if (confirm('Remove this picture? The purchase itself stays.')) { await api(`/api/transactions/${receipt}/receipt`, { method: 'DELETE' }); setReceipt(null); reload(); } }}>Remove the picture</button>
+              <button onClick={async () => { if ((await sure('Remove this picture? The purchase itself stays.'))) { await api(`/api/transactions/${receipt}/receipt`, { method: 'DELETE' }); setReceipt(null); reload(); } }}>Remove the picture</button>
               <button className="primary" onClick={() => setReceipt(null)}>Done</button>
             </footer>
           </div>
@@ -1054,7 +1067,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
         </select>
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
           <option value="">All categories</option>
-          {cats?.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+          {cats?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
         </select>
         <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Account">
           <option value="">All accounts</option>
@@ -1108,7 +1121,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       <OtherReview cats={cats || []} onChanged={reload} />
       {est && est.accounts.length > 0 && (
         <section className={`card estimate ${estOpen ? 'open' : ''}`}>
-          <div className="estimate-top" onClick={() => isPhone() && setEstOpen(!estOpen)}>
+          <div className="estimate-top" onClick={() => setEstOpen(!estOpen)}>
             <div className="label">Estimated in checking</div>
             <div className="value"><Roll value={est.estimate} format={cents} /></div>
             <button type="button" className="estimate-more" aria-expanded={estOpen} aria-label="How this figure is worked out"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
@@ -1159,7 +1172,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
         {!txs && !error && <div className="skel" aria-busy="true">{[72, 58, 80, 64, 76, 52].map((w, i) => <i key={i} style={{ width: `${w}%`, height: 16 }} />)}</div>}
         {txs && txs.length === 0 && (q || category || account || review
           ? <p className="sub">No transactions match. Try a different search or date range.</p>
-          : <p className="sub">Nothing here for this month yet. Add a purchase or a deposit with the + button, or connect your bank in <a href="#connections" onClick={jump(GO.bank)}>Settings, "SimpleFIN Sync"</a>.</p>)}
+          : <Empty icon="🧾" action={{ label: 'Add a purchase', run: () => openIn('add') }} quiet={{ label: 'Connect your bank', run: () => goTo(GO.bank) }}>Purchases and deposits show up here as they come in.</Empty>)}
         {txs?.length === 500 && <p className="sub">Showing the latest 500. Narrow the search to see older ones.</p>}
         {days.map((d) => (
           <div key={d.date}>
@@ -1170,7 +1183,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
               <div className={`tx ${picked.has(t.id) ? 'picked' : ''} ${open === t.id ? 'open' : ''}`}>
                 <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Select ${t.merchant}`} />
                 <button type="button" className="logo-btn" aria-label={`Change the icon for ${t.merchant}`} title="Change this icon" onClick={() => { if (isPhone()) return dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: t.merchant, label: String(t.merchant).trim() } })); setOpen(t.id); setTimeout(() => dispatchEvent(new CustomEvent('ledger-logo-open', { detail: t.id })), 0); }}><Logo name={t.merchant} fallback={t.icon} /></button>
-                <span className="grow" onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input, select, a')) { if (isPhone()) setSheet(t.id); else setOpen(open === t.id ? null : t.id); } }}>
+                <span className="grow" onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input, select, a')) { if (isPhone()) { setSheetAt(null); setSheet(t.id); } } }}>
                   <span className="tx-name">
                     {t.merchant}
                     {t.waiting ? <i className="pulse" role="img" aria-label="Waiting for the bank" /> : null}
@@ -1179,7 +1192,8 @@ export default function Transactions({ month, review = false, start = '' }: { mo
                     {!t.left_out && t.acct_out ? <em className="left-out-tag" title="This account is left out of the budget (Accounts page). Choose a category to count this one purchase.">account left out</em> : null}
                     {!t.waiting && t.settled_at && Date.now() - t.settled_at < 3 * 86400000 ? <i className="matched" role="img" aria-label="The bank's entry matched the one you added">✓</i> : null}
                   </span>
-                  <small>
+                  <small className="tx-info">{sheetSub(t).split(' · ').slice(1).join(' · ')}{t.deduct_pct > 0 ? ` · claimed for ${t.deduct_kind === 'teaching' ? 'teaching' : gig.name}${t.deduct_pct < 100 ? `, ${t.deduct_pct}%` : ''}` : ''}{t.receipt ? ' · receipt kept' : ''}</small>
+                  <small className="tx-fine">
                     {t.account}{t.notes ? ` · ${t.notes}` : ''}
                     {t.receipt ? <> · <button className="link" onClick={() => setReceipt(t.split_of || t.id)}>Receipt</button></> : t.amount < 0 && !t.pending ? <> · <button className="link" onClick={() => addReceipt(t)}>Add a receipt</button></> : null}
                     {t.left_out
@@ -1214,14 +1228,15 @@ export default function Transactions({ month, review = false, start = '' }: { mo
                   </small>
                 </span>
                 <span className="cat">
+                  <span className="cat-chip" aria-hidden="true"><CatIcon icon={t.icon} /><span>{t.category}</span></span>
                   <select value={t.category_id} aria-label={`Category for ${t.merchant}`}
                     onChange={(e) => { if (e.target.value === 'new') { setCreating(t); setNewErr(''); } else changeOne(t, Number(e.target.value)); }}>
-                    {cats?.filter((c) => !c.hidden || c.id === t.category_id).map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+                    {cats?.filter((c) => !c.hidden || c.id === t.category_id).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
                     <option value="new">＋ New category…</option>
                   </select>
                 </span>
                 <TxAmount amount={t.amount} />
-                <button type="button" className="more-btn" aria-label={`More for ${t.merchant}`} aria-haspopup="dialog" onClick={() => setSheet(t.id)}>⋯</button>
+                <button type="button" className="more-btn" aria-label={`More for ${t.merchant}`} aria-haspopup="menu" onClick={(e) => { setSheetAt(isPhone() ? null : e.currentTarget.getBoundingClientRect()); setSheet(t.id); }}>⋯</button>
               </div>
               </SwipeRow>
               {editing === t.id && <EditForm t={t} onDone={() => { setEditing(null); reload(); setToast({ text: 'Saved.' }); }} onClose={() => setEditing(null)} />}
@@ -1242,7 +1257,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       )}
 
       {sheetTx && (
-        <Sheet title={`${sheetTx.merchant}  ${sheetTx.amount > 0 ? '+' : ''}${cents(Math.abs(sheetTx.amount))}`} sub={sheetSub(sheetTx)} items={sheetFor(sheetTx)} onClose={() => setSheet(null)}>
+        <Sheet title={`${sheetTx.merchant}  ${sheetTx.amount > 0 ? '+' : ''}${cents(Math.abs(sheetTx.amount))}`} sub={sheetSub(sheetTx)} items={sheetFor(sheetTx)} anchor={sheetAt} onClose={() => setSheet(null)}>
           {sheetTx.amount < 0 && sheetTx.kind === 'expense' && sheetTx.deduct_pct > 0 && (
             <label className="sheet-field">Share claimed for {sheetTx.deduct_kind === 'teaching' ? 'teaching' : gig.name}
               <span><input key={sheetTx.deduct_pct} type="number" min="1" max="100" inputMode="decimal" defaultValue={sheetTx.deduct_pct}

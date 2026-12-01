@@ -1,9 +1,9 @@
 import { Hint } from './GoLinks';
 import { goTo } from './go';
 import { at as under } from './base';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CatIcon, EmojiPick } from './icons';
+import { CatIcon, EmojiPick, iconForName } from './icons';
 import { api, cents, money } from './lib';
 import { logoSources } from './logos';
 
@@ -53,7 +53,7 @@ export function Logo({ name, fallback, edit, as, also }: { name?: string | null;
   // Which source we're on; moves to the next one if an image fails to load.
   const [at, setAt] = useState(0);
   useEffect(() => setAt(0), [key]);
-  const icon = at >= sources.length ? <CatIcon icon={fallback ?? (name || '?').trim().charAt(0).toUpperCase()} /> : (
+  const icon = at >= sources.length ? <CatIcon icon={(typeof fallback === 'number' ? null : iconForName(name)) ?? fallback ?? (name || '?').trim().charAt(0).toUpperCase()} /> : (
     <span className="emoji logo">
       <img src={under(sources[at])} alt="" loading="lazy" onError={() => setAt(at + 1)} />
     </span>
@@ -74,7 +74,7 @@ export function Meter({ icon, name, spent, budget, id }: { icon: string; name: s
     <div className="meter">
       <div className="meter-top">
         <span><CatIcon icon={icon} edit={id ? { id, name } : undefined} />{name}</span>
-        <span className={`num ${over ? 'bad' : 'sub'}`}>
+        <span className={`num ${over ? 'over' : 'sub'}`}>
           {money(spent)} / {money(budget)}
         </span>
       </div>
@@ -275,7 +275,7 @@ export function CategoryPicker({ cats, value, onChange, label, blank, allowNew =
     <>
       <select value={value} aria-label={label} onChange={(e) => (e.target.value === 'new' ? setMaking(true) : onChange(e.target.value))}>
         {blank != null && <option value="">{blank}</option>}
-        {list.filter((c: any) => !c.hidden || String(c.id) === String(value)).map((c: any) => <option key={c.id} value={c.id}>{c.icon} {c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+        {list.filter((c: any) => !c.hidden || String(c.id) === String(value)).map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
         {allowNew && <option value="new">＋ New category…</option>}
       </select>
       {making && createPortal(
@@ -400,7 +400,7 @@ export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(ma
  * A titled section that shows only its title until opened; which ones are open is remembered on the
  * device (localStorage `ledger-folds`). Settings is built from these, and on a phone so is Taxes.
  */
-export function Fold({ id, title, note, startOpen = false, plain = false, children }: { id: string; title: React.ReactNode; note?: string; startOpen?: boolean; plain?: boolean; children: React.ReactNode }) {
+export function Fold({ id, title, note, startOpen = false, plain = false, go, toggle: sw, children }: { id: string; title: React.ReactNode; note?: string; startOpen?: boolean; plain?: boolean; go?: string; toggle?: { on: boolean; set: (on: boolean) => void; label: string; disabled?: boolean; why?: string }; children: React.ReactNode }) {
   const [open, setOpen] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem('ledger-folds') || '{}'); return id in saved ? !!saved[id] : startOpen; } catch { return startOpen; }
   });
@@ -415,11 +415,13 @@ export function Fold({ id, title, note, startOpen = false, plain = false, childr
     return () => removeEventListener('ledger-fold-open', on);
   }, [id]);
   return (
-    <div className={`fold ${plain ? 'plain' : ''} ${open ? 'open' : ''}`} data-fold={id}>
+    <div className={`fold ${plain ? 'plain' : ''} ${open ? 'open' : ''} ${sw ? 'has-switch' : ''}`} data-fold={id} data-go={go}>
       <button className="fold-head" aria-expanded={open} onClick={toggle}>
         <span className="grow">{title}{note && <small>{note}</small>}</span>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
+      {/* The on/off switch sits beside the row's button, never inside it: a button inside a button isn't allowed. */}
+      {sw && <button type="button" role="switch" aria-checked={sw.on} aria-label={sw.label} title={sw.disabled ? sw.why : sw.label} disabled={sw.disabled} className={`row-switch ${sw.on ? 'on' : ''}`} onClick={() => sw.set(!sw.on)}><i /></button>}
       {open && <div className="fold-body">{children}</div>}
     </div>
   );
@@ -437,22 +439,58 @@ export type SheetItem = { label: string; run: () => void; danger?: boolean; hint
  * place of the line of small links a computer shows. Plain on purpose: it appears with no sliding or
  * blur, since motion effects are what once made the phone slow. A choice closes it, then runs.
  */
-export function Sheet({ title, sub, items, children, onClose }: { title: string; sub?: React.ReactNode; items: SheetItem[]; children?: React.ReactNode; onClose: () => void }) {
+export function Sheet({ title, sub, items, children, onClose, anchor }: { title: string; sub?: React.ReactNode; items: SheetItem[]; children?: React.ReactNode; onClose: () => void; anchor?: DOMRect | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const all = items.filter(Boolean) as Exclude<SheetItem, null | false | undefined | ''>[];
+  // What can't be undone goes last, after a line.
+  const list = [...all.filter((i) => !i.danger), ...all.filter((i) => i.danger)];
+  const firstDanger = list.findIndex((i) => i.danger);
+  // On a computer, opened from a row's "⋯", it is a small menu under that button, not a panel.
+  const menu = !!anchor && !isPhone();
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose();
+      if (!menu || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      const buttons = [...(box.current?.querySelectorAll<HTMLButtonElement>('button.sheet-item') ?? [])];
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      buttons[(at + (e.key === 'ArrowDown' ? 1 : buttons.length - 1) + buttons.length) % buttons.length]?.focus();
+      e.preventDefault();
+    };
     addEventListener('keydown', key);
+    if (menu) box.current?.querySelector<HTMLButtonElement>('button.sheet-item')?.focus();
     return () => removeEventListener('keydown', key);
-  }, [onClose]);
-  const list = items.filter(Boolean) as Exclude<SheetItem, null | false | undefined | ''>[];
+  }, [onClose, menu]);
+  if (menu) {
+    const tall = list.length * 36 + 16 + (firstDanger > 0 ? 9 : 0);
+    const below = innerHeight - anchor!.bottom > tall + 12;
+    const place: React.CSSProperties = { right: Math.max(8, innerWidth - anchor!.right), ...(below ? { top: anchor!.bottom + 6 } : { bottom: innerHeight - anchor!.top + 6 }) };
+    return createPortal(
+      <div className="menu-layer" onClick={onClose}>
+        <div ref={box} className="menu" role="menu" aria-label={title} style={place} onClick={(e) => e.stopPropagation()}>
+          {children}
+          {list.map((i, n) => (
+            <Fragment key={i.label}>
+              {n === firstDanger && n > 0 && <hr />}
+              <button type="button" role="menuitem" title={i.hint} className={`sheet-item ${i.danger ? 'danger' : ''}`} onClick={() => { onClose(); i.run(); }}>{i.label}</button>
+            </Fragment>
+          ))}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
   return createPortal(
     <div className="sheet-layer" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head"><b>{title}</b>{sub && <small>{sub}</small>}</div>
         {children}
-        {list.map((i) => (
-          <button key={i.label} type="button" className={`sheet-item ${i.danger ? 'danger' : ''}`} onClick={() => { onClose(); i.run(); }}>
-            <span>{i.label}</span>{i.hint && <small>{i.hint}</small>}
-          </button>
+        {list.map((i, n) => (
+          <Fragment key={i.label}>
+            {n === firstDanger && n > 0 && <hr />}
+            <button type="button" className={`sheet-item ${i.danger ? 'danger' : ''}`} onClick={() => { onClose(); i.run(); }}>
+              <span>{i.label}</span>{i.hint && <small>{i.hint}</small>}
+            </button>
+          </Fragment>
         ))}
         <button type="button" className="sheet-item sheet-cancel" onClick={onClose}>Close</button>
       </div>
@@ -464,11 +502,63 @@ export function Sheet({ title, sub, items, children, onClose }: { title: string;
 /** The "⋯" button that opens a row's sheet. Only drawn at phone width (styles hide it elsewhere). */
 export function More({ name, sub, items }: { name: string; sub?: React.ReactNode; items: () => SheetItem[] }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const close = () => { setOpen(false); button.current?.focus(); };
   return (
     <>
-      <button type="button" className="more-btn" aria-label={`More for ${name}`} aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>⋯</button>
-      {open && <Sheet title={name} sub={sub} items={items()} onClose={() => setOpen(false)} />}
+      <button ref={button} type="button" className="more-btn" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setAnchor(e.currentTarget.getBoundingClientRect()); setOpen(true); }}>⋯</button>
+      {open && <Sheet title={name} sub={sub} items={items()} anchor={anchor} onClose={close} />}
     </>
+  );
+}
+
+// ---- Ledger's own "are you sure?" and "type a name" (2026-11-29, the redesign) ----
+// In place of the browser's plain boxes. `sure(text)` and `askText(label)` are awaited from anywhere;
+// one `AskHost`, mounted once in the app, draws whichever is waiting. Anything that removes, merges,
+// stops or disconnects gets a red button named after what it does; Escape or Cancel answers no.
+type Asking = { text: string; yes: string; danger: boolean; input?: { value: string; placeholder?: string }; done: (v: any) => void };
+let showAsk: ((a: Asking | null) => void) | null = null;
+const VERBS = /^(Remove|Merge|Stop|Disconnect|Write off|Switch|Send|Approve|Move|Start over|Leave)\b/;
+export function sure(text: string, opts: { yes?: string; danger?: boolean } = {}): Promise<boolean> {
+  if (!showAsk) return Promise.resolve(window.confirm(text));
+  const verb = VERBS.exec(text)?.[1];
+  const danger = opts.danger ?? /^(Remove|Merge|Stop|Disconnect|Write off|Start over)\b/.test(text);
+  return new Promise((done) => showAsk!({ text, yes: opts.yes || verb || 'Yes', danger, done }));
+}
+export function askText(label: string, value = '', placeholder?: string): Promise<string | null> {
+  if (!showAsk) return Promise.resolve(window.prompt(label, value));
+  return new Promise((done) => showAsk!({ text: label, yes: 'Save', danger: false, input: { value, placeholder }, done }));
+}
+export function AskHost() {
+  const [a, setA] = useState<Asking | null>(null);
+  const [typed, setTyped] = useState('');
+  useEffect(() => { showAsk = (next) => { setTyped(next?.input?.value ?? ''); setA(next); }; return () => { showAsk = null; }; }, []);
+  useEffect(() => {
+    if (!a) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') answer(a.input ? null : false); };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a]);
+  if (!a) return null;
+  const answer = (v: any) => { setA(null); a.done(v); };
+  // The first sentence is the question; anything after it is the fine print.
+  const cut = a.input ? -1 : a.text.search(/[?] /);
+  const head = cut > 0 ? a.text.slice(0, cut + 1) : a.text, rest = cut > 0 ? a.text.slice(cut + 2) : '';
+  return createPortal(
+    <div className="ask-layer">
+      <form className="ask" role="alertdialog" aria-modal="true" aria-label={head} onSubmit={(e) => { e.preventDefault(); answer(a.input ? typed.trim() || null : true); }}>
+        <p className="ask-text">{head}</p>
+        {rest && <p className="sub">{rest}</p>}
+        {a.input && <input type="text" autoFocus value={typed} placeholder={a.input.placeholder} onChange={(e) => setTyped(e.target.value)} />}
+        <div className="add-actions">
+          <button type="button" onClick={() => answer(a.input ? null : false)}>Cancel</button>
+          <button type="submit" autoFocus={!a.input} className={a.danger ? 'danger' : 'primary'}>{a.yes}</button>
+        </div>
+      </form>
+    </div>,
+    document.body,
   );
 }
 
@@ -574,4 +664,91 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         <div className="modal-body">{children}</div>
       </div>
     </div>, document.body);
+}
+
+
+/**
+ * What an empty page or card says (2026-11-30): one sentence on what will show up there and the one button that
+ * fills it, with at most one quiet choice beside it. `icon` (one of Ledger's own drawn icons, given by its emoji)
+ * is for a whole page or card that is empty, not for an empty spot inside a list.
+ */
+export function Empty({ icon, children, action, quiet }: { icon?: string; children: React.ReactNode; action?: { label: string; run: () => void }; quiet?: { label: string; run: () => void } }) {
+  return (
+    <div className={`empty ${icon ? 'with-icon' : ''}`}>
+      {icon && <span className="empty-icon" aria-hidden="true"><CatIcon icon={icon} /></span>}
+      <p>{children}</p>
+      {(action || quiet) && (
+        <div className="empty-acts">
+          {action && <button type="button" className="primary" onClick={action.run}>{action.label}</button>}
+          {quiet && <button type="button" onClick={quiet.run}>{quiet.label}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+/** Opens one of the app's own add forms or pages from anywhere (the same door the apps' menus use). */
+export const openIn = (what: string) => (window as any).ledgerGo?.(what);
+
+
+/**
+ * Putting a list in your own order by dragging. Each row carries data-drag={id} and a <Grip>; while a row is
+ * held the others slide aside, and letting go hands the new order to `onDrop`. Only the grip takes the touch
+ * (touch-action: none on it alone), so the page still scrolls everywhere else. Arrow keys on a grip move its
+ * row one place, for a keyboard.
+ */
+export function useDragOrder(ids: (string | number)[], onDrop: (next: (string | number)[], id: string | number, by: number) => void) {
+  const [held, setHeld] = useState<null | { id: string | number; from: number; to: number; dy: number; h: number }>(null);
+  const info = useRef<null | { startY: number; scroller: Element | null; startScroll: number; mids: number[]; center: number; ids: (string | number)[] }>(null);
+  const down = (e: React.PointerEvent, id: string | number) => {
+    if (e.button) return;
+    const row = (e.currentTarget as HTMLElement).closest('[data-drag]') as HTMLElement | null, list = row?.parentElement;
+    if (!row || !list) return;
+    const rows = ids.map((i) => list.querySelector(`[data-drag="${i}"]`) as HTMLElement | null);
+    if (rows.some((r) => !r)) return;
+    e.preventDefault();
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* an old browser */ }
+    let sc: Element | null = row.parentElement;
+    while (sc && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 4)) sc = sc.parentElement;
+    sc = sc || document.scrollingElement;
+    const rects = rows.map((r) => r!.getBoundingClientRect()), from = ids.indexOf(id);
+    info.current = { startY: e.clientY, scroller: sc, startScroll: sc ? sc.scrollTop : 0, mids: rects.map((r) => r.top + r.height / 2), center: rects[from].top + rects[from].height / 2, ids: ids.slice() };
+    setHeld({ id, from, to: from, dy: 0, h: rects[from].height });
+  };
+  const move = (e: React.PointerEvent) => {
+    const g = info.current;
+    if (!g || !held) return;
+    if (g.scroller) { if (e.clientY < 90) g.scroller.scrollTop -= 14; else if (e.clientY > innerHeight - 90) g.scroller.scrollTop += 14; }
+    const dy = e.clientY - g.startY + ((g.scroller ? g.scroller.scrollTop : 0) - g.startScroll), at = g.center + dy;
+    let to = 0;
+    g.mids.forEach((m, i) => { if (i !== held.from && (i < held.from ? m < at - held.h / 2 + 1 : m <= at + held.h / 2 - 1)) to++; });
+    setHeld({ ...held, dy, to });
+  };
+  const up = (cancel?: boolean) => {
+    const g = info.current, d = held;
+    info.current = null; setHeld(null);
+    if (!g || !d || cancel || d.to === d.from) return;
+    const next = g.ids.slice(); next.splice(d.to, 0, next.splice(d.from, 1)[0]);
+    onDrop(next, d.id, d.to - d.from);
+  };
+  const nudge = (id: string | number, by: number) => { const i = ids.indexOf(id), to = i + by; if (i < 0 || to < 0 || to >= ids.length) return; const next = ids.slice(); [next[i], next[to]] = [next[to], next[i]]; onDrop(next, id, by); };
+  const style = (id: string | number): React.CSSProperties | undefined => {
+    if (!held) return undefined;
+    if (id === held.id) return { transform: `translateY(${held.dy}px)`, zIndex: 3, position: 'relative' };
+    const i = ids.indexOf(id), shift = i > held.from && i <= held.to ? -held.h : i < held.from && i >= held.to ? held.h : 0;
+    return { transform: `translateY(${shift}px)`, transition: 'transform 0.16s ease' };
+  };
+  const grip = (id: string | number, name: string) => ({
+    type: 'button' as const, className: 'grip', title: 'Drag to move', 'aria-label': `Move ${name}: drag, or use the up and down arrow keys`,
+    onPointerDown: (e: React.PointerEvent) => down(e, id), onPointerMove: move, onPointerUp: () => up(), onPointerCancel: () => up(true),
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'ArrowUp') { e.preventDefault(); nudge(id, -1); } else if (e.key === 'ArrowDown') { e.preventDefault(); nudge(id, 1); } },
+  });
+  return { held: held?.id ?? null, style, grip };
+}
+/** The six dots a row is dragged by. */
+export const GripDots = () => <svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.5" /><circle cx="9" cy="3" r="1.5" /><circle cx="3" cy="9" r="1.5" /><circle cx="9" cy="9" r="1.5" /><circle cx="3" cy="15" r="1.5" /><circle cx="9" cy="15" r="1.5" /></g></svg>;
+
+/** A list whose rows can be dragged into order: the same thing as useDragOrder, for use inside a loop. */
+export function DragList({ ids, onDrop, children }: { ids: (string | number)[]; onDrop: (next: (string | number)[], id: string | number, by: number) => void; children: (d: ReturnType<typeof useDragOrder>) => React.ReactNode }) {
+  const d = useDragOrder(ids, onDrop);
+  return <>{children(d)}</>;
 }

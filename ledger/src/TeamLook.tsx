@@ -2,6 +2,7 @@
 // and use it as the look on this device. Also the logo that stands at the foot of the side menu.
 import { useEffect, useState } from 'react';
 import { api, useData } from './lib';
+import { at } from './base';
 import { Fold } from './ui';
 import { TEAM_FONTS, activeTeam, chooseTeamLogo, forgetKept, hasSecondLogo, keptTeams, readTeam, removeTeam, saveTeam, setSecondLogo, teamLogo, teamLogos, teamTone, useKept, type FoundTeam, type TeamMeta } from './team';
 
@@ -104,7 +105,6 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
           {!inUse && <button type="button" className="primary" onClick={use}>Use it again</button>}
           <button type="button" data-go="team-change" onClick={() => { setPicking(true); setErr(''); }}>Change team</button>
           {inUse && <button type="button" onClick={standard}>Back to the standard look</button>}
-          <button type="button" onClick={() => { removeTeam(); setTeam(null); if (inUse) standard(); }}>Remove the team</button>
         </div>
       )}
       {kept.length > 1 && (
@@ -140,7 +140,7 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
               <div className="team-found">
                 {found.map((f) => (
                   <button type="button" key={f.logo} disabled={busy !== ''} onClick={() => pick(f)}>
-                    <img src={f.logo} loading="lazy" referrerPolicy="no-referrer" alt="" />
+                    <img src={at(`/api/team/logo?raw=1&src=${encodeURIComponent(f.logo)}`)} alt="" />
                     <b>{f.name}</b>
                     <small>{busy === f.logo ? 'Fetching its logo…' : f.league}</small>
                   </button>
@@ -176,12 +176,17 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
           </div>
           <details className="team-fine">
             <summary>What this sends, and where the logo is kept</summary>
-            <small>Ledger looks your team up in a list of college and professional teams that its server keeps, so what you type goes nowhere else. The logos shown, and the one you choose, are loaded from the sports site the list came from (ESPN, or TheSportsDB for a team the list doesn't have). The logo is then kept in this browser, with the last few teams you chose. A website you give is read once by your Ledger's server, which that site sees as an ordinary visit. A logo you upload is sent nowhere, unless you press "Read it from the logo", which sends that logo to your AI to read its name. A plain or shaded box behind an uploaded logo is removed for you; a logo with a see-through background still works best. Team names and logos belong to their teams.</small>
+            <small>Ledger looks your team up in a list of college and professional teams that its server keeps, so what you type goes nowhere else. The logos shown, and the one you choose, are fetched by your Ledger's server from the sports site the list came from (ESPN, or TheSportsDB for a team the list doesn't have), so that site never sees this device. The logo is then kept in this browser, with the last few teams you chose. A website you give is read once by your Ledger's server, which that site sees as an ordinary visit. A logo you upload is sent nowhere, unless you press "Read it from the logo", which sends that logo to your AI to read its name. A plain or shaded box behind an uploaded logo is removed for you; a logo with a see-through background still works best. Team names and logos belong to their teams.</small>
           </details>
         </div>
       )}
       {err && <small className="bad" role="alert">{err}</small>}
       {team && !picking && (
+        <div className="team-own" data-go="team-own" style={{ '--team-c': team.team } as React.CSSProperties}>
+          <div className="team-own-head">
+            <b>Make {team.name || 'your team'} your own</b>
+            <span className="team-own-dots" aria-hidden="true"><i style={{ background: team.team }} />{team.second && <i style={{ background: team.second }} />}</span>
+          </div>
         <div className="team-folds">
           <Fold plain id="team-logos" title="Logos" note={`${two ? (logosAs === 'solo' ? 'One of two in use' : logosAs === 'swap' ? 'Two, swapped' : 'Two') : 'One'}; ${team.wash === 0 ? 'hidden behind the page' : `${team.wash}% behind the page`}`}>
             <div className="team-two" data-go="team-two">
@@ -234,6 +239,8 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
               </label>
             )}
           </Fold>
+        </div>
+          <p className="team-own-foot"><button type="button" className="link danger" onClick={() => { removeTeam(); setTeam(null); if (inUse) standard(); }}>Remove this team</button></p>
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@
 // holding has a cost, the gain against what was paid. A change in value includes money you added, so
 // deposits recorded on the account in the same stretch are shown beside it.
 import { db, iso } from './db.js';
+import { keepForUndo } from './undo.js';
 import { setStart } from './tap.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS holdings (
@@ -109,10 +110,11 @@ export function installHoldings(app) {
     res.json({ ok: true });
   });
   app.delete('/api/holdings/:id', (req, res) => {
-    const row = db.prepare('SELECT id, account_id FROM holdings WHERE id = ? AND manual = 1').get(Number(req.params.id));
+    const row = db.prepare('SELECT * FROM holdings WHERE id = ? AND manual = 1').get(Number(req.params.id));
     if (!row) return res.status(400).json({ error: 'Only holdings you typed in can be removed.' });
     db.prepare('DELETE FROM holdings WHERE id = ?').run(row.id);
     follow(row.account_id);
-    res.json({ ok: true });
+    const label = row.name || row.symbol || 'The holding';
+    res.json({ ok: true, undo: keepForUndo(label, [{ table: 'holdings', row }], { then: () => follow(row.account_id) }), label });
   });
 }

@@ -4,7 +4,7 @@ import { GO, jump } from '../go';
 import { useEffect, useState } from 'react';
 import { api, forgetLoaded, money, useData } from '../lib';
 import { celebrate, once } from '../celebrate';
-import { MoneyInput } from '../ui';
+import { MoneyInput, sure, offerUndo, Empty, DragList, GripDots } from '../ui';
 
 const ICONS = ['🎯', '🧾', '🛟', '🏖️', '✈️', '🚗', '🏠', '🎓', '🎁', '💍', '🐶', '🛠️', '👶', '🎄', '💻'];
 type Form = { name: string; icon: string; target: string; target_date: string; account_id: string; saved: string; follow: string };
@@ -12,11 +12,11 @@ const BLANK: Form = { name: '', icon: '🎯', target: '', target_date: '', accou
 const monthYear = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
 /** One goal's bar and the line under it. */
-function GoalRow({ g, children }: { g: any; children?: React.ReactNode }) {
+function GoalRow({ g, children, row }: { g: any; children?: React.ReactNode; row?: React.HTMLAttributes<HTMLDivElement> & Record<string, any> }) {
   // Confetti the first time this device sees the goal reached.
   useEffect(() => { if (g.done) once(`goal-${g.id}`, celebrate); }, [g.done, g.id]);
   return (
-    <div className="goal">
+    <div {...row} className={`goal ${row?.className || ''}`}>
       <div className="goal-head">
         <span className="goal-name"><span className="emoji">{g.icon}</span> {g.name}</span>
         <span className="num">{money(g.saved)} <span className="sub">of {money(g.target)}</span></span>
@@ -73,17 +73,17 @@ export function GoalsCard() {
     } catch (e: any) { setErr(e.message); }
   };
   const move = async (g: any, dir: 'up' | 'down') => { try { await api(`/api/goals/${g.id}/move`, { method: 'POST', body: { dir } }); forgetLoaded(); reload(); } catch { /* stays where it was */ } };
-  const remove = async (g: any) => { if (!confirm(`Remove the goal "${g.name}"? Your money isn't touched.`)) return; await api(`/api/goals/${g.id}`, { method: 'DELETE' }); forgetLoaded(); reload(); };
+  const remove = async (g: any) => { const r = await api(`/api/goals/${g.id}`, { method: 'DELETE' }); forgetLoaded(); reload(); offerUndo(`The goal "${g.name}" was removed.`, r.undo); };
   return (
     <section className="card" data-go="goals">
       <div className="card-head"><h2>Savings goals</h2></div>
-      {data.goals.length === 0 && editing == null && <p className="sub first">Something you're saving toward: an emergency fund, a holiday, a car. Give it an amount, and a date if you have one, and Ledger shows how far along you are and how much to put away each month.</p>}
-      {data.goals.length > 1 && <p className="sub" style={{ margin: '0 0 6px' }}>Goals that share an account are filled from the top, so the arrows decide which one is filled first.</p>}
-      {data.goals.map((g: any, i: number) => (
-        <GoalRow key={g.id} g={g}>
-          <span className="goal-actions">{data.goals.length > 1 && <span className="order-move"><button className="link" disabled={i === 0} aria-label={`Move ${g.name} up`} title="Move up" onClick={() => move(g, 'up')}>↑</button><button className="link" disabled={i === data.goals.length - 1} aria-label={`Move ${g.name} down`} title="Move down" onClick={() => move(g, 'down')}>↓</button></span>}<button className="link" onClick={() => start(g)}>Change</button><button className="link" onClick={() => remove(g)}>Remove</button></span>
+      {data.goals.length === 0 && editing == null && <Empty icon="🐷">Name something you're saving for and see how close you are.</Empty>}
+      {data.goals.length > 1 && <p className="sub" style={{ margin: '0 0 6px' }}>Goals that share an account are filled from the top, so the order decides which one is filled first. Drag a goal by its dots to move it.</p>}
+      <DragList ids={data.goals.map((g: any) => g.id)} onDrop={async (_n, id, by) => { try { for (let k = 0; k < Math.abs(by); k++) await api(`/api/goals/${id}/move`, { method: 'POST', body: { dir: by < 0 ? 'up' : 'down' } }); } catch { /* stays where it was */ } forgetLoaded(); reload(); }}>{(drag) => data.goals.map((g: any) => (
+        <GoalRow key={g.id} g={g} row={{ 'data-drag': g.id, style: drag.style(g.id), className: drag.held === g.id ? 'held' : '' }}>
+          <span className="goal-actions">{data.goals.length > 1 && <button {...drag.grip(g.id, g.name)}><GripDots /></button>}<button className="link" onClick={() => start(g)}>Change</button><button className="link" onClick={() => remove(g)}>Remove</button></span>
         </GoalRow>
-      ))}
+      ))}</DragList>
       {editing == null ? <div className="add-actions" style={{ marginTop: 12 }}><button className="primary" onClick={() => start()}>Add a goal</button></div> : (
         <form onSubmit={save} noValidate className="add-grid" style={{ marginTop: 14 }}>
           <label>What you're saving for<input type="text" value={f.name} maxLength={60} placeholder="Emergency fund" onChange={set('name')} /></label>

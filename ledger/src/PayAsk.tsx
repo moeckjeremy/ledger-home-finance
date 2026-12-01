@@ -4,7 +4,8 @@ import { Modal, MoneyInput } from './ui';
 import { inPhoneApp } from './PhoneApp';
 
 /**
- * "Did you pay it?", asked inside Ledger's iPhone app.
+ * "Did you pay it?", asked inside Ledger's iPhone app and, since 2026-11-29, its Mac app (which opens the
+ * biller's page in the browser and says so when Ledger is clicked back into).
  *
  * There, a bill's "Pay it" link opens the biller's own page in a panel inside the app. When that
  * panel is put away the app says so (`ledger-link-closed`), and if the link was a bill's, Ledger

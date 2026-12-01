@@ -2,7 +2,7 @@ import { jump } from '../go';
 import { at } from '../base';
 import { useState } from 'react';
 import { api, cents, money, useData } from '../lib';
-import { Modal, NumField, pickReceipt, shrinkPicture, Tuck } from '../ui';
+import { Modal, NumField, pickReceipt, shrinkPicture, Tuck, sure } from '../ui';
 
 // "More about your household" on the Taxes page (added 2026-11-18): everything the tax estimate can
 // take into account beyond the main salaries. All of it is optional and kept in one setting,
@@ -187,7 +187,7 @@ export function TaxPack({ year }: { year: number }) {
   const [docName, setDocName] = useState('');
   const [docBusy, setDocBusy] = useState(false);
   const docsSwitch = (on: boolean) => async () => {
-    if (!on && !window.confirm('Stop keeping tax documents in Ledger? Every document stored here is removed. (They stay in the backups for about a month.)')) return;
+    if (!on && !(await sure('Stop keeping tax documents in Ledger? Every document stored here is removed. (They stay in the backups for about a month.)'))) return;
     setErr('');
     try { await api('/api/tax/docs/on', { method: 'PUT', body: { on } }); reload(); } catch (x: any) { setErr(x.message); }
   };
@@ -205,7 +205,7 @@ export function TaxPack({ year }: { year: number }) {
     } catch (x: any) { setErr(x.message || "That file couldn't be added."); }
     setDocBusy(false);
   };
-  const dropDoc = (id: number) => async () => { if (!window.confirm('Remove this document from Ledger?')) return; await api(`/api/tax/docs/${id}`, { method: 'DELETE' }); reload(); };
+  const dropDoc = (id: number) => async () => { if (!(await sure('Remove this document from Ledger?'))) return; await api(`/api/tax/docs/${id}`, { method: 'DELETE' }); reload(); };
   const hasDocs = !!p?.docs?.on && p.docs.list.length > 0;
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);

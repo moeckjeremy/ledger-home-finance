@@ -1,3 +1,4 @@
+import { CatIcon, shadesFor } from '../icons';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { compact, money, periodLong, monthShort, useData, useOwners } from '../lib';
 import { useState } from 'react';
@@ -20,7 +21,10 @@ export default function Reports() {
   for (const m of months) for (const [id, v] of Object.entries(m.byCategory)) totals[+id] = (totals[+id] || 0) + (v as number);
   const ranked = Object.entries(totals).sort((a, b) => b[1] - a[1]).map(([id]) => cats.find((c) => c.id === +id)).filter(Boolean);
   // Six named series plus "everything else" keeps the stack readable.
-  const series = [...ranked.slice(0, 6), OTHER];
+  // Colors are shades of each category's group tint, so the stack reads by kind as well as by category.
+  const named = ranked.slice(0, 6) as any[];
+  const shades = shadesFor(named);
+  const series = [...named.map((c, i) => ({ ...c, color: shades[i] })), OTHER];
   const topIds = new Set(ranked.slice(0, 6).map((c: any) => c.id));
   const rows = months.map((m) => {
     const row: any = { month: m.month, total: m.total, c0: 0 };
@@ -99,8 +103,8 @@ export default function Reports() {
                 const a = totals[c.id] / months.length;
                 return (
                   <tr key={c.id}>
-                    <td>{c.icon} {c.name}</td>
-                    <td className={`r num ${a > c.budget ? 'bad' : ''}`}>{money(a)}</td>
+                    <td><span className="cat-cell"><CatIcon icon={c.icon} />{c.name}</span></td>
+                    <td className={`r num ${a > c.budget ? 'over' : ''}`}>{money(a)}</td>
                     <td className="r num sub">{money(c.budget)}</td>
                   </tr>
                 );

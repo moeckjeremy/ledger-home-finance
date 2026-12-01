@@ -21,6 +21,13 @@ export type Look = {
   font: string;
 };
 
+/** The holidays this household has checked (the server's answer, kept for the next start). */
+export const HOLIDAY_NAMES: [string, string][] = [['newyear', "New Year's"], ['valentines', "Valentine's Day"], ['stpatricks', "St. Patrick's Day"], ['easter', 'Easter'], ['july4', 'Fourth of July'], ['halloween', 'Halloween'], ['thanksgiving', 'Thanksgiving'], ['christmas', 'Christmas']];
+export function holidays(): string {
+  try { const v = localStorage.getItem('ledger-holidays'); return v == null ? HOLIDAY_NAMES.map(([id]) => id).join(' ') : v; } catch { return ''; }
+}
+export function setHolidays(list: string) { try { localStorage.setItem('ledger-holidays', list); } catch { /* private window */ } }
+
 export const DEFAULT_LOOK: Look = { backdrop: 'auto', colors: ['#1b2450', '#6a4fd8'], angle: 160, scheme: 'auto', ink: '', accent: '', font: 'system' };
 // What "Back to the standard look" in Settings returns to on every copy: plain Onyx, with the usual colors and
 // typeface (The owner, 2026-11-18: "it's the cleanest look available"). Where a device starts before anyone chooses
@@ -140,8 +147,10 @@ export function applyLook(look: Look = readLook()) {
     if (look.backdrop === 'custom') { el.setAttribute('colors', look.colors.join(',')); el.setAttribute('angle', String(look.angle)); }
     el.setAttribute('scheme', look.scheme);
     // "Holidays only" limits the automatic choice to these; "holidays and seasons" lets it pick a season in between.
-    if (look.backdrop === 'auto-seasons') el.removeAttribute('only');
-    else el.setAttribute('only', 'newyear valentines stpatricks easter july4 halloween thanksgiving christmas');
+    // Automatic shows only the holidays the household has checked; "seasons and holidays" adds the four seasons.
+    // (An empty list would mean "anything", so a household with none checked gets a word that matches nothing.)
+    const days = holidays();
+    el.setAttribute('only', (look.backdrop === 'auto-seasons' ? `spring summer autumn winter ${days}` : days).trim() || 'nothing');
     el.setAttribute('theme', photo || tone ? 'custom' : look.backdrop === 'auto-seasons' ? 'auto' : look.backdrop);
   }
   // Light or dark: your choice; or, with your own colors, whichever suits them; or else the device's setting.
@@ -173,7 +182,15 @@ export function applyLook(look: Look = readLook()) {
 
 /** Changes part of the look, remembers it on this device and applies it. */
 export function saveLook(change: Partial<Look>): Look {
-  const look = { ...readLook(), ...change };
+  // Onyx and Ivory are the plain look in dark and in light, so choosing one sets light or dark. That choice
+  // belongs to the plain look alone: the next theme chosen goes back to following the device, unless light
+  // or dark was picked on purpose inside a theme.
+  const c = { ...change };
+  if ('backdrop' in c) {
+    if (c.backdrop === 'none' && c.scheme && c.scheme !== 'auto') put('ledger-scheme-plain', '1');
+    else if (c.backdrop !== 'none' && get('ledger-scheme-plain') === '1') { if (!('scheme' in c)) c.scheme = 'auto'; put('ledger-scheme-plain', ''); }
+  } else if ('scheme' in c) put('ledger-scheme-plain', '');
+  const look = { ...readLook(), ...c };
   put('ledger-backdrop', look.backdrop);
   put('ledger-custom-colors', JSON.stringify(look.colors));
   put('ledger-custom-angle', String(look.angle));

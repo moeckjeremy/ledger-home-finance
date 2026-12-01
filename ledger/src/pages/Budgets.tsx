@@ -2,7 +2,7 @@ import { CatIcon, EmojiPick } from '../icons';
 import { useEffect, useState } from 'react';
 import { api, budgetStartDay, currentPeriod, forgetLoaded, money, monthLong, periodLong, useData } from '../lib';
 import { BudgetMonth, budgetDayWords } from '../BudgetMonth';
-import { Fold, Meter, Modal, More, Skeleton, Tuck } from '../ui';
+import { Fold, Meter, Modal, More, Skeleton, Tuck, sure, askText, offerUndo, DragList, GripDots } from '../ui';
 import { BudgetSuggest } from './Setup';
 import { ZeroGuide } from './ZeroGuide';
 
@@ -103,7 +103,7 @@ function ZeroSwitch({ z, onChanged }: { z: any; onChanged: () => void }) {
   const [err, setErr] = useState('');
   const [guide, setGuide] = useState(false);
   const put = async (body: object) => { try { await api('/api/zero', { method: 'PUT', body }); setErr(''); forgetLoaded(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh')); } catch (e: any) { setErr(e.message); } };
-  const reset = async () => { if (!confirm('Start over from this month? The amounts you have assigned so far are forgotten. Your ordinary budgets are not touched.')) return; try { await api('/api/zero/reset', { method: 'POST' }); forgetLoaded(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh')); } catch (e: any) { setErr(e.message); } };
+  const reset = async () => { if (!(await sure('Start over from this month? The amounts you have assigned so far are forgotten. Your ordinary budgets are not touched.'))) return; try { await api('/api/zero/reset', { method: 'POST' }); forgetLoaded(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh')); } catch (e: any) { setErr(e.message); } };
   return (
     <Fold id="budget-zero" title="Choose your budgeting method" note={z.on ? 'Every dollar gets a job' : 'A set amount for each category'}>
       <p className="sub first">Ledger can budget in two ways. <b>A set amount for each category</b> is the usual one: each category has a monthly figure and Ledger shows how you are doing against it. <b>Give every dollar a job</b> starts from the money instead: as pay arrives it waits to be assigned, and you hand it out to categories until none is left. A category can only spend what it has been given, and what it doesn't spend stays in it for later. <button className="link" onClick={() => setGuide(true)}>See how it works</button></p>
@@ -154,7 +154,7 @@ function Organize({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own
   const merge = () => run(async () => {
     if (!into) throw new Error('Choose the category to merge it into.');
     const target = others.find((c) => String(c.id) === into);
-    if (!confirm(`Merge "${cat.name}" into "${target?.name}"? Everything filed in ${cat.name} moves there and ${cat.name} is removed. This can't be undone.`)) throw new Error('');
+    if (!(await sure(`Merge "${cat.name}" into "${target?.name}"? Everything filed in ${cat.name} moves there and ${cat.name} is removed. This can't be undone.`))) throw new Error('');
     const r = await api(`/api/categories/${cat.id}/merge`, { method: 'POST', body: { into: Number(into) } });
     return `${cat.name} merged into ${r.to}: ${r.moved} transaction${r.moved === 1 ? '' : 's'} moved.`;
   });
@@ -194,7 +194,7 @@ function Organize({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own
           <div className="add-actions">
             <select value={into} aria-label={`Category to merge ${cat.name} into`} onChange={(e) => { setInto(e.target.value); setErr(''); }}>
               <option value="">Choose a category</option>
-              {others.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+              {others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <button disabled={busy || !into} onClick={merge}>Merge</button>
           </div>
@@ -205,7 +205,7 @@ function Organize({ cat, own, cats, onClose, onDone, onRemove }: { cat: any; own
           <p className="sub">For a category you no longer use. It leaves this page and every category menu, and its budget goes to 0. Nothing filed in it changes, and its past stays in your totals and reports.</p>
           <div className="add-actions"><button disabled={busy} onClick={hide}>Hide {cat.name}</button></div>
           <h3>Remove it</h3>
-          <p className="sub">Removing throws its history away: everything filed in {cat.name} is moved to Other and can't be told apart afterward. <b>To keep the history, use Merge or Hide above.</b> Remove suits a category made by mistake or never used.</p>
+          <p className="sub">Removing throws its history away: everything filed in {cat.name} is moved to Other and can't be told apart afterward. <b>To keep the history, use Merge or Hide above.</b> Undo is offered for ten minutes after removing. Remove suits a category made by mistake or never used.</p>
           <div className="add-actions"><button className="danger" disabled={busy} onClick={() => { onClose(); onRemove(); }}>Remove {cat.name}</button></div>
         </>}
         {err && <p className="error">{err}</p>}
@@ -237,11 +237,10 @@ export default function Budgets({ month: chosen }: { month: string }) {
   const suggest = <section className="card"><div className="card-head"><h2>Suggested budgets</h2></div><Tuck q="Where the suggestions come from">Ledger can suggest an amount for each category from what you've really spent over the last few months, or from your take-home pay if it hasn't seen a full month yet. You check them before anything changes.</Tuck><BudgetSuggest onApplied={reload} /></section>;
   // Removing a category moves whatever was filed in it to Other, so nothing is lost.
   const removeCategory = async (c: any) => {
-    if (!confirm(`Remove "${c.name}"? Everything filed in it moves to Other and its history is lost. (Merge or Hide would keep it.) This can't be undone.`)) return;
     try {
       const r = await api(`/api/categories/${c.id}`, { method: 'DELETE' });
-      setNote(`${c.name} removed.${r.moved ? ` ${r.moved} transaction${r.moved === 1 ? '' : 's'} moved to ${r.to}.` : ''}`);
       forgetLoaded(); reload();
+      offerUndo(`${c.name} removed.${r.moved ? ` ${r.moved} transaction${r.moved === 1 ? '' : 's'} moved to ${r.to}.` : ''}`, r.undo);
     } catch (e: any) { setNote(e.message); }
   };
   // What's left at the end of a month moves into the next one (and overspending comes off it).
@@ -257,6 +256,12 @@ export default function Budgets({ month: chosen }: { month: string }) {
     try { await api(`/api/categories/${c.id}/move`, { method: 'POST', body: { dir } }); setNote(''); forgetLoaded(); reload(); dispatchEvent(new Event('ledger-refresh')); }
     catch (e: any) { setNote(e.message); }
   };
+  // Dragged by its dots: the same one-place moves, as many as it was carried past.
+  const dragMove = async (id: string | number, by: number) => {
+    try { for (let k = 0; k < Math.abs(by); k++) await api(`/api/categories/${id}/move`, { method: 'POST', body: { dir: by < 0 ? 'up' : 'down' } }); setNote(''); }
+    catch (e: any) { setNote(e.message); }
+    forgetLoaded(); reload(); dispatchEvent(new Event('ledger-refresh'));
+  };
   // A hidden category is left off the page unless something was spent in it this month.
   const myGroups = own ?? [];
   const inOwn = (c: any) => c.group_id && myGroups.some((g) => g.id === c.group_id);
@@ -271,18 +276,18 @@ export default function Budgets({ month: chosen }: { month: string }) {
   const countAgain = async (c: any) => { try { await api(`/api/categories/${c.id}/aside`, { method: 'POST', body: { on: false } }); setNote(`${c.name} counts in your budget again. Give it a budget if it needs one.`); changed(); } catch (e: any) { setNote(e.message); } };
   const unhide = async (c: any) => { try { await api(`/api/categories/${c.id}/hide`, { method: 'POST', body: { on: false } }); setNote(`${c.name} is back.`); changed(); } catch (e: any) { setNote(e.message); } };
   const newGroup = async () => {
-    const name = prompt('Name of the new group (for example Giving, Food or Kids):');
+    const name = await askText('Name of the new group', '', 'For example Giving, Food or Kids');
     if (!name?.trim()) return;
     try { await api('/api/category-groups', { method: 'POST', body: { name } }); setNote(`${name.trim()} added. Use Organize beside a category to put it there.`); changed(); } catch (e: any) { setNote(e.message); }
   };
   const renameGroup = async (g: any) => {
-    const name = prompt('Name of the group:', g.title);
+    const name = await askText('Name of the group', g.title);
     if (!name?.trim() || name.trim() === g.title) return;
     try { await api(`/api/category-groups/${g.id}`, { method: 'PATCH', body: { name } }); changed(); } catch (e: any) { setNote(e.message); }
   };
   const moveGroup = async (g: any, dir: 'up' | 'down') => { try { await api(`/api/category-groups/${g.id}/move`, { method: 'POST', body: { dir } }); changed(); } catch (e: any) { setNote(e.message); } };
   const removeGroup = async (g: any) => {
-    if (!confirm(`Remove the group "${g.title}"? Only the heading goes: its categories move back under Flexible spending or Fixed bills.`)) return;
+    if (!(await sure(`Remove the group "${g.title}"? Only the heading goes: its categories move back under Flexible spending or Fixed bills.`))) return;
     try { await api(`/api/category-groups/${g.id}`, { method: 'DELETE' }); changed(); } catch (e: any) { setNote(e.message); }
   };
   const left = s.budget - s.spent;
@@ -341,7 +346,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
       <section className="tiles">
         <div className="tile"><div className="label">Budget</div><div className="value">{money(s.budget)}</div><div className="sub">{zeroNow ? 'in your categories this month' : s.categories.some((c: any) => c.rollover && Math.abs(c.carry) >= 0.005) ? 'this month, with what was carried over' : 'per month'}</div></div>
         <div className="tile"><div className="label">Spent</div><div className="value">{money(s.spent)}</div><div className="sub">{Math.round((s.spent / (s.budget || 1)) * 100)}% used</div></div>
-        <div className="tile"><div className="label">{left >= 0 ? 'Left' : 'Over'}</div><div className="value">{money(Math.abs(left))}</div><div className={left >= 0 ? 'good' : 'bad'}>{left >= 0 ? 'still available' : 'past your budget'}</div></div>
+        <div className="tile"><div className="label">{left >= 0 ? 'Left' : 'Over'}</div><div className="value">{money(Math.abs(left))}</div><div className={left >= 0 ? 'good' : 'over'}>{left >= 0 ? 'still available' : 'past your budget'}</div></div>
         <div className="tile"><div className="label">Income</div><div className="value">{money(s.income)}</div><div className="sub">{zeroNow ? `${money(z.toAssign)} still to assign` : `${money(s.income - s.budget)} unbudgeted`}</div></div>
       </section>
       {suggestions.length > 0 && (
@@ -351,13 +356,15 @@ export default function Budgets({ month: chosen }: { month: string }) {
             <div key={c.id} className="row">
               <CatIcon icon={c.icon} edit={{ id: c.id, name: c.name }} />
               <span className="grow wrap">
-                {c.name} is <b className="bad">{money(c.over)} over</b>.{' '}
+                {c.name} is <b className="over">▲ {money(c.over)} over</b>.
+                <small className="over-how">
                 {c.from.length > 0 && (
                   <>Cover it by moving {c.from.map((f: any, i: number) => (
                     <span key={f.name}>{i > 0 ? (i === c.from.length - 1 ? ' and ' : ', ') : ''}<b>{money(f.amount)} from {f.name}</b> ({money(f.left)} unspent)</span>
                   ))}.</>
                 )}
                 {c.uncovered >= 0.5 && <> {c.from.length ? 'The remaining' : 'Nothing else has room, so the'} {money(c.uncovered)} comes out of your excess money this month.</>}
+                </small>
               </span>
               {zeroNow && c.from.length > 0 && <button onClick={() => cover(c)}>Move it</button>}
             </div>
@@ -368,7 +375,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
       <section className="card">
         <Tuck q="How this page works">
           {zeroNow ? <p className="sub" style={{ margin: 0 }}>The box on the right is what each category is given <b>this month</b>. It saves when you leave the field. Each bar shows what the category has to spend: this month's amount plus whatever it had left from before.</p> : <p className="sub" style={{ margin: 0 }}>Change a monthly amount on the right. It saves when you leave the field. <b>Carry over</b> moves whatever is left at the end of a month into the next one, which suits things you save up for, such as clothing, gifts or car repairs.</p>}
-        <p className="sub" style={{ margin: '6px 0 0' }}>{'The arrows (or "⋯" on a phone) move a category up or down. '}<b>Organize</b>{' does the rest: rename, regroup, merge, hide, leave out of the budget, or remove. '}<button className="link" data-go="cat-group" onClick={newGroup}>Make a group of your own</button></p>
+        <p className="sub" style={{ margin: '6px 0 0' }}>{'Drag a category by the dots at the start of its row to move it within its list ("Move up" and "Move down" are in its "⋯" too). '}<b>Organize</b>{' does the rest: rename, regroup, merge, hide, leave out of the budget, or remove. '}<button className="link" data-go="cat-group" onClick={newGroup}>Make a group of your own</button></p>
         </Tuck>
         {groups.map((g, gi) => (
           <div key={g.id ? `g${g.id}` : g.title}>
@@ -385,8 +392,9 @@ export default function Budgets({ month: chosen }: { month: string }) {
               <span className="num">{money(g.items.reduce((a: number, c: any) => a + c.spent, 0))} / {money(g.items.reduce((a: number, c: any) => a + c.budget, 0))}</span>
             </div>
             {g.id && !g.items.length ? <p className="sub group-empty">Nothing here yet. Use Organize beside a category to put it in this group.</p> : null}
-            {g.items.map((c: any, i: number) => (
-              <div key={c.id} className="budget-row">
+            <DragList ids={g.items.map((c: any) => c.id)} onDrop={(_n, id, by) => dragMove(id, by)}>{(drag) => g.items.map((c: any, i: number) => (
+              <div key={c.id} data-drag={c.id} style={drag.style(c.id)} className={`budget-row ${g.items.length > 1 ? 'grippy' : ''} ${drag.held === c.id ? 'held' : ''}`}>
+                {g.items.length > 1 && <button {...drag.grip(c.id, c.name)}><GripDots /></button>}
                 <div>
                   <Meter id={c.id} icon={c.icon} name={c.name} spent={c.spent} budget={c.budget} />
                   {c.hidden ? <small className="carry-note">Hidden, but something was spent in it this month. <button className="link" onClick={() => unhide(c)}>Show it again</button></small> : null}
@@ -401,15 +409,11 @@ export default function Budgets({ month: chosen }: { month: string }) {
                   { label: 'Organize', hint: 'Rename it, change its group, merge, hide or remove it', run: () => setOrganizing(c) },
                 ]} />
                 <div className="budget-acts wide-only">
-                <span className="budget-move" data-go="cat-move">
-                  <button className="link budget-remove" disabled={i === 0} aria-label={`Move ${c.name} up`} title="Move up" onClick={() => move(c, 'up')}>↑</button>
-                  <button className="link budget-remove" disabled={i === g.items.length - 1} aria-label={`Move ${c.name} down`} title="Move down" onClick={() => move(c, 'down')}>↓</button>
-                </span>
                 {!c.zero && <button className="link budget-remove" aria-pressed={!!c.rollover} aria-label={`${c.rollover ? 'Stop carrying over' : 'Carry over'} what is left of ${c.name}`} onClick={() => carry(c)}>{c.rollover ? 'Stop carrying over' : 'Carry over'}</button>}
                 <button className="link budget-remove" data-go="cat-organize" aria-label={`Organize the category ${c.name}`} title="Rename it, change its list or group, merge, hide or remove it" onClick={() => setOrganizing(c)}>Organize</button>
                 </div>
               </div>
-            ))}
+            ))}</DragList>
           </div>
         ))}
       </section>

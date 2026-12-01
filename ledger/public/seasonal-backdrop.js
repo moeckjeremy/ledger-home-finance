@@ -253,7 +253,23 @@ function landscape(view, c) {
     }
   }
   // The sun or moon, with its glow. It moves least of all as the scene shifts, being furthest away.
-  const bx = land.at[0] * w - px * 6, by = land.at[1] * h - py * 4, br = unit * (land.body === 'sun' ? 0.07 : 0.05);
+  // body="<selector>" (the app gives its page header's; a standalone screen gives none): on a computer a sun
+  // or moon that sits high in the sky is drawn level with that element, a little right of its middle and a
+  // little smaller, so its glow sits in the open band between the page's title and its month menu and not
+  // behind a card's heading or a control. Where the element is, is looked up ten times a second, so it follows a scroll.
+  let spot = null;
+  const anchor = view.getAttribute && view.getAttribute('body');
+  if (anchor && w >= 761 && land.at[1] < 0.4) {
+    const now = Date.now();
+    if (!view._bodyAt || now - view._bodyAt.t > 100) {
+      let r = null;
+      try { r = document.querySelector(anchor)?.getBoundingClientRect() || null; } catch { r = null; }
+      view._bodyAt = { t: now, r };
+    }
+    const r = view._bodyAt.r;
+    if (r && r.width > 300) spot = [r.left + r.width * 0.58, r.top + r.height / 2]; // it leaves with the title when the page is scrolled
+  }
+  const bx = (spot ? spot[0] : land.at[0] * w) - px * 6, by = (spot ? spot[1] : land.at[1] * h) - py * 4, br = unit * (land.body === 'sun' ? 0.07 : 0.05) * (spot ? 0.7 : 1);
   const halo = c.createRadialGradient(bx, by, br * 0.4, bx, by, br * (land.body === 'sun' ? 6 : 4.5));
   halo.addColorStop(0, land.glow); halo.addColorStop(1, 'transparent');
   if (land.body) {
@@ -642,6 +658,9 @@ const FIGURES = {
 function fireworks(view, c, dt) {
   const st = view.stage, { w, h } = view, k = Math.max(0.6, Math.min(1.25, Math.min(w, h) / 800));
   const colors = view.theme.fire[view.isDark ? 'dark' : 'light'];
+  // fireworks="soft" (the app asks for it; a standalone screen doesn't): the show sits high in the sky,
+  // bursts are smaller and everything is drawn at 60%, so a burst never sits bright behind the cards.
+  const soft = view.getAttribute && view.getAttribute('fireworks') === 'soft', dim = soft ? 0.6 : 1, reach = soft ? 0.72 : 1;
   st.next -= dt;
   if (st.next <= 0 && dt > 0) {
     st.next = rand(0.9, 2.2); // a calmer show: about one rocket every second and a half
@@ -649,19 +668,19 @@ function fireworks(view, c, dt) {
     // round again), so the show always spreads across the screen instead of bunching up by chance.
     st.zone = ((st.zone ?? -1) + 1) % 3;
     const third = [0, 2, 1][st.zone];
-    st.rockets.push({ x: rand(w * (0.07 + 0.3 * third), w * (0.33 + 0.3 * third)), y: h, top: rand(h * 0.12, h * 0.52), color: pick(colors) });
+    st.rockets.push({ x: rand(w * (0.07 + 0.3 * third), w * (0.33 + 0.3 * third)), y: h, top: soft ? rand(h * 0.07, h * 0.26) : rand(h * 0.12, h * 0.52), color: pick(colors) });
   }
   c.globalCompositeOperation = view.isDark ? 'lighter' : 'source-over';
   c.lineCap = 'round';
   st.rockets = st.rockets.filter((r) => {
     r.y -= 560 * k * dt;
-    c.globalAlpha = 0.8; c.strokeStyle = r.color; c.lineWidth = 2;
+    c.globalAlpha = 0.8 * dim; c.strokeStyle = r.color; c.lineWidth = 2;
     c.beginPath(); c.moveTo(r.x, r.y + 14); c.lineTo(r.x, r.y); c.stroke();
     if (r.y > r.top) return true;
     const n = Math.round(rand(70, 110)), ring = Math.random() < 0.3, second = pick(colors);
     st.flashes = [...(st.flashes || []), { x: r.x, y: r.y, color: r.color, left: 0.22 }];
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 + rand(-0.05, 0.05), v = (ring ? 250 : rand(70, 310)) * k, life = rand(1.3, 2.1);
+      const a = (i / n) * 6.283 + rand(-0.05, 0.05), v = (ring ? 250 : rand(70, 310)) * k * reach, life = rand(1.3, 2.1);
       st.sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, left: life, color: i % 3 ? r.color : second });
     }
     return false;
@@ -673,7 +692,7 @@ function fireworks(view, c, dt) {
     p.vx *= drag; p.vy = p.vy * drag + 70 * k * dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     const fade = p.left / p.life;
-    c.globalAlpha = Math.min(1, Math.sqrt(fade) * 1.2) * (view.isDark ? 1 : 0.9);
+    c.globalAlpha = Math.min(1, Math.sqrt(fade) * 1.2) * (view.isDark ? 1 : 0.9) * dim;
     c.strokeStyle = p.color; c.lineWidth = 3 * k;
     c.beginPath(); c.moveTo(p.x - p.vx * 0.13, p.y - p.vy * 0.13); c.lineTo(p.x, p.y); c.stroke();
     // A bright head on each spark, which twinkles as it burns out.
@@ -686,7 +705,7 @@ function fireworks(view, c, dt) {
     if (f.left <= 0) return false;
     const r = 150 * k * (1.2 - f.left / 0.22), glow = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
     glow.addColorStop(0, f.color); glow.addColorStop(1, 'transparent');
-    c.globalAlpha = (f.left / 0.22) * (view.isDark ? 0.55 : 0.3); c.fillStyle = glow; c.beginPath(); c.arc(f.x, f.y, r, 0, 6.3); c.fill();
+    c.globalAlpha = (f.left / 0.22) * (view.isDark ? 0.55 : 0.3) * dim; c.fillStyle = glow; c.beginPath(); c.arc(f.x, f.y, r, 0, 6.3); c.fill();
     return true;
   });
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
@@ -704,9 +723,15 @@ function castPlace(view) {
   const el = sel ? document.querySelector(sel) : null;
   const box = el?.getBoundingClientRect();
   if (box && box.width > 120 && box.height > 200) {
-    const ground = Math.min(box.bottom, h) - 16;
+    // A note at the foot of the stage (marked data-stage-foot) is not stood on: the ground is just above it.
+    // With no such note, nothing changes.
+    const foot = el.querySelector('[data-stage-foot]');
+    const footBox = foot ? foot.getBoundingClientRect() : null;
+    const ground = Math.min(box.bottom, h, footBox && footBox.height ? footBox.top + 8 : Infinity) - 16;
     // The space under the last thing in the stage (its menu items) is what's free.
-    const used = el.lastElementChild ? el.lastElementChild.getBoundingClientRect().bottom : box.top;
+    let last = el.lastElementChild;
+    while (last && (last === foot || !last.getBoundingClientRect().height)) last = last.previousElementSibling;
+    const used = last ? last.getBoundingClientRect().bottom : box.top;
     const room = ground - used - 8;
     const s = Math.min(1.35, Math.max(0.9, box.width / 180), room / 118);
     return { s, ground, mid: box.left + box.width / 2, left: box.left + 46 * s, right: box.right - 46 * s, top: used + 20, fits: s >= 0.5, staged: true };
@@ -803,7 +828,7 @@ function drawCast(view, dt) {
 }
 
 class SeasonalBackdrop extends HTMLElement {
-  static get observedAttributes() { return ['theme', 'scheme', 'motion', 'only', 'characters', 'character-scale', 'zoom', 'stage', 'colors', 'angle', 'accent', 'fps', 'lite']; }
+  static get observedAttributes() { return ['theme', 'scheme', 'motion', 'only', 'characters', 'character-scale', 'zoom', 'stage', 'colors', 'angle', 'accent', 'fps', 'lite', 'fireworks', 'body']; }
 
   connectedCallback() {
     if (!this.shadowRoot) {
@@ -954,6 +979,7 @@ class SeasonalBackdrop extends HTMLElement {
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
 
   frame(dt) {
+    this.frames = (this.frames || 0) + 1; // counted so the app's settings can say whether the scene is moving
     const c = this.ctx, { w, h } = this;
     c.clearRect(0, 0, w, h);
     this.t = (this.t || 0) + dt;

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0
+
+A redesign of every page. Nothing you've entered changes.
+
+- Dashboard: it opens on the Ledger forecast, one card with what's left before payday, a balance line and a status sentence. Blocks can be shown, hidden and dragged into your own order on every device ("Customize this page"). Every device starts on the new layout.
+- Drag by six dots wherever a list has an order: dashboard blocks, budget categories, accounts, savings goals, and debts.
+- Debt: "Pay off" chooses the order the plan follows (smallest balance, highest rate, or your own).
+- Row actions behind "⋯" everywhere; Ledger's own confirm pop-ups; Undo when removing a goal, holding, hand-kept account or category.
+- Amber for over budget; red only for below zero and Remove.
+- Settings in groups, with switches on rows; Taxes reordered; a shorter setup guide and tour; empty pages that say what belongs there.
+- A bill with no saved pay link shows the company's website when Ledger already knows it for the bill's logo. Worked out in the page; nothing is sent.
+- Holiday scenes: choose which holidays show (Settings, Look). A new copy starts with none checked; existing copies keep all eight. A greeting replaces the characters in the app, fireworks are softer, and one box says whether the scene is moving.
+- Team Themes: a team's own settings in a panel; uploaded logos are cut out more cleanly; logo previews are fetched by the Ledger server, so the picture site never sees the person's device (the page's content rule no longer allows those sites).
+- Your Own Photo: the framing tool is named, and its preview shows the dim and blur.
+- With AI on, names of people, employers, accounts and banks are always swapped for labels before anything is sent. The switch for it is gone.
+- License: from this version Ledger is under the Apache License 2.0 (it was MIT). The code is as open as before; the name Ledger, its logo and the CFO owl are not part of the license (see `TRADEMARKS.md`).
+- Eight small font files are bundled for the holiday greetings (SIL Open Font License and Apache 2.0; licenses beside them in `public/fonts`).
+
+## 0.1.43
+
+- An Apple Pay report can carry the moment the purchase happened, so one sent later is dated correctly.
+- Drag a picture of a receipt onto Ledger, anywhere in the app, and it goes straight to the reader.
+- Groundwork for the phone app: its own lock can be switched on and off from Settings, "App Preferences"
+  (shown only inside the app). The same section serves a Mac app: its lock, and a figure in the menu bar.
+- Groundwork for a Mac app that keeps Ledger on the Mac itself: when it is started that way, Ledger answers only to its own app.
+- The setup guide is shorter and clearer: a brief bank step with a link to check whether your bank is covered, plainer side income and tax steps (the tax section can be switched off there), and a new optional step, "Your CFO", for adding an Anthropic key.
+- The dashboard's text sizes, corners and spacing are tidied onto one scale. A small change to look at; the first step of a dashboard you will be able to arrange yourself.
+- The logo's line now breaks where the g's tail passes through it, and the home-screen icon is the two bars and the L, which reads at small sizes where the full word could not. (An icon already on a home screen stays as it was until the app is removed and added again.)
+
 ## 0.1.42
 
 - For a side gig paid by booked classes: "Class verification" on the class goal card. Paste your payment

@@ -117,7 +117,19 @@ export function installTeam(app) {
     const url = webAddress(req.query.url);
     if (!url) return res.status(400).json({ error: "Enter the team's or school's website, such as school.org." });
     let page;
-    try { page = await guardedGet(url, { most: 4_000_000, accept: 'text/html,*/*' }); } catch (e) { return res.status(502).json({ error: e.message }); }
+    try { page = await guardedGet(url, { most: 4_000_000, accept: 'text/html,*/*' }); } catch (e) {
+      // Many sites answer only at "www." and refuse the bare name: try that once before giving up.
+      // It goes through the same guarded fetch, so the same address rules apply.
+      const again = !/^www\./i.test(url.hostname) ? webAddress(`${url.protocol}//www.${url.host}${url.pathname}${url.search}`) : null;
+      if (!again) return res.status(502).json({ error: e.message });
+      try { page = await guardedGet(again, { most: 4_000_000, accept: 'text/html,*/*' }); } catch { return res.status(502).json({ error: e.message }); }
+    }
+    // Some sites answer the bare name with a placeholder ("Coming Soon", a parked page) and keep the real
+    // site at "www.": when the page looks like one, the www address is tried, and used if it has more to it.
+    if (!/^www\./i.test(url.hostname) && (page.body.length < 6000 || /<title[^>]*>[^<]*(coming soon|under construction|parked|default page|welcome to nginx)/i.test(page.body.toString('utf8')))) {
+      const www = webAddress(`${url.protocol}//www.${url.host}${url.pathname}${url.search}`);
+      if (www) { try { const other = await guardedGet(www, { most: 4_000_000, accept: 'text/html,*/*' }); if (other.body.length > page.body.length) page = other; } catch { /* the first page stands */ } }
+    }
     const html = page.body.toString('utf8');
     const attr = (tag, name) => new RegExp(`${name}\\s*=\\s*["']([^"']+)["']`, 'i').exec(tag)?.[1] || '';
     const metas = html.match(/<meta\b[^>]*>/gi) || [];
@@ -192,6 +204,9 @@ export function installTeam(app) {
       if (!pic.ok || !/^image\/(png|jpeg|webp|gif)$/.test(type)) return res.status(404).json({ error: 'That logo could not be fetched. Try another, or upload one instead.' });
       const bytes = Buffer.from(await pic.arrayBuffer());
       if (bytes.length > 3 * 1024 * 1024) return res.status(404).json({ error: 'That picture is too large. Upload a smaller logo instead.' });
+      // With raw=1 the picture itself is sent, for the previews in the list of teams found: the Ledger
+      // server fetches it, so the picture site never sees the person's own device.
+      if (req.query.raw) { res.setHeader('Content-Type', type); res.setHeader('Cache-Control', 'private, max-age=86400'); return res.end(bytes); }
       res.json({ type, data: bytes.toString('base64') });
     } catch { res.status(502).json({ error: "That logo couldn't be fetched just now. Try again in a minute, or upload one instead." }); }
   });

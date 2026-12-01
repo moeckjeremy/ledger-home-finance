@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { setPage } from '../base';
 import { celebrate, noteQuietly, once } from '../celebrate';
 import { api, cents, duration, money, monthsFromNow, useData, useGig } from '../lib';
-import { Fold, Logo, NumField, Skeleton } from '../ui';
+import { Fold, Logo, NumField, Skeleton, sure, More, offerUndo, Empty } from '../ui';
 import { DebtGraph, DebtsTogether } from './DebtGraphs';
 import { StatementReader } from './Statements';
 
@@ -168,10 +168,93 @@ function PaidSoFar({ d }: { d: any }) {
   );
 }
 
+/**
+ * "Pay off": which order the plan follows. Smallest balance first, highest rate first, or the household's
+ * own. Under it, one plain line of what the choice costs or saves: figures, never a verdict.
+ */
+function PayOff({ p, onPick, error }: { p: any; onPick: (mode: string) => void; error: string }) {
+  const c = p.compare, mode: string = p.mode || 'smallest';
+  // The how-to line is only for someone who hasn't moved a debt on this device yet.
+  let moved = false;
+  try { moved = localStorage.getItem('ledger-debt-moved') === '1'; } catch { moved = false; }
+  const names: Record<string, string> = { smallest: 'Smallest balance', rate: 'Highest rate', own: 'My order' };
+  const gap = (x: any, y: any) => {
+    const dm = x.months != null && y.months != null ? x.months - y.months : null, di = Math.round((x.interest || 0) - (y.interest || 0));
+    return `debt-free ${dm == null || dm === 0 ? 'in the same month' : `${duration(Math.abs(dm))} ${dm < 0 ? 'sooner' : 'later'}`}, with ${money(Math.abs(di))} ${di <= 0 ? 'less' : 'more'} interest`;
+  };
+  const same = (x: any, y: any) => x.months === y.months && Math.round(x.interest || 0) === Math.round(y.interest || 0);
+  const line = mode === 'smallest'
+    ? (c.same ? 'Your smallest debt also has the highest rate, so both orders come out the same.' : `Highest rate first would be ${gap(c.rate, c.smallest)}. Smallest first clears your first debt sooner.`)
+    : same(c.chosen, c.smallest) ? 'This order comes out the same as smallest balance first.'
+    : `Against smallest balance first: ${gap(c.chosen, c.smallest)}.`;
+  return (
+    <div className="pay-off" data-go="pay-off">
+      <div className="pay-off-row">
+        <span className="pay-off-label" id="pay-off-label">Pay off</span>
+        <div className="seg" role="group" aria-labelledby="pay-off-label">
+          {['smallest', 'rate', 'own'].map((m) => <button key={m} type="button" aria-pressed={mode === m} className={mode === m ? 'on' : ''} onClick={() => { if (mode !== m) onPick(m); }}>{names[m]}</button>)}
+        </div>
+      </div>
+      <small>{line}{mode === 'own' && !moved && ' Drag a debt by the dots at the start of its row to move it.'}</small>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export default function Debt() {
+  // Each debt is one row; its boxes and fine print open with Edit (the redesign).
+  const [openDebt, setOpenDebt] = useState<Set<number>>(new Set());
+  const flipDebt = (id: number) => setOpenDebt((was) => { const next = new Set(was); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const gig = useGig();
   const { data: p, error, reload } = useData('/api/debts');
   const [adding, setAdding] = useState(false);
+  // "Pay off": the order the plan follows. The household's choice, kept on the server.
+  const [orderErr, setOrderErr] = useState('');
+  const payOff = async (mode: string) => { setOrderErr(''); try { await api('/api/debts/order', { method: 'PUT', body: { mode } }); reload(); } catch (x: any) { setOrderErr(x.message); } };
+  // "My order" by dragging: the grip at the start of a row. While a row is held, `drag` says how far it
+  // has moved and where it would land; letting go saves the whole order at once.
+  const [drag, setDrag] = useState<null | { id: number; from: number; to: number; dy: number; h: number }>(null);
+  const dragInfo = useRef<null | { startY: number; scroller: Element | null; startScroll: number; mids: number[]; center: number; ids: number[] }>(null);
+  const startDrag = (e: React.PointerEvent, id: number, ids: number[]) => {
+    if (e.button) return;
+    const row = (e.currentTarget as HTMLElement).closest('.debt') as HTMLElement | null, list = row?.parentElement;
+    if (!row || !list) return;
+    const rows = ids.map((i) => list.querySelector(`[data-debt="${i}"]`) as HTMLElement | null);
+    if (rows.some((r) => !r)) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    let sc: Element | null = row.parentElement;
+    while (sc && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 4)) sc = sc.parentElement;
+    sc = sc || document.scrollingElement;
+    const rects = rows.map((r) => r!.getBoundingClientRect()), from = ids.indexOf(id);
+    dragInfo.current = { startY: e.clientY, scroller: sc, startScroll: sc ? sc.scrollTop : 0, mids: rects.map((r) => r.top + r.height / 2), center: rects[from].top + rects[from].height / 2, ids };
+    setDrag({ id, from, to: from, dy: 0, h: rects[from].height });
+  };
+  const moveDrag = (e: React.PointerEvent) => {
+    const g = dragInfo.current;
+    if (!g || !drag) return;
+    // Near the top or foot of the screen the page moves along, so a long list can be crossed in one go.
+    if (g.scroller) { if (e.clientY < 90) g.scroller.scrollTop -= 14; else if (e.clientY > innerHeight - 90) g.scroller.scrollTop += 14; }
+    const dy = e.clientY - g.startY + ((g.scroller ? g.scroller.scrollTop : 0) - g.startScroll), at = g.center + dy;
+    let to = 0;
+    g.mids.forEach((m, i) => { if (i !== drag.from && (i < drag.from ? m < at - drag.h / 2 + 1 : m <= at + drag.h / 2 - 1)) to++; });
+    setDrag({ ...drag, dy, to });
+  };
+  const endDrag = async (cancel?: boolean) => {
+    const g = dragInfo.current, d = drag;
+    dragInfo.current = null; setDrag(null);
+    if (!g || !d || cancel || d.to === d.from) return;
+    const ids = g.ids.slice(); ids.splice(d.to, 0, ids.splice(d.from, 1)[0]);
+    setOrderErr('');
+    try { await api('/api/debts/order', { method: 'PUT', body: { mode: 'own', ids } }); reload(); } catch (x: any) { setOrderErr(x.message); }
+  };
+  const dragStyle = (id: number, i: number): React.CSSProperties | undefined => {
+    if (!drag) return undefined;
+    if (id === drag.id) return { transform: `translateY(${drag.dy}px) scale(1.02)`, zIndex: 3, position: 'relative' };
+    const shift = i > drag.from && i <= drag.to ? -drag.h : i < drag.from && i >= drag.to ? drag.h : 0;
+    return { transform: `translateY(${shift}px)`, transition: 'transform 0.16s ease' };
+  };
+  const moveDebt = async (id: number, dir: 'up' | 'down') => { setOrderErr(''); try { localStorage.setItem('ledger-debt-moved', '1'); } catch { /* private window */ } try { await api(`/api/debts/${id}/move`, { method: 'POST', body: { dir } }); reload(); } catch (x: any) { setOrderErr(x.message); } };
   // The debt whose graph is open in a pop-up.
   const [graph, setGraph] = useState<number | null>(null);
   // Reading a batch of statements, in a pop-up.
@@ -201,9 +284,8 @@ export default function Debt() {
   const saveSetting = (key: string) => async (v: string) => { await api('/api/settings', { method: 'PUT', body: { [key]: v } }); reload(); };
   const saveDebt = (id: number, key: string) => async (v: string) => { await api(`/api/accounts/${id}`, { method: 'PATCH', body: { [key]: v } }); reload(); };
   const remove = async (d: any) => {
-    if (!confirm(`Remove ${d.name}? This can't be undone.`)) return;
-    await api(`/api/accounts/${d.id}`, { method: 'DELETE' });
-    reload();
+    try { const r = await api(`/api/accounts/${d.id}`, { method: 'DELETE' }); reload(); offerUndo(`${d.name} removed.`, r.undo); }
+    catch (e: any) { alert(e.message); }
   };
 
   const target = p.debts.filter((d: any) => d.status === 'ok' && d.order).sort((a: any, b: any) => a.order - b.order)[0];
@@ -226,76 +308,18 @@ export default function Debt() {
         <div className="tile"><div className="label">Interest saved</div><div className="value">{money(t.interestSaved)}</div><div className="sub">{t.interestSavedAtLeast ? 'or more, versus minimums only' : 'versus minimums only'}</div></div>
       </section>
 
-      <div className="cols">
-        <section className="card">
-          <div className="card-head"><h2>Excess money each month</h2></div>
-          <div className="row"><span className="grow">Typical income<small>Average of the last 3 full months</small></span><span className="num">{money(x.income)}</span></div>
-          <div className="row"><span className="grow">Monthly budget</span><span className="num">-{money(x.budget)}</span></div>
-          {gig.on && <div className="row"><span className="grow">Set aside for {gig.name} taxes<small>From the Taxes page</small></span><span className="num">-{money(x.taxSetAside)}</span></div>}
-          <div className="row">
-            <span className="grow">Credit card minimums<small>{x.minsInBudget ? 'Already counted in your budget' : 'Loan and mortgage payments are already in your budget'}</small></span>
-            <span className="num">{x.minsInBudget ? money(0) : `-${money(x.minimums)}`}</span>
-          </div>
-          <div className="row total"><span className="grow">Excess</span><span className={`num ${x.amount >= 0 ? 'good' : 'bad'}`}>{x.amount < 0 ? '-' : ''}{money(Math.abs(x.amount))}</span></div>
-          <label className="check">
-            <input type="checkbox" checked={x.minsInBudget} onChange={(e) => saveSetting('mins_in_budget')(e.target.checked ? '1' : '0')} />
-            My budget already includes credit card payments
-          </label>
-        </section>
-
-        <section className="card">
-          <div className="card-head"><h2>Where to put it</h2></div>
-          <NumField
-            label="Extra toward debt each month" value={p.usingExcess ? '' : p.extra} allowBlank step={25}
-            placeholder={`${Math.round(p.extra)} (your excess)`} onSave={saveSetting('extra_payment')}
-            hint={p.usingExcess ? 'Using your full excess. Type a different amount to plan with less.' : 'Clear the box to use your full excess again.'}
-          />
-          {x.amount < 0 && p.usingExcess && <p className="sub">Your budget and minimums are more than your typical income, so there's nothing extra to apply right now.</p>}
-          {target ? (
-            <div className="advice">
-              <p>
-                {p.extra + target.min_payment >= target.balance ? (
-                  <><b>Pay off {target.name} this month.</b> Its {cents(target.balance)} balance is your smallest, and your {money(p.extra)} extra covers it{next ? `, with the rest going to ${next.name}` : ''}.</>
-                ) : (
-                  <><b>Put {money(p.extra)} on {target.name}</b> on top of its {money(target.min_payment)} minimum. It's your smallest balance at {cents(target.balance)}, so it goes first.</>
-                )}
-              </p>
-              <p>
-                It would be paid off in <b>{monthsFromNow(target.planMonths)}</b> ({duration(target.planMonths)})
-                {target.minMonths ? <>, not {monthsFromNow(target.minMonths)} on minimums alone</> : null}.
-              </p>
-              {next && <p>Then roll that whole payment into <b>{next.name}</b>, which would be gone by <b>{monthsFromNow(next.planMonths)}</b>.</p>}
-              {mortgage && t.debtFreeMonths != null && mortgage.planMonths && (
-                <p>After that, {money(mortgage.rollover)} a month extra on the mortgage would finish it in <b>{monthsFromNow(mortgage.planMonths)}</b>{mortgage.minMonths ? <>, {duration(mortgage.minMonths - mortgage.planMonths)} early</> : null}.</p>
-              )}
-            </div>
-          ) : (
-            <p className="sub">Add a rate and payment to your debts below to get a recommendation.</p>
-          )}
-          <small>This follows the debt snowball: smallest balance first, regardless of interest rate, with the mortgage last.</small>
-        </section>
-      </div>
-
-      <Fold id="debt-graph" title="Your debts over time" note="A graph of everything you owe, heading to zero">
-        <DebtsTogether />
-      </Fold>
-      <Fold id="debt-try" title="Try a different plan" note="Two payoff orders side by side, and what an extra amount would do">
-        <PlanTry plan={p} />
-      </Fold>
-      {graph != null && <DebtGraph id={graph} onClose={() => setGraph(null)} onUpload={() => { setReadFor(graph); setGraph(null); setReading(true); }} />}
-      {reading && <StatementReader forAccount={readFor ?? undefined} onClose={() => { setReading(false); if (readFor != null) { setGraph(readFor); setReadFor(null); } }} onSaved={reload} />}
-
       <section className="card">
         <div className="card-head">
           <h2>Your debts</h2>
-          <span className="add-actions" style={{ margin: 0 }}>
+          {/* With no debts yet the empty state below carries these two buttons, so they aren't said twice. */}
+          {p.debts.length > 0 && <span className="add-actions" style={{ margin: 0 }}>
             <button data-news="upload-debt" onClick={() => setReading(true)}>Upload debt</button>
             {!adding && <button onClick={() => setAdding(true)}>Add a debt by hand</button>}
-          </span>
+          </span>}
         </div>
-        {/* Snowball order: smallest balance first, then anything still missing its rate or payment, the mortgage, and what's paid off. */}
+        {p.compare?.count > 1 && <PayOff p={p} onPick={payOff} error={orderErr} />}
         {[
-          { type: 'order', title: 'Payoff order: smallest balance first', items: p.debts.filter((d: any) => d.order).sort((x: any, y: any) => x.order - y.order) },
+          { type: 'order', title: `Payoff order: ${p.mode === 'rate' ? 'highest rate first' : p.mode === 'own' ? 'your own' : 'smallest balance first'}`, items: p.debts.filter((d: any) => d.order).sort((x: any, y: any) => x.order - y.order) },
           { type: 'missing', title: 'Need a rate and payment to join the plan', items: p.debts.filter((d: any) => d.status === 'missing').sort((x: any, y: any) => x.balance - y.balance) },
           { type: 'minimum', title: 'Paying the regular payment only', items: p.debts.filter((d: any) => d.status === 'ok' && !d.order && d.min_only) },
           { type: 'full', title: 'Paid in full every month', items: p.debts.filter((d: any) => d.status === 'full') },
@@ -307,19 +331,41 @@ export default function Debt() {
           return (
             <div key={g.type}>
               <div className="group-head"><span>{g.title}</span><span className="num">{cents(items.reduce((a: number, d: any) => a + d.balance, 0))}</span></div>
-              {items.map((d: any) => (
-                <div key={d.id} className="debt">
-                  <div className="debt-main">
-                    <Logo edit as={`account ${d.id}`} also={[d.name, `${d.name} payment`]} name={`${d.institution} ${d.name}`} fallback={d.order ?? '·'} />
+              {items.map((d: any, i: number) => (
+                <div key={d.id} data-debt={d.id} style={g.type === 'order' ? dragStyle(d.id, i) : undefined} className={`debt ${openDebt.has(d.id) || d.status === 'missing' ? 'open' : ''} ${drag?.id === d.id ? 'held' : ''} ${g.type === 'order' && p.mode === 'own' && items.length > 1 ? 'grippy' : ''}`}>
+                  <div className="debt-main" role="button" tabIndex={0} aria-expanded={openDebt.has(d.id) || d.status === 'missing'}
+                    onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input, select, a')) flipDebt(d.id); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) flipDebt(d.id); }}>
+                    {g.type === 'order' && p.mode === 'own' && items.length > 1 && (
+                      <button type="button" className="debt-grip" aria-label={`Move ${d.name}: drag, or use the up and down arrow keys`} title="Drag to move"
+                        onPointerDown={(e) => startDrag(e, d.id, items.map((x: any) => x.id))} onPointerMove={moveDrag} onPointerUp={() => endDrag()} onPointerCancel={() => endDrag(true)}
+                        onKeyDown={(e) => { if (e.key === 'ArrowUp' && d.order > 1) { e.preventDefault(); moveDebt(d.id, 'up'); } else if (e.key === 'ArrowDown' && d.order < items.length) { e.preventDefault(); moveDebt(d.id, 'down'); } }}>
+                        <svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.5" /><circle cx="9" cy="3" r="1.5" /><circle cx="3" cy="9" r="1.5" /><circle cx="9" cy="9" r="1.5" /><circle cx="3" cy="15" r="1.5" /><circle cx="9" cy="15" r="1.5" /></g></svg>
+                      </button>
+                    )}
+                    {d.order ? <span className="debt-n" aria-label={`Number ${d.order} in the payoff order`}>{d.order}</span> : null}
+                    <Logo edit as={`account ${d.id}`} also={[d.name, `${d.name} payment`]} name={`${d.institution} ${d.name}`} fallback="·" />
                     <span className="grow">
                       {d.name}
                       <small>
                         {d.institution} · {GROUPS.find((t) => t.type === d.type)?.title.replace(/s$/, '') ?? 'Loan'}
-                        {d.order ? ` · pay off ${d.order === 1 ? 'first' : d.order === 2 ? 'second' : `number ${d.order}`}` : d.min_only || d.status === 'full' ? ' · left out of the payoff order' : d.type === 'mortgage' ? ' · pay off last' : ''}
-                        {d.manual ? <> · <button className="link" onClick={() => remove(d)}>Remove</button></> : null}
+                        {d.order ? '' : d.min_only || d.status === 'full' ? ' · left out of the payoff order' : d.type === 'mortgage' ? ' · pay off last' : ''}
                       </small>
                     </span>
+                    {/* The row says the three things worth a glance; the boxes and the fine print are behind Edit. */}
+                    <span className="debt-sum">
+                      <span>{d.apr ? `${d.apr}%` : 'No rate yet'}</span>
+                      <small>{d.status === 'paid' ? 'Paid off' : d.status === 'full' ? 'Cleared monthly' : d.status === 'ok' && d.planMonths ? `Paid off ${monthsFromNow(d.planMonths)}` : d.status === 'ok' ? 'Payment too low' : 'Needs a payment'}</small>
+                    </span>
                     <span className="num debt-bal">{cents(d.balance)}</span>
+                    <More name={d.name} sub={cents(d.balance)} items={() => [
+                      { label: openDebt.has(d.id) ? 'Close' : 'Edit', hint: 'Rate, payment and the extra you add', run: () => flipDebt(d.id) },
+                      d.order > 1 && { label: 'Move up', hint: 'Pay it off sooner. Switches to your own order.', run: () => moveDebt(d.id, 'up') },
+                      d.order && d.order < (p.compare?.count || 0) && { label: 'Move down', hint: 'Pay it off later. Switches to your own order.', run: () => moveDebt(d.id, 'down') },
+                      d.balance > 0 && { label: 'Show its graph', run: () => setGraph(d.id) },
+                      { label: 'Upload a statement', run: () => { setReadFor(d.id); setReading(true); } },
+                      d.manual && { label: 'Remove', danger: true, run: () => remove(d) },
+                    ]} />
                   </div>
                   <div className="debt-fields">
                     {d.manual ? <NumField label="Balance" value={d.balance} step={0.01} onSave={saveDebt(d.id, 'balance')} /> : null}
@@ -356,8 +402,66 @@ export default function Debt() {
             </div>
           );
         })}
-        {p.debts.length === 0 && <p className="sub">No debts yet. Add one to see a payoff plan.</p>}
+        {p.debts.length === 0 && <Empty icon="💳" action={{ label: 'Add a debt by hand', run: () => setAdding(true) }} quiet={{ label: 'Upload debt', run: () => setReading(true) }}>Cards and loans show up here with a payoff plan.</Empty>}
       </section>
+
+      <div className="stack">
+        <section className="card">
+          <div className="card-head"><h2>Where to put it</h2></div>
+          <NumField
+            label="Extra toward debt each month" value={p.usingExcess ? '' : p.extra} allowBlank step={25}
+            placeholder={`${Math.round(p.extra)} (your excess)`} onSave={saveSetting('extra_payment')}
+            hint={p.usingExcess ? 'Using your full excess. Type a different amount to plan with less.' : 'Clear the box to use your full excess again.'}
+          />
+          {x.amount < 0 && p.usingExcess && <p className="sub">Your budget and minimums are more than your typical income, so there's nothing extra to apply right now.</p>}
+          {target ? (
+            <div className="advice">
+              <p>
+                {p.extra + target.min_payment >= target.balance ? (
+                  <><b>Pay off {target.name} this month.</b> Its {cents(target.balance)} balance is your smallest, and your {money(p.extra)} extra covers it{next ? `, with the rest going to ${next.name}` : ''}.</>
+                ) : (
+                  <><b>Put {money(p.extra)} on {target.name}</b> on top of its {money(target.min_payment)} minimum. It's your smallest balance at {cents(target.balance)}, so it goes first.</>
+                )}
+              </p>
+              <p>
+                It would be paid off in <b>{monthsFromNow(target.planMonths)}</b> ({duration(target.planMonths)})
+                {target.minMonths ? <>, not {monthsFromNow(target.minMonths)} on minimums alone</> : null}.
+              </p>
+              {next && <p>Then roll that whole payment into <b>{next.name}</b>, which would be gone by <b>{monthsFromNow(next.planMonths)}</b>.</p>}
+              {mortgage && t.debtFreeMonths != null && mortgage.planMonths && (
+                <p>After that, {money(mortgage.rollover)} a month extra on the mortgage would finish it in <b>{monthsFromNow(mortgage.planMonths)}</b>{mortgage.minMonths ? <>, {duration(mortgage.minMonths - mortgage.planMonths)} early</> : null}.</p>
+              )}
+            </div>
+          ) : (
+            <p className="sub">Add a rate and payment to your debts below to get a recommendation.</p>
+          )}
+          <small>{p.mode === 'rate' ? 'This follows highest rate first (the debt avalanche), with the mortgage last.' : p.mode === 'own' ? 'This follows the order you set, with the mortgage last.' : 'This follows the debt snowball: smallest balance first, regardless of interest rate, with the mortgage last.'} Change it with "Pay off" above your debts.</small>
+        </section>
+      </div>
+
+      <Fold id="debt-graph" title="Your debts over time" note="A graph of everything you owe, heading to zero">
+        <DebtsTogether />
+      </Fold>
+      <Fold id="debt-try" title="Try a different plan" note="Two payoff orders side by side, and what an extra amount would do">
+        <PlanTry plan={p} />
+      </Fold>
+      <Fold id="debt-excess" title="Excess money each month" note={`${x.amount < 0 ? '-' : ''}${money(Math.abs(x.amount))}: how the extra you could put toward debt is worked out`}>
+          <div className="row"><span className="grow">Typical income<small>Average of the last 3 full months</small></span><span className="num">{money(x.income)}</span></div>
+          <div className="row"><span className="grow">Monthly budget</span><span className="num">-{money(x.budget)}</span></div>
+          {gig.on && <div className="row"><span className="grow">Set aside for {gig.name} taxes<small>From the Taxes page</small></span><span className="num">-{money(x.taxSetAside)}</span></div>}
+          <div className="row">
+            <span className="grow">Credit card minimums<small>{x.minsInBudget ? 'Already counted in your budget' : 'Loan and mortgage payments are already in your budget'}</small></span>
+            <span className="num">{x.minsInBudget ? money(0) : `-${money(x.minimums)}`}</span>
+          </div>
+          <div className="row total"><span className="grow">Excess</span><span className={`num ${x.amount >= 0 ? 'good' : 'bad'}`}>{x.amount < 0 ? '-' : ''}{money(Math.abs(x.amount))}</span></div>
+          <label className="check">
+            <input type="checkbox" checked={x.minsInBudget} onChange={(e) => saveSetting('mins_in_budget')(e.target.checked ? '1' : '0')} />
+            My budget already includes credit card payments
+          </label>
+      </Fold>
+      {graph != null && <DebtGraph id={graph} onClose={() => setGraph(null)} onUpload={() => { setReadFor(graph); setGraph(null); setReading(true); }} />}
+      {reading && <StatementReader forAccount={readFor ?? undefined} onClose={() => { setReading(false); if (readFor != null) { setGraph(readFor); setReadFor(null); } }} onSaved={reload} />}
+
 
       {adding && <AddDebt onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       <p className="fine">Payoff dates are estimates. They assume fixed rates, no new charges, and the same payment every month.</p>

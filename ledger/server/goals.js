@@ -13,6 +13,7 @@
 // page says is owed, worked out afresh each time, so the goal moves as income and withholding do.
 // The figure comes from server/index.js through setTaxTarget (this file can't import that one).
 import { db, iso } from './db.js';
+import { keepForUndo } from './undo.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS goals (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '🎯', target REAL NOT NULL,
@@ -123,7 +124,8 @@ export function installGoals(app) {
   });
 
   app.delete('/api/goals/:id', (req, res) => {
+    const row = db.prepare('SELECT * FROM goals WHERE id = ?').get(Number(req.params.id));
     db.prepare('DELETE FROM goals WHERE id = ?').run(Number(req.params.id));
-    res.json(answer());
+    res.json({ ...answer(), ...(row ? { undo: keepForUndo(row.name, [{ table: 'goals', row }]), label: row.name } : {}) });
   });
 }

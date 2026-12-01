@@ -70,6 +70,18 @@ Every figure in these pictures is made up: it is the sample household a new copy
 Ledger began as one family's replacement for a paid budgeting app and grew from there. It is a
 personal project, shared as it is. It is not a product, and nobody is on call for it.
 
+## What Ledger is for
+
+**Your household's money, on something you own.** Ledger lives where you choose, never on a
+company's computers, and it should be easy enough that nobody needs a manual. Five rules decide
+what goes into it:
+
+1. **You own the data.** It is stored on a device or server that belongs to your household. There is no account with Ledger.
+2. **Off until you turn it on.** Anything that reaches the internet (bank sync, AI, logos, a home's value) is a switch you flip, with a plain sentence saying what is sent and to whom.
+3. **Modular.** Taxes, side income, allowances, investments, AI: each can be ignored or switched off without leaving a hole.
+4. **Clear before clever.** The answer first, the explanation tucked away.
+5. **It records, it never acts.** Ledger shows and tracks. It does not move money, and it does not tell you what to claim or invest in.
+
 ## What it does
 
 - **Dashboard**: what is left before payday, what is in checking now, spending against budget.
@@ -216,4 +228,4 @@ features. It is not made, endorsed or supported by Anthropic.
 
 ## License
 
-MIT. See `LICENSE`. Free to use, change and share; it comes with no warranty.
+Apache License 2.0. See `LICENSE` and `NOTICE`. Free to use, change and share; it comes with no warranty. The name Ledger, its logo and the CFO owl are not part of the license: see `TRADEMARKS.md`. Versions through 0.1.42 were published under MIT.

@@ -23,7 +23,13 @@ document.documentElement.style.setProperty('--page-fade', `${Number(read('ledger
 backdrop.setAttribute('stage', '.sidebar');
 backdrop.setAttribute('motion', read('ledger-backdrop-motion', 'on'));
 const phone = matchMedia('(max-width: 760px)').matches;
-backdrop.setAttribute('characters', read('ledger-backdrop-characters', 'on') === 'off' ? 'off' : phone ? 'fireworks' : 'on');
+// The drawn characters are no longer asked for in the app: a greeting stands at the foot of the side menu instead
+// (src/Greeting.tsx). Fireworks, which are behind the page, stay with the same switch.
+backdrop.setAttribute('characters', read('ledger-backdrop-characters', 'on') === 'off' ? 'off' : 'fireworks');
+// Fireworks stay (his word, 2026-11-30), set high in the sky and softened so they sit behind the cards quietly.
+backdrop.setAttribute('fireworks', 'soft');
+// The sun or moon sits level with the page's title, in the open band beside it, on a computer (his word, 2026-11-30: "Yes, app only").
+backdrop.setAttribute('body', '.topbar');
 document.body.prepend(backdrop);
 // The backdrop, colors and typeface chosen in Settings, "Appearance".
 // A device that has never chosen starts with this copy's own default, which the server gives
@@ -56,6 +62,15 @@ addEventListener('pointerdown', (e) => {
   const hit = (e.target as HTMLElement | null)?.closest?.('.pmenu-btn, .pmenu-sheet a, .pmenu-mid, .fab, .fab-menu a, .fab-menu button, .fab-menu label, .sheet button');
   if (hit) { try { app.postMessage({ type: 'haptic', kind: hit.matches('.pmenu-btn, .fab') ? 'medium' : 'select' }); } catch { /* not in the app */ } }
 }, { passive: true });
+// The same small tap when something is saved or added: the main button of a form or card (Save, Add, Record it,
+// Save all, Connect). It is asked for on the click itself, so a disabled button or a press that slides off asks
+// for nothing. Only inside the iPhone app; a Mac has nothing to tap with.
+addEventListener('click', (e) => {
+  const app = (window as any).webkit?.messageHandlers?.ledger;
+  if (!app || !(window as any).ledgerApp || (window as any).ledgerApp.mac) return;
+  const hit = (e.target as HTMLElement | null)?.closest?.('button.primary, button[type="submit"]') as HTMLButtonElement | null;
+  if (hit && !hit.disabled && !hit.closest('.tour-card, .fab-menu, .pmenu')) { try { app.postMessage({ type: 'haptic', kind: 'light' }); } catch { /* not in the app */ } }
+}, { capture: true, passive: true });
 addEventListener('pointerdown', () => {
   const now = Date.now();
   if (now - touchedAt < 2000) return;
@@ -79,7 +94,7 @@ document.addEventListener('change', (e) => { if ((e.target as HTMLElement | null
 // you're typing in a box or have a window open, and at most once a minute in case something goes wrong.
 let loadedBuild = '', updateWaiting = false;
 // (ledgerBusyUntil: set while the phone's camera is open for "Take a photo", so a reload can't throw the picture away.)
-const midTask = () => Date.now() < ((window as any).ledgerBusyUntil || 0) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || !!document.querySelector('.logo-dialog-overlay, .undo-toast, .about-overlay, .cfo-overlay.open, .setup, .tour-layer, .sheet-layer, .add-form, .bill-cal-test, .change-form, .value-how, .split-form, .statement-check, .outlook-edit, .holding-form, .add-account.open, .bill-rename, .logo-draw, .scan-rows, .other-review .add-actions');
+const midTask = () => Date.now() < ((window as any).ledgerBusyUntil || 0) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || !!document.querySelector('.ask-layer, .menu-layer, .logo-dialog-overlay, .undo-toast, .about-overlay, .cfo-overlay.open, .setup, .tour-layer, .sheet-layer, .add-form, .bill-cal-test, .change-form, .value-how, .split-form, .statement-check, .outlook-edit, .holding-form, .add-account.open, .bill-rename, .logo-draw, .scan-rows, .other-review .add-actions');
 const takeUpdate = () => {
   if (!updateWaiting || midTask()) return;
   try { const last = Number(sessionStorage.getItem('ledger-updated-at')) || 0; if (Date.now() - last < 60_000) return; sessionStorage.setItem('ledger-updated-at', String(Date.now())); } catch { /* private window: reload anyway */ }
@@ -121,4 +136,25 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(pr
     if (lit.matches('.strip-tile, .tile')) { lit.style.setProperty('--tx', `${((0.5 - y) * 5).toFixed(2)}deg`); lit.style.setProperty('--ty', `${((x - 0.5) * 6).toFixed(2)}deg`); }
   }, { passive: true });
   document.addEventListener('pointerleave', clear);
+}
+
+// On a phone, the Menu pill and the + button step aside while something is being typed: with the
+// keyboard up they would otherwise float in the middle of the screen, over what is being typed into.
+{
+  const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'file', 'range', 'color'].includes(el.type)));
+  addEventListener('focusin', (e) => { if (innerWidth <= 760 && typing(e.target)) document.documentElement.classList.add('typing'); });
+  // The buttons come back only once the keyboard has finished going away (the visible area is back to the
+  // window's height, or 0.9 seconds at most). Shown sooner, an iPhone leaves them stranded partway up the
+  // screen until the next scroll; a one-dot scroll nudge then makes it place them afresh.
+  addEventListener('focusout', () => {
+    const t0 = Date.now();
+    const back = () => {
+      if (typing(document.activeElement)) return;
+      const vv = (window as any).visualViewport;
+      if (vv && innerHeight - vv.height > 80 && Date.now() - t0 < 900) { setTimeout(back, 80); return; }
+      document.documentElement.classList.remove('typing');
+      if (innerWidth <= 760) { try { scrollBy(0, 1); scrollBy(0, -1); } catch { /* nothing to nudge */ } }
+    };
+    setTimeout(back, 60);
+  });
 }

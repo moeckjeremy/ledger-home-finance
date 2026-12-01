@@ -6,7 +6,7 @@ const NOT_US = 'not-us';
 import { StateMap } from '../StateMap';
 import { useEffect, useRef, useState } from 'react';
 import { api, cents, money, pct, useData } from '../lib';
-import { NumField, Skeleton, Fold, Modal, openFold, Tuck } from '../ui';
+import { NumField, Skeleton, Fold, Modal, openFold, Tuck, sure } from '../ui';
 import { FederalParts, TaxMore, TaxPack, WhereToFind } from './TaxMore';
 import { TaxHints } from './TaxHints';
 
@@ -32,7 +32,7 @@ export function HouseholdNames({ joint }: { joint: boolean }) {
   return <>{box('you', 'Your first name')}{joint && box('spouse', "Your spouse's first name")}</>;
 }
 
-// Where a payment is actually made: the governments' own sites, opened in a new tab. Ledger can't pay or see
+// Where a payment is actually made: the governments' own sites, opened. Ledger can't pay or see
 // a payment; the household types what it paid under "estimated payments made". (The owner, 2026-11-23.)
 // Checked that day: both IRS addresses answered, and atap.arkansas.gov redirected into its own site.
 const PAY_IRS = 'https://www.irs.gov/payments/direct-pay-with-bank-account';
@@ -87,7 +87,7 @@ export function StatePick({ value, onPick, label = 'Your state' }: { value: stri
     onPick(v);
   };
   return (
-    <label className="field"><span>{label}</span>
+    <label className="field" data-go="state-pick"><span>{label}</span>
       <select value={taxesOn ? value || '' : NOT_US} onChange={(e) => choose(e.target.value)}>
         {!value && taxesOn && <option value="">Choose your state…</option>}
         <option value={NOT_US}>Not in the United States</option>
@@ -125,7 +125,7 @@ function PayLinks({ year, arkansas = true, arkansasCanWait = false, state }: { y
         <button type="button" className="link" onClick={() => setSteps(true)}>Step by step</button>
       </div>
       <small>
-        These open the government's own sites in a new tab. At the IRS, choose "Estimated Tax" as the reason, Form 1040-ES, and tax year {year}; Direct Pay takes it from a bank account at no charge, and <a href={PAY_IRS_ALL} target="_blank" rel="noreferrer">the IRS lists its other ways to pay</a> (a card costs a fee).
+        These open the government's own sites. At the IRS, choose "Estimated Tax" as the reason, Form 1040-ES, and tax year {year}; Direct Pay takes it from a bank account at no charge, and <a href={PAY_IRS_ALL} target="_blank" rel="noreferrer">the IRS lists its other ways to pay</a> (a card costs a fee).
         {arkansas ? ` At Arkansas, choose to make a payment for individual income tax as an estimated payment.${arkansasCanWait ? " Arkansas doesn't require one before you file at this level, so paying ahead there is your choice." : ''}` : ''}{elsewhere ? ` For ${elsewhere}, estimated payments are made on its revenue department's own website; search for "${elsewhere} estimated income tax payment" and check the address ends in .gov.` : ''} Ledger can't make or see the payment: afterward, type what you paid under "estimated payments made" so it counts.
       </small>
     </div>
@@ -217,7 +217,7 @@ function PayCoverage({ c, onChange, onAdd }: { c: any; onChange: () => void; onA
   };
   const nameOf = (p: any) => p.name || (p.who === 'spouse' ? 'Your spouse' : 'You');
   const remove = (id: string) => async () => {
-    if (!window.confirm("Remove this pay stub? That job's pay and withholding come out of the year's figures.")) return;
+    if (!(await sure("Remove this pay stub? That job's pay and withholding come out of the year's figures."))) return;
     setErr('');
     try { await api(`/api/paystub/${id}`, { method: 'DELETE' }); onChange(); } catch (e: any) { setErr(e.message); }
   };
@@ -384,7 +384,7 @@ export function PayStub({ joint, onSaved }: { joint: boolean; onSaved: () => voi
         left: num(left), first_month: Number(first), frequency: read?.frequency || 'unknown', replaces: mine.length ? replaces : 'all',
       } });
       setNote(r.complete
-        ? 'Saved. Wages, pre-tax deductions and withholding are filled in, so "Owe or refund at filing" below is now worked out.'
+        ? 'Saved. Wages, pre-tax deductions and withholding are filled in, so "Where you stand" above is now worked out.'
         : `Saved. Add ${r.waitingOn === 'spouse' ? "your spouse's" : 'your own'} pay stub too and the withholding totals will be filled in.`);
       setOpen(false); reload(); onSaved();
     } catch (e: any) { setErr(e.message); }
@@ -467,7 +467,7 @@ export function PayStub({ joint, onSaved }: { joint: boolean; onSaved: () => voi
  * "Needs your attention": the few things on this page that are waiting on someone, one line each, each going
  * straight to its section. Only what is true right now is listed; with nothing waiting it says so in a line.
  */
-function TaxTodo({ t, stubs, hints, pack }: { t: any; stubs: any; hints: any; pack: any }) {
+function TaxTodo({ t, stubs, hints, pack, part }: { t: any; stubs: any; hints: any; pack: any; part: 'list' | 'quiet' }) {
   const items: { text: React.ReactNode; fold?: string; at?: string }[] = [];
   const c = stubs?.coverage;
   const list = (months: string[]) => (months.length <= 3 ? months.join(', ') : `${months.slice(0, 3).join(', ')} and ${months.length - 3} more`);
@@ -477,7 +477,7 @@ function TaxTodo({ t, stubs, hints, pack }: { t: any; stubs: any; hints: any; pa
     if (late.length) items.push({ text: <><b>{whose} pay stub is past due</b> for {list(late)}.</>, fold: 'tax-stubs', at: '.pay-cover' });
     else if (due.length) items.push({ text: <><b>{whose} pay stub for {due[0]} is due.</b></>, fold: 'tax-stubs', at: '.pay-cover' });
   }
-  if (!t.filing.known && (c?.people || []).some((p: any) => p.wages > 0)) items.push({ text: <><b>Tax withheld isn't entered</b>, so Ledger can't say whether you'll owe or get a refund.</>, at: '.owe-card' });
+  if (!t.filing.known && (c?.people || []).some((p: any) => p.wages > 0)) items.push({ text: <><b>Tax withheld isn't entered</b>, so Ledger can't say whether you'll owe or get a refund.</>, at: '[data-go="tax-withheld"]' });
   const waiting = hints ? hints.groups.reduce((n: number, g: any) => n + g.count, 0) : 0;
   if (waiting) items.push({ text: <><b>{waiting} {waiting === 1 ? 'purchase' : 'purchases'} that might count</b> to say yes or no to.</>, fold: 'tax-hints' });
   const unsent = (hints?.asking || []).filter((q: any) => !q.askedAt).length, asked = (hints?.asking || []).length - unsent;
@@ -489,10 +489,12 @@ function TaxTodo({ t, stubs, hints, pack }: { t: any; stubs: any; hints: any; pa
     if (i.fold) openFold(i.fold, i.at);
     else if (i.at) goTo({ at: i.at });
   };
-  if (!items.length) return <p className="tax-todo none">Nothing on this page needs your attention right now.</p>;
+  // Drawn twice on the page: above the figures when something is waiting, as one quiet line below them when nothing is.
+  if (!items.length) return part === 'quiet' ? <p className="tax-todo none">Nothing on this page needs your attention right now.</p> : null;
+  if (part === 'quiet') return null;
   return (
     <section className="card tax-todo">
-      <div className="card-head"><h2>Needs your attention</h2><span className="sub">{items.length}</span></div>
+      <div className="card-head"><h2>Needs your attention</h2></div>
       {items.map((i, n) => (
         <button type="button" className="todo-row" key={n} onClick={go(i)}>
           <span className="grow">{i.text}</span>
@@ -648,19 +650,11 @@ export default function Taxes() {
   const stubNote = !cover?.people?.length ? 'Add one to fill in wages and tax withheld' : `${inSoFar} of ${cover.month} months so far are in${behind ? ` · ${behind} to add` : ''}`;
   const hintCount = hints ? hints.groups.reduce((n: number, g: any) => n + g.count, 0) : 0;
   const hintNote = hintCount ? `${hintCount} to say yes or no to` : hints?.asking?.length ? `${hints.asking.length} set aside for your tax preparer` : 'Nothing waiting';
+  // The boxes behind "Where you stand": one row that opens in place. It starts open until withholding is entered.
   const owe = (
-        <section className="card owe-card">
-          <div className="card-head"><h2>Owe or refund at filing</h2></div>
-          {t.filing.known ? (
-            <>
-              {([['Federal', t.filing.federal], ...(noState ? [] : [[ST, t.filing.arkansas]])] as [string, number][]).map(([name, n]) => (
-                <div key={name} className="row"><span className="grow">{name}<small>{n > 0 ? 'Still owed after withholding and payments' : 'Refund expected'}</small></span><span className={`num ${n > 0 ? 'bad' : 'good'}`}>{money(Math.abs(n))} {n > 0 ? 'owed' : 'refund'}</span></div>
-              ))}
-              <div className="row total"><span className="grow">Together</span><span className={`num ${t.filing.federal + t.filing.arkansas > 0 ? 'bad' : 'good'}`}>{money(Math.abs(t.filing.federal + t.filing.arkansas))} {t.filing.federal + t.filing.arkansas > 0 ? 'owed' : 'refund'}</span></div>
-            </>
-          ) : (
-            <p className="sub first">Enter the tax withheld from {joint ? 'both of your paychecks' : 'your paychecks'} for the whole year to see whether you'll owe or get a refund. Use the year-to-date amounts from each pay stub plus what the remaining checks will add.</p>
-          )}
+        <Fold id="tax-withheld" go="tax-withheld" startOpen={!t.filing.known} title="Withholding and payments" note={t.filing.known ? `${money(yearIn)} entered for the year` : 'Not entered yet: needed to say whether you owe or get a refund'}>
+          <div className="owe-card">
+          {!t.filing.known && <p className="sub first">Enter the tax withheld from {joint ? 'both of your paychecks' : 'your paychecks'} for the whole year to see whether you'll owe or get a refund. Use the year-to-date amounts from each pay stub plus what the remaining checks will add.</p>}
           <div className="add-grid">
             <NumField label="Federal tax withheld" value={s.withheld_fed} allowBlank step={50} onSave={save('withheld_fed')} hint={joint ? 'Both of you, whole year, including checks still to come' : 'Whole year, including checks still to come'} />
             {!noState && <NumField label={`${ST} tax withheld`} value={s.withheld_ar} allowBlank step={50} onSave={save('withheld_ar')} hint={joint ? 'Both of you, whole year, including checks still to come' : 'Whole year, including checks still to come'} />}
@@ -668,7 +662,8 @@ export default function Taxes() {
             {!noState && <NumField label={`${ST} estimated payments made`} value={s.paid_ar} allowBlank step={50} onSave={save('paid_ar')} />}
           </div>
           <p className="where-line"><WhereToFind first="Pay and tax withheld" /></p>
-        </section>
+          </div>
+        </Fold>
   );
 
   return (
@@ -678,44 +673,44 @@ export default function Taxes() {
           <b>Someone in this household is retired.</b> Add Social Security, pensions and retirement account withdrawals under "More about your household", "Retirement and other income", and your birth years under "Ages", so the estimate counts them. Until then it covers wages and self-employment only.
         </p>
       )}
-      <section className="tiles">
-        <div className="tile"><div className="label">Tax for {t.year}</div><div className="value">{money(w.total)}</div><div className="sub">{noState ? `federal only: ${ST} has no income tax` : `federal and ${ST} together`}{gigOn ? `, ${G} included` : ''}</div></div>
-        <div className="tile"><div className="label">{split ? 'Paid in so far' : 'Withheld for the year'}</div><div className="value">{t.filing.known ? money(split ? paidSoFar : yearIn) : 'Not entered'}</div><div className="sub">{!t.filing.known ? 'Add your pay stubs to fill this in' : split ? `out of your paychecks${paidEst > 0 ? ' and payments' : ''}, as of ${shortDate(wh.asOf)}` : 'whole year, as entered below'}</div></div>
-        <div className="tile"><div className="label">{t.filing.known && left < 0 ? 'Refund expected' : 'Left for you to pay'}</div><div className={`value ${t.filing.known ? (left > 0 ? 'bad' : 'good') : ''}`}>{t.filing.known ? money(Math.abs(left)) : '\u2014'}</div><div className="sub">{!t.filing.known ? 'Shown once tax withheld is entered' : left > 0 ? 'after everything your paychecks withhold this year' : 'when you file'}</div></div>
-        <div className="tile"><div className="label">Next payment</div><div className="value">{nextPay > 0 ? money(nextPay) : 'None due'}</div><div className="sub">{nextPay > 0 ? `to the IRS by ${t.quarterly.next?.label || 'the next due date'}, to avoid a penalty` : t.filing.known && left > 0 ? 'the rest is paid when you file' : 'nothing to send before you file'}</div></div>
+      <p className="sub tax-state">Estimated for <b>{t.state?.name || 'your state'}</b>. <button type="button" className="link" data-go="change-state" onClick={() => openFold('tax-household', '[data-go="state-pick"]')}>Change state</button></p>
+      <TaxTodo t={t} stubs={stubs} hints={hints} pack={pack} part="list" />
+
+      <section className="tiles two">
+        <div className="tile"><div className="label">{t.filing.known && left < 0 ? 'Refund expected' : 'Left for you to pay'}</div><div className={`value ${t.filing.known && left <= 0 ? 'good' : ''}`}>{t.filing.known ? money(Math.abs(left)) : '\u2014'}</div><div className="sub">{!t.filing.known ? 'Shown once tax withheld is entered' : left > 0 ? 'after everything your paychecks withhold this year' : 'when you file'}</div></div>
+        <div className="tile"><div className="label">Next payment</div><div className="value">{nextPay > 0 ? money(nextPay) : 'Nothing due'}</div><div className="sub">{nextPay > 0 ? `to the IRS by ${t.quarterly.next?.label || 'the next due date'}, to avoid a penalty` : t.filing.known && left > 0 ? 'before filing: the rest is paid then' : 'before filing'}</div></div>
       </section>
 
-      <div className="cols">
         <section className="card standing">
           <div className="card-head"><h2>Where you stand</h2></div>
           {t.filing.known ? (
             <>
-              <div className="stand-bar" role="img" aria-label={`Of ${money(w.total)} for the year: ${money(split ? paidSoFar : yearIn)} paid in${split ? `, ${money(toCome)} still to come out of paychecks` : ''}, ${money(Math.max(0, left))} left to pay`}>
-                <i className="paid" style={{ flex: Math.max(0, split ? paidSoFar : yearIn) }} />
-                {split && toCome > 0 && <i className="coming" style={{ flex: toCome }} />}
-                {left > 0 && <i className="left" style={{ flex: left }} />}
-              </div>
-              <div className="stand-rows">
-                <div className="row"><span className="grow"><i className="dot paid" />{split ? 'Paid in so far' : 'Withheld and paid for the year'}<small>{split ? `Tax taken out of your paychecks up to ${shortDate(wh.asOf)}${paidEst > 0 ? ', plus estimated payments made' : ''}` : 'As entered: tax withheld for the whole year, plus estimated payments'}</small></span><span className="num">{cents(split ? paidSoFar : yearIn)}</span></div>
-                {split && toCome > 0 && <div className="row"><span className="grow"><i className="dot coming" />Still coming out of paychecks<small>What the checks left this year should withhold, at the last check's rate</small></span><span className="num">{cents(toCome)}</span></div>}
-                <div className="row"><span className="grow"><i className={`dot ${left > 0 ? 'left' : 'paid'}`} />{left > 0 ? 'Left for you to pay' : 'Refund expected'}<small>{left > 0 ? noState ? `${cents(Math.max(0, t.filing.federal))} federal` : `${cents(Math.max(0, t.filing.federal))} federal and ${cents(Math.max(0, t.filing.arkansas))} ${ST}` : 'More was withheld than the year\'s tax'}</small></span><span className={`num ${left > 0 ? 'bad' : 'good'}`}>{cents(Math.abs(left))}</span></div>
-                <div className="row total"><span className="grow">Tax for {t.year}</span><span className="num">{cents(w.total)}</span></div>
-              </div>
-              <p className="sub">
+              <p className="stand-lead">
                 {compare
                   ? <>{yearIn >= wo.total ? 'Your paychecks cover the tax on your wages.' : `Your paychecks fall about ${money(wo.total - yearIn)} short of the tax on your wages.`} {left > 0 ? <>What's left is {yearIn >= wo.total ? '' : 'mostly '}the tax on {G} income ({money(t.extra)}), which nobody withholds.</> : null}</>
                   : left > 0 ? "What's left is the gap between the year's tax and what is withheld from your pay." : 'Your withholding covers the year\'s tax.'}
                 {nextPay > 0 && <> To avoid an underpayment penalty, <b>{money(nextPay)}</b> of it should reach the IRS by {t.quarterly.next?.label}; the rest can wait until you file.</>}
               </p>
+              {(left > 0 || (split && toCome > 0)) && (<>
+              <div className="stand-bar" role="img" aria-label={`Of ${money(w.total)} for the year: ${money(split ? paidSoFar : yearIn)} paid in${split ? `, ${money(toCome)} still to come out of paychecks` : ''}, ${money(Math.max(0, left))} left to pay`}>
+                <i className="paid" style={{ flex: Math.max(0, split ? paidSoFar : yearIn) }} />
+                {split && toCome > 0 && <i className="coming" style={{ flex: toCome }} />}
+                {left > 0 && <i className="left" style={{ flex: left }} />}
+              </div>
+              </>)}
+              <div className="stand-rows">
+                <div className="row"><span className="grow"><i className="dot paid" />{split ? 'Paid in so far' : 'Withheld and paid for the year'}<small>{split ? `Tax taken out of your paychecks up to ${shortDate(wh.asOf)}${paidEst > 0 ? ', plus estimated payments made' : ''}` : 'As entered: tax withheld for the whole year, plus estimated payments'}</small></span><span className="num">{cents(split ? paidSoFar : yearIn)}</span></div>
+                {split && toCome > 0 && <div className="row"><span className="grow"><i className="dot coming" />Still coming out of paychecks<small>What the checks left this year should withhold, at the last check's rate</small></span><span className="num">{cents(toCome)}</span></div>}
+                <div className="row"><span className="grow"><i className={`dot ${left > 0 ? 'left' : 'paid'}`} />{left > 0 ? 'Left for you to pay' : 'Refund expected'}<small>{left > 0 ? noState ? `${cents(Math.max(0, t.filing.federal))} federal` : `${cents(Math.max(0, t.filing.federal))} federal and ${cents(Math.max(0, t.filing.arkansas))} ${ST}` : noState ? 'More was withheld than the year\'s tax' : `${cents(Math.max(0, -t.filing.federal))} federal and ${cents(Math.max(0, -t.filing.arkansas))} ${ST}${t.filing.federal > 0 || t.filing.arkansas > 0 ? `, less ${cents(Math.max(0, t.filing.federal) + Math.max(0, t.filing.arkansas))} owed on the other` : ''}`}</small></span><span className={`num ${left > 0 ? '' : 'good'}`}>{cents(Math.abs(left))}</span></div>
+                <div className="row total"><span className="grow">Tax for {t.year}</span><span className="num">{cents(w.total)}</span></div>
+              </div>
               {(nextPay > 0 || left > 0) && <PayLinks year={t.year} state={t.state} arkansas={t.filing.arkansas > 0} arkansasCanWait={!t.quarterly?.arkansasNeeded} />}
             </>
           ) : <p className="sub first">The year's tax is estimated at <b>{money(w.total)}</b>. Add a pay stub for {joint ? 'each of you' : 'yourself'} under "Pay stubs", or type the tax withheld beside this, and Ledger will show what has been paid in and what is left.</p>}
         </section>
+      {owe}
 
-        {owe}
-      </div>
-
-      <TaxTodo t={t} stubs={stubs} hints={hints} pack={pack} />
+      <TaxTodo t={t} stubs={stubs} hints={hints} pack={pack} part="quiet" />
 
       <h3 className="tax-group">What it's built from</h3>
       <Fold id="tax-adds" title={compare ? `What ${G} adds` : 'How the estimate adds up'} note={compare ? `${money(t.extra)} of the year's tax, which nobody withholds` : noState ? `${money(w.fedIncomeTax + (w.seTax || 0))} federal` : `${money(w.fedIncomeTax + (w.seTax || 0))} federal and ${money(w.arTax)} ${ST}`}>

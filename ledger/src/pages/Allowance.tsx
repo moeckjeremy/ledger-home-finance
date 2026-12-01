@@ -3,7 +3,7 @@
 import { GO, jump } from '../go';
 import { useState } from 'react';
 import { api, cents, forgetLoaded, money, useData } from '../lib';
-import { Modal, MoneyInput } from '../ui';
+import { Modal, MoneyInput, sure, Empty, Tuck } from '../ui';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JARS: [string, string, string][] = [['spend', 'Spend', '🛍️'], ['save', 'Save', '🐷'], ['give', 'Give', '💝']];
@@ -82,7 +82,7 @@ function EntryDialog({ start, onClose, onDone }: { start: EntryForm; onClose: ()
 function Kid({ k, onEntry, onChange, onData }: { k: any; onEntry: (kind: 'add' | 'spend') => void; onChange: () => void; onData: (d: any) => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? k.entries : k.entries.slice(0, 3);
-  const undo = async (e: any) => { if (!confirm(`Remove "${e.note}" (${cents(Math.abs(e.amount))})?`)) return; onData(await api(`/api/allowance/entries/${e.id}`, { method: 'DELETE' })); };
+  const undo = async (e: any) => { if (!(await sure(`Remove "${e.note}" (${cents(Math.abs(e.amount))})?`))) return; onData(await api(`/api/allowance/entries/${e.id}`, { method: 'DELETE' })); };
   return (
     <div className="kid">
       <div className="kid-head">
@@ -135,11 +135,11 @@ export function AllowanceCard() {
   const took = (d: any) => { setFresh(d); setKid(null); setEntry(null); forgetLoaded(); reload(); };
   const blank: KidForm = { name: '', weekly: '', pay_day: '6', split: false, pct_save: '', pct_give: '', goal_name: '', goal_amount: '', start: '' };
   const edit = (k: any): KidForm => ({ id: k.id, name: k.name, weekly: k.weekly ? String(k.weekly) : '', pay_day: String(k.pay_day), split: k.pct_save + k.pct_give > 0, pct_save: k.pct_save ? String(k.pct_save) : '', pct_give: k.pct_give ? String(k.pct_give) : '', goal_name: k.goal_name, goal_amount: k.goal_amount ? String(k.goal_amount) : '', start: '' });
-  const remove = async (k: any) => { if (!confirm(`Remove ${k.name} and everything recorded for them? This can't be undone.`)) return; took(await api(`/api/allowance/kids/${k.id}`, { method: 'DELETE' })); };
+  const remove = async (k: any) => { if (!(await sure(`Remove ${k.name} and everything recorded for them? This can't be undone.`))) return; took(await api(`/api/allowance/kids/${k.id}`, { method: 'DELETE' })); };
   return (
     <section className="card allowance" data-news="allowance">
       <div className="card-head"><h2>Allowances</h2>{data.kids.length > 1 && <span className="sub">{cents(data.total)} held in all</span>}</div>
-      {data.kids.length === 0 && <p className="sub first">A notebook of what you hold for each child. Add a child and, if you like, a weekly allowance: Ledger adds it on its day, and you record what they earn and spend. It is only a record; no account or total elsewhere in Ledger is touched.</p>}
+      {data.kids.length === 0 && <><Empty icon="👶">Keep a simple record of each child's allowance.</Empty><Tuck q="How it works">Add a child and, if you like, a weekly allowance: Ledger adds it on its day, and you record what they earn and spend. It is only a record; no account or total elsewhere in Ledger is touched.</Tuck></>}
       {data.kids.map((k: any) => <Kid key={k.id} k={k} onData={took} onEntry={(kind) => setEntry({ kid: k, kind, amount: '', jar: 'spend', note: '' })} onChange={() => setKid(edit(k))} />)}
       <div className="add-actions" style={{ marginTop: 12 }}><button className={data.kids.length ? '' : 'primary'} onClick={() => setKid(blank)}>Add a child</button></div>
       {kid && <KidDialog start={kid} onClose={() => setKid(null)} onDone={took} onRemove={kid.id ? () => { const k = data.kids.find((x: any) => x.id === kid.id); if (k) remove(k); } : undefined} />}

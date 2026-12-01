@@ -1,5 +1,5 @@
 // Hiding names from the AI (2026-11-27, the owner's go-ahead after looking at another app that does it).
-// Off until a household switches it on (setting `ai_hide_names`). On, the figures that go to the recap and
+// On for every household that uses AI. The figures that go to the recap and
 // to Ask your CFO have the household's own names swapped for plain labels before they leave ("Adult 1",
 // "Employer 1", "Checking account 2", "Bank 1"), and the labels are swapped back in the answer before it is
 // shown, so the person reads their own names and the AI never saw them.
@@ -13,7 +13,10 @@
 // It is a word swap, not a guarantee: a name typed some other way in a note or a question is not caught.
 import { db, getSetting, setSetting } from './db.js';
 
-export const hideNames = () => getSetting('ai_hide_names') === '1';
+// Always on since 2026-11-30 (the owner: "If a user opts to use AI, I think hidden names should be in place by
+// default... Our mission stems towards privacy"). It began as a switch that was off until chosen; there is
+// no switch now, and the old setting `ai_hide_names` is no longer read.
+export const hideNames = () => true;
 
 const KINDS = { checking: 'Checking account', savings: 'Savings account', credit: 'Credit card', mortgage: 'Mortgage', auto: 'Car loan', loan: 'Loan', investment: 'Investment account', hsa: 'Health savings account', insurance: 'Insurance policy', cash: 'Cash account', property: 'Property' };
 // The app's own wording for an account nobody's bank reported: nothing to hide.
@@ -100,7 +103,7 @@ export function installHideNames(app) {
   };
   app.get('/api/ai/names', (_req, res) => res.json(view()));
   app.put('/api/ai/names', (req, res) => {
-    setSetting('ai_hide_names', req.body?.on ? '1' : '0');
+    // Kept so an older page's request doesn't fail; names are always hidden now, whatever is asked.
     res.json(view());
   });
 }

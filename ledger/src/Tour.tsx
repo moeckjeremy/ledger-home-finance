@@ -28,29 +28,31 @@ type Stop = {
   clip?: string;          // a short silent film of the thing being done, offered as "Watch it" in the card (files in public/tour)
 };
 
+/** The short tour, in order: these stops' titles. Everything else is behind "Show me everything". */
+const SHORT = ['A quick look around', 'Dashboard', 'The + button', 'Transactions', 'Budgets', 'Recurring', 'Settings', 'Ask your CFO'];
 const ALL_STOPS: Stop[] = [
-  { title: 'A quick look around', text: "This takes about two minutes and shows where everything is. It only points things out: nothing you press during the tour changes anything. You can leave at any point, and take it again from About." },
+  { title: 'A quick look around', text: "This takes about a minute and shows the main places. It only points things out: nothing you press during the tour changes anything. You can leave at any point, and take it again from About." },
   { at: '.sidebar', atPhone: '.pmenu-btn', title: 'The menu', text: 'Every page is one click away here. The tour visits each of them in turn.', phoneText: 'Menu opens every page, with Ask your CFO in the middle. The tour visits each of them in turn.' },
-  { page: 'dashboard', at: '.strip, .page-title', title: 'Dashboard', text: "Your home page: what's left before payday, what's in checking, and how spending is going against your budgets. It fills in as your money comes in." },
+  { page: 'dashboard', at: '.lead-top, [data-mod="outlook"], .strip, .page-title', title: 'Dashboard', text: "Your home page: what's left before payday, what's in checking, and how spending is going against your budgets. It fills in as your money comes in." },
   { page: 'dashboard', at: '.month', title: 'Choosing a month', text: 'Dashboard, Transactions and Budgets show one month at a time. Change the month here.' },
   { page: 'dashboard', at: '.fab-wrap', open: 'add', title: 'The + button', text: 'It is on every page, and it is how you add things: a purchase or a deposit typed in by hand, a transfer between your accounts, or a receipt read from a picture so Ledger fills it in for you. On a phone, "Read a receipt" opens the camera: photograph a receipt and in a few seconds Ledger has the shop, the date and the total, with the items sorted into your categories.',
     phoneText: 'It is on every page, and it is how you add things. "Read a receipt" opens your camera: photograph a receipt and in a few seconds Ledger has the shop, the date and the total, with the items sorted into your categories. You can also type in a purchase or a deposit, or record a transfer.', clip: 'receipt' },
   { page: 'transactions', at: '.search-toggle, input[type="search"], .page-title', title: 'Transactions', text: 'Everything that came in or went out, newest first. Choose a transaction\'s name to see its fine print, where you can change its category, add a note, split it across categories or leave it out. Search by name, note or amount here.' },
-  { page: 'budgets', at: '.page-title', title: 'Budgets', text: 'Set what you mean to spend in each category. Each bar fills as the month goes on. The arrows put categories in your own order, "Organize" beside one renames it, groups it, merges it, hides it or leaves it out of the budget, and near the end of a month you can plan the next one from the top of this page.',
+  { page: 'budgets', at: '.page-title', title: 'Budgets', text: 'Set what you mean to spend in each category. Each bar fills as the month goes on. The "⋯" beside a category moves it up or down, "Organize" there renames it, groups it, merges it, hides it or leaves it out of the budget, and near the end of a month you can plan the next one from the top of this page.',
     phoneText: 'Set what you mean to spend in each category. Each bar fills as the month goes on. The "⋯" beside a category moves it up or down and opens "Organize", which renames it, groups it, merges it, hides it or leaves it out of the budget. Near the end of a month you can plan the next one from the top of this page.' },
   { page: 'budgets', at: '.main .logo-btn, .page-title', title: 'Changing icons and logos', text: "Any icon or logo in Ledger can be changed by choosing it. A category's icon opens a picker. A shop's or an account's logo can be looked up from its website, or replaced with a picture of your own." },
-  { page: 'recurring', at: '[data-tour="add-bill"], .page-title', title: 'Recurring', text: 'Bills and subscriptions. Ledger finds the ones that repeat in your transactions, and "Add a bill" is for any it can\'t see. They feed the checking forecast on the dashboard. "Calendar" at the top lays the month out by day, and a bill can keep a link to the page where you pay it.' },
-  { page: 'debt', at: '.page-title', title: 'Debt', text: 'Your cards and loans, what they cost in interest, and a plan for paying them down. It fills in once a card or loan is among your accounts. "Try a different plan" then sets two payoff orders side by side and shows what an extra payment would do.' },
+  { page: 'recurring', at: '[data-tour="add-bill"], .page-title', title: 'Recurring', text: 'Bills and subscriptions. Ledger finds the ones that repeat in your transactions, and "Add a bill" is for any it can\'t see. They feed the Ledger forecast on the dashboard. "Calendar" at the top lays the month out by day, and a bill can keep a link to the page where you pay it.' },
+  { page: 'debt', at: '.page-title', title: 'Debt', text: 'Your cards and loans, what they cost in interest, and a plan for paying them down. It fills in once a card or loan is among your accounts. "Pay off" above your debts chooses the order you tackle them in, and "Try a different plan" shows what an extra payment would do.' },
   { page: 'accounts', at: '.add-account, .page-title', title: 'Accounts', text: 'Everything you own and owe, and your net worth over time. "Add an account by hand" adds an account, or a home or vehicle at a value you type, so net worth counts it. Accounts can be put in your own order or left out of the budget. Savings goals and "Check a statement" are here too.' },
   { page: 'reports', at: '.page-title', title: 'Reports', text: 'Where the money went. First one month as a single picture, with money in on the left and each kind of spending on the right, then the months side by side: by category and by shop.' },
   { page: 'taxes', at: '.page-title', title: 'Taxes', text: "A running estimate of this year's federal and state income tax, worked out from what you tell it about your household and pay. If you're paid wages, a ring of twelve months under \"Pay stubs\" shows which months' pay stubs are in, and you can choose a month to add one. It is an estimate to plan with, not tax advice." },
   { page: 'connections', at: '.page-title', title: 'Settings', text: 'How Ledger looks on this device, your password and who can sign in, the bank connection, paydays, emails and alerts. Each section opens when you choose its title, and the search box at the top finds a setting by an everyday word such as "bank" or "dark".' },
   // The look (the owner, 2026-11-28: "include the abilities to update backgrounds in the walk-through"). Every copy has the Appearance card.
-  { page: 'connections', at: '[data-go="appearance"]', title: 'Make it yours', text: "Appearance, here in Settings, changes how Ledger looks on this device. It is in five groups: a Preset Color Theme, a Custom Color Theme from colors of your own, Holiday and Season Themes, Team Themes (type a team, or give your school's website, and Ledger wears its colors and logo), and Your Own Photo. Light or dark sits inside each theme it applies to, and text size, typeface and accent color are in the last group. Each phone and computer keeps its own look." },
+  { page: 'connections', at: '[data-go="appearance"]', title: 'Make it yours', text: "Appearance, here in Settings, changes how Ledger looks on this device. It is in five groups: a Preset Color Theme, a Custom Color Theme from colors of your own, Holiday and Season Themes, Team Themes (type a team, or give your school's website, and Ledger wears its colors and logo), and Your Own Photo. Light or dark sits inside each theme it applies to, and text size, typeface and accent color are in the last group. Each phone and computer keeps its own look.", phoneText: "Appearance, here in Settings, changes how Ledger looks on this phone: a color theme, colors of your own, holiday and season scenes, a team's colors and logo, or a photo of your own. Each device keeps its own look." },
   { at: '.cfo-panel', atPhone: '.cfo-panel .cfo-ask, .cfo-panel', open: 'cfo', title: 'Ask your CFO',
     text: 'This panel opens from the round CFO seal under the menu. Type a question about your money in plain words, such as "How much did we spend on groceries last month?", and Claude answers from your own figures. You can ask how to do something in Ledger too. The paperclip takes a screenshot or file from your bank to catch Ledger up. It can suggest a change, but nothing changes until you confirm it.',
     phoneText: 'This opens from the middle of the Menu. Type a question about your money in plain words, such as "How much did we spend on groceries last month?", and Claude answers from your own figures. You can ask how to do something in Ledger too. The paperclip takes a screenshot or file from your bank to catch Ledger up. It can suggest a change, but nothing changes until you confirm it.',
-    noAiText: 'This is where you ask a question about your money in plain words and Claude answers from your own figures. On this copy it runs on an Anthropic key of your own, and it is ready as soon as you add one: Settings, "AI recap and logos" walks you through it in four short steps. Until then this panel shows a reminder.' },
+    noAiText: 'This is where you ask a question about your money in plain words and Claude answers from your own figures. On this copy it runs on an Anthropic key of your own, and it is ready as soon as you add one: Settings, under AI, walks you through it in four short steps. Until then this panel shows a reminder.' },
   { title: 'On your phone', clip: 'home', text: 'Ledger can sit on your phone\'s home screen and open like an app, full screen with its own icon. On an iPhone, open Ledger in Safari, tap the Share button (the square with an arrow), scroll down to "Add to Home Screen", then Add. On Android, open it in Chrome, tap the three dots and choose "Add to Home screen" or "Install app".' },
   { page: 'about', at: '[data-tour="tour-again"], .page-title', title: 'About', text: "The full guide to every feature, with a search box that needs no AI, a list of what's new, and a way to ask for something or report a problem. That's the tour. You can take it again from here whenever you like." },
 ];
@@ -119,7 +121,13 @@ export default function Tour() {
   // ...and the Taxes stop where the household has switched the tax section off.
   const [noTax, setNoTax] = useState(false);
   useEffect(() => { if (n === 0) fetch('/api/tax/on').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setNoTax(!d.on); }).catch(() => {}); }, [n]);
-  const STOPS = ALL_STOPS.filter((s) => !(inHa && s.clip === 'home') && !(noTax && s.page === 'taxes'));
+  // The tour is short to begin with (long tours get skipped): the welcome and seven stops. Its last card offers
+  // "Show me everything", which carries on through the rest. The stops' wording is the same either way.
+  const [full, setFull] = useState(false);
+  const usable = ALL_STOPS.filter((s) => !((inHa || (window as any).ledgerApp) && s.clip === 'home') && !(noTax && s.page === 'taxes'));
+  const first = SHORT.map((t) => usable.find((s) => s.title === t)).filter(Boolean) as Stop[];
+  const rest = usable.filter((s) => !first.includes(s));
+  const STOPS = full ? [...first, ...rest] : first;
   // The stop's short film, when it has one and "Watch it" was pressed. Put away on moving to another stop.
   const [clip, setClip] = useState(false);
   useEffect(() => { setClip(false); }, [n]);
@@ -130,7 +138,7 @@ export default function Tour() {
   useEffect(() => {
     // The reminder is cleared when the tour really opens, not when it is noticed, so nothing is lost if
     // this part of the page is drawn twice in quick succession.
-    const start = () => { try { localStorage.removeItem('ledger-tour-due'); } catch { /* private window */ } setReady(false); setBox(null); setN(0); };
+    const start = () => { try { localStorage.removeItem('ledger-tour-due'); } catch { /* private window */ } setReady(false); setBox(null); setFull(false); setN(0); };
     addEventListener('ledger-tour', start);
     let timer = 0;
     try { if (localStorage.getItem('ledger-tour-due') === '1') timer = window.setTimeout(start, 900); } catch { /* private window */ }
@@ -145,10 +153,12 @@ export default function Tour() {
   }, []);
   const go = useCallback((to: number) => {
     addMenu(false);
+    // Nothing keeps the keyboard's focus between stops (the CFO's question box did, which hid the phone's Menu button at the next stop).
+    (document.activeElement as HTMLElement | null)?.blur?.();
     if (to >= STOPS.length) return leave(true);
     setReady(false);
     setN(Math.max(0, to));
-  }, [leave]);
+  }, [leave, STOPS.length]);
 
   const measure = useCallback(() => { setBox(target.current && target.current.isConnected ? boxOf(target.current) : null); }, []);
 
@@ -225,9 +235,11 @@ export default function Tour() {
         <h2>{stop.title}</h2>
         <p>{(!ai && stop.noAiText) || (phone() && stop.phoneText) || stop.text}</p>
         <div className="tour-acts">
-          <button className="link" onClick={() => leave(false)}>{n === 0 ? 'Not now' : 'Leave the tour'}</button>
+          {/* The short tour's last card has Done and "Show me everything", so "Leave the tour" would only crowd it. */}
+          {!(last && !full && rest.length > 0) && <button className="link" onClick={() => leave(false)}>{n === 0 ? 'Not now' : 'Leave the tour'}</button>}
           <span className="tour-gap" />
           {n > 0 && <button onClick={() => go(n - 1)}>Back</button>}
+          {last && !full && rest.length > 0 && <button className="tour-more" onClick={() => { addMenu(false); (document.activeElement as HTMLElement | null)?.blur?.(); setFull(true); setReady(false); setN(first.length); }}>Show me everything</button>}
           <button className="primary tour-next" onClick={() => go(n + 1)}>{n === 0 ? 'Start' : last ? 'Done' : 'Next'}</button>
         </div>
       </div>

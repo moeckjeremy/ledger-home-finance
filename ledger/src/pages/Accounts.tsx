@@ -7,7 +7,7 @@ import { AllowanceCard } from './Allowance';
 import { InvestmentsCard } from './Investments';
 import { PropertyValue, KINDS as CAR_KINDS, HOLDS as CAR_HOLDS, ruleRate } from './PropertyValue';
 import { StatementCheck } from './StatementCheck';
-import { Logo, MoneyInput, More, Skeleton, reducedMotion } from '../ui';
+import { Logo, MoneyInput, More, Skeleton, reducedMotion, sure, offerUndo, DragList, GripDots, useDragOrder } from '../ui';
 
 const GROUPS = [
   { title: 'Cash', types: ['checking', 'savings'] },
@@ -20,7 +20,7 @@ const GROUPS = [
 ];
 
 // One account in the list. "Rename" swaps the name for a text box; Enter saves, Escape cancels.
-function AccountRow({ a, onChanged, first, last }: { a: any; onChanged: () => void; first?: boolean; last?: boolean }) {
+function AccountRow({ a, onChanged, first, last, drag }: { a: any; onChanged: () => void; first?: boolean; last?: boolean; drag?: ReturnType<typeof useDragOrder> }) {
   const move = async (dir: 'up' | 'down') => { try { await api(`/api/accounts/${a.id}/move`, { method: 'POST', body: { dir } }); onChanged(); } catch { /* the row stays where it was */ } };
   const owners = useOwners();
   const setOwner = async (owner: string) => { try { await api(`/api/accounts/${a.id}/owner`, { method: 'PATCH', body: { owner } }); onChanged(); owners.reload(); dispatchEvent(new CustomEvent('ledger-refresh')); } catch { /* the row stays as it was */ } };
@@ -49,16 +49,16 @@ function AccountRow({ a, onChanged, first, last }: { a: any; onChanged: () => vo
     catch (e: any) { setErr(e.message || 'Could not save the balance.'); }
   };
   const remove = async () => {
-    if (!confirm(`Remove ${a.name}? This can't be undone.`)) return;
-    try { await api(`/api/accounts/${a.id}`, { method: 'DELETE' }); onChanged(); } catch (e: any) { alert(e.message); }
+    try { const r = await api(`/api/accounts/${a.id}`, { method: 'DELETE' }); onChanged(); offerUndo(`${a.name} removed.`, r.undo); } catch (e: any) { alert(e.message); }
   };
   const save = async (value: string) => {
     try { await api(`/api/accounts/${a.id}/name`, { method: 'PATCH', body: { name: value } }); setEditing(false); setErr(''); onChanged(); }
     catch (e: any) { setErr(e.message || 'Could not save the name.'); }
   };
   return (
-    <>
+    <div className={`acct-item ${drag?.held === a.id ? 'held' : ''}`} data-drag={a.id} style={drag?.style(a.id)}>
     <div className="row" data-acct={a.id} data-go={[canLeaveOut ? 'account-row' : '', byHand ? 'by-hand' : ''].filter(Boolean).join(' ') || undefined}>
+      {drag && (!(first && last) ? <button {...drag.grip(a.id, a.name)}><GripDots /></button> : <span className="grip-slot" aria-hidden="true" />)}
       <Logo edit as={`account ${a.id}`} also={[a.name, `${a.name} payment`]} name={`${a.institution} ${a.bank_name || a.name}`} fallback={a.institution[0]} />
       {editing ? (
         <form className="grow rename" onSubmit={(e) => { e.preventDefault(); save(name); }}>
@@ -71,7 +71,7 @@ function AccountRow({ a, onChanged, first, last }: { a: any; onChanged: () => vo
         </form>
       ) : (
         <span className="grow">{a.name}
-          <small>{a.institution}{a.bank_name ? ` · ${a.bank_name}` : ''}<span className="wide-only"> · {!(first && last) && <><span className="order-move"><button className="link" disabled={first} aria-label={`Move ${a.name} up`} title="Move up" onClick={() => move('up')}>↑</button><button className="link" disabled={last} aria-label={`Move ${a.name} down`} title="Move down" onClick={() => move('down')}>↓</button></span> · </>}<button className="link" onClick={() => { setName(a.name); setEditing(true); }}>Rename</button>
+          <small>{a.institution}{a.bank_name ? ` · ${a.bank_name}` : ''}<span className="wide-only"> · <button className="link" onClick={() => { setName(a.name); setEditing(true); }}>Rename</button>
             {owners.list.length > 1 && <> · <select className="owner-pick" aria-label={`Whose account ${a.name} is`} value={a.owner || 'joint'} onChange={(e) => setOwner(e.target.value)}>{owners.list.map((w) => <option key={w} value={w}>{owners.possessive(w)}</option>)}</select></>}
             {byHand && <> · <button className="link" data-go="set-balance" onClick={() => { setBal(Math.abs(a.balance).toFixed(2)); setErr(''); setSetting(!setting); }}>{property ? 'Set value' : 'Set balance'}</button> · <button className="link" onClick={remove}>Remove</button></>}
             {property && <> · {a.value_link && <><a className="link" href={a.value_link} target="_blank" rel="noopener noreferrer">Check its value at {linkSite} ↗</a> · </>}<button className="link" data-go="value-link" onClick={() => { setErr(''); setHow(!how); }}>How its value is kept</button></>}
@@ -106,7 +106,7 @@ function AccountRow({ a, onChanged, first, last }: { a: any; onChanged: () => vo
           ? { label: 'Count in the budget', hint: 'Its spending counts in your budgets and totals again', run: () => setOut(false) }
           : { label: 'Leave out of the budget', hint: "Its balance still shows; its spending isn't counted", run: () => setOut(true) }),
         checkable && { label: 'Check a statement', hint: 'Compare a stretch with what the bank printed', run: () => setChecking(true) },
-        property && a.value_link && { label: 'Check its value', hint: `Opens ${linkSite} in a new tab`, run: () => { window.open(a.value_link, '_blank', 'noopener,noreferrer'); } },
+        property && a.value_link && { label: 'Check its value', hint: `Opens ${linkSite}`, run: () => { window.open(a.value_link, '_blank', 'noopener,noreferrer'); } },
         byHand && { label: property ? 'Set value' : 'Set balance', hint: property ? 'What it is worth today' : 'Correct what is in it today', run: () => { setBal(Math.abs(a.balance).toFixed(2)); setErr(''); setSetting(true); } },
         property && { label: 'How its value is kept', hint: a.value_auto ? 'Looked up each month' : 'Typed by hand, or looked up each month', run: () => { setErr(''); setHow(true); } },
         byHand && { label: 'Remove', danger: true, run: remove },
@@ -115,7 +115,7 @@ function AccountRow({ a, onChanged, first, last }: { a: any; onChanged: () => vo
     {/* Under the row at the card's full width: inside the row it is squeezed into the name's column. */}
     {property && how && <PropertyValue a={a} start={fresh || undefined} onChanged={onChanged} onClose={() => setHow(false)} />}
     {checking && <StatementCheck a={a} onClose={() => { setChecking(false); onChanged(); }} />}
-    </>
+    </div>
   );
 }
 
@@ -239,7 +239,7 @@ function OwnersCard() {
               <b>{o.possessive(w)}</b>
               {g.accounts > 0
                 ? <button type="button" className="link owner-show" aria-expanded={!!open[w]} onClick={() => setOpen((was) => ({ ...was, [w]: !was[w] }))}>{open[w] ? 'Hide' : 'Show'} the {g.accounts === 1 ? 'account' : `${g.accounts} accounts`} {open[w] ? '▴' : '▾'}</button>
-                : <small>No accounts marked yet</small>}
+                : <small>Mark an account as theirs from its ⋯ menu below.</small>}
               {open[w] && (
                 <div className="owner-accts">
                   {(g.list || []).map((a: any) => (
@@ -331,7 +331,7 @@ export default function Accounts() {
           return (
             <div key={g.title}>
               <div className="group-head"><span>{g.title}{'note' in g && g.note ? <small> · {g.note}</small> : null}</span><span className="num">{cents(items.reduce((a: number, x: any) => a + x.balance, 0))}</span></div>
-              {items.map((a: any, i: number) => <AccountRow key={a.id} a={a} onChanged={reload} first={i === 0} last={i === items.length - 1} />)}
+              <DragList ids={items.map((a: any) => a.id)} onDrop={async (_n, id, by) => { try { for (let k = 0; k < Math.abs(by); k++) await api(`/api/accounts/${id}/move`, { method: 'POST', body: { dir: by < 0 ? 'up' : 'down' } }); } catch { /* the row stays where it was */ } reload(); }}>{(drag) => items.map((a: any, i: number) => <AccountRow key={a.id} a={a} onChanged={reload} first={i === 0} last={i === items.length - 1} drag={drag} />)}</DragList>
             </div>
           );
         })}

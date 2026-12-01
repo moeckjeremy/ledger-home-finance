@@ -20,6 +20,8 @@ export type PhotoMeta = {
   /** How strongly the picture is veiled, 0 to 80 (percent), and how far it is blurred, 0 to 24 (pixels). */
   dim: number;
   blur: number;
+  /** How busy the picture is, 0 (calm: a sky, a blur of color) to 1 (detail everywhere). Measured once, when it is chosen. */
+  busy?: number;
   /**
    * How the picture is framed on this device (added 2026-11-23): the point of the picture kept in view, as a
    * percentage across and down (50, 50 is the middle), and how far it is zoomed in, 1 (the whole picture
@@ -50,7 +52,7 @@ export function readPhotoMeta(): PhotoMeta | null {
   try {
     const m = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!m || typeof m.lum !== 'number' || !/^#[0-9a-f]{6}$/i.test(m.top) || !/^#[0-9a-f]{6}$/i.test(m.bottom)) return null;
-    return { lum: clamp(m.lum, 0, 1), top: m.top, bottom: m.bottom, hue: typeof m.hue === 'number' ? m.hue : null, dim: clamp(Number(m.dim) || 0, 0, 80), blur: clamp(Number(m.blur) || 0, 0, 24), ...framing({ x: typeof m.x === 'number' ? m.x : undefined, y: typeof m.y === 'number' ? m.y : undefined, zoom: typeof m.zoom === 'number' ? m.zoom : undefined }) };
+    return { lum: clamp(m.lum, 0, 1), top: m.top, bottom: m.bottom, hue: typeof m.hue === 'number' ? m.hue : null, dim: clamp(Number(m.dim) || 0, 0, 80), blur: clamp(Number(m.blur) || 0, 0, 24), busy: typeof m.busy === 'number' ? clamp(m.busy, 0, 1) : undefined, ...framing({ x: typeof m.x === 'number' ? m.x : undefined, y: typeof m.y === 'number' ? m.y : undefined, zoom: typeof m.zoom === 'number' ? m.zoom : undefined }) };
   } catch { return null; }
 }
 export function savePhotoMeta(m: PhotoMeta) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* private window */ } }
@@ -73,6 +75,10 @@ export function photoTone(m: PhotoMeta, scheme: 'auto' | 'light' | 'dark') {
     colors,
     veil: dark ? `rgba(6, 8, 12, ${(m.dim / 100).toFixed(2)})` : `rgba(255, 255, 255, ${(m.dim / 100).toFixed(2)})`,
     blur: m.blur,
+    // How solid the cards are over the picture: about 70% over a calm one, so it still shows, up to about 86% over
+    // a busy one, so figures stay readable. More dim or blur makes the picture quieter, so the cards may be lighter.
+    // A photo chosen before this was measured counts as middling.
+    card: clamp(0.7 + 0.16 * (m.busy ?? 0.5) - ((m.dim - 35) / 100) * 0.25 - (m.blur / 24) * 0.08, 0.58, 0.9),
     ...framing(m),
     // The picture's own most vivid color, made bright enough to read on a dark page or deep enough on a light one.
     accent: m.hue === null ? '' : hsl(m.hue, dark ? 0.72 : 0.6, dark ? 0.64 : 0.4),
@@ -156,6 +162,16 @@ export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
       const bucket = Math.floor(hh / 30) % 12, weight = (d / 255) * (max / 255);
       hues[bucket] += weight; hueAt[bucket] += hh * weight;
     }
+    // How busy it is: how much each sample differs from the one beside it and the one below it, in brightness
+    // and in color. A sky or a soft gradient scores near 0; detail everywhere scores near 1.
+    let rough = 0, pairs = 0;
+    const at = (x: number, y: number) => { const i = (y * N + x) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      if (x + dx >= N || y + dy >= N) continue;
+      const a = at(x, y), b = at(x + dx, y + dy);
+      rough += Math.abs(lumOf(a[0], a[1], a[2]) - lumOf(b[0], b[1], b[2])) + (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / (3 * 255) / 2;
+      pairs++;
+    }
     const half = (N * N) / 2;
     const best = hues.indexOf(Math.max(...hues));
     const meta: PhotoMeta = {
@@ -165,6 +181,7 @@ export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
       hue: hues[best] > N * N * 0.012 ? Math.round(hueAt[best] / hues[best]) : null,
       dim: 35,
       blur: 0,
+      busy: clamp(rough / pairs / 0.16, 0, 1),
     };
     forget();
     await act('readwrite', (s) => s.put(blob, 'backdrop'));
@@ -176,7 +193,8 @@ export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
 /** Draws the picture behind the page (or takes it away). Called from applyLook. */
 export function showPhoto(tone: ReturnType<typeof photoTone> | null) {
   let box = document.getElementById('ledger-photo');
-  if (!tone) { box?.remove(); return; }
+  if (!tone) { box?.remove(); document.documentElement.style.removeProperty('--photo-card'); return; }
+  document.documentElement.style.setProperty('--photo-card', tone.card.toFixed(2));
   if (!box) {
     box = document.createElement('div');
     box.id = 'ledger-photo';

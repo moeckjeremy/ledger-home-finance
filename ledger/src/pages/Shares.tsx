@@ -1,3 +1,4 @@
+import { Tuck } from '../ui';
 // Each kind of spending as a share of the month's income, several months side by side (2026-11-28; asked
 // for in a comment on the owner's post as "vertical analysis"). Reading down a column shows where each
 // dollar that came in went; reading across a row shows how that share moves from month to month.
@@ -51,7 +52,7 @@ export function SharesCard({ who }: { who: string }) {
           <button type="button" className={of === 'spending' ? 'on' : ''} onClick={() => setOf('spending')}>Of spending</button>
         </div>
       </div>
-      <p className="sub first">{of === 'income' ? "Each kind of spending as a share of that month's income. Read down a month to see where each dollar that came in went; read across to see how a share moves." : "Each kind of spending as a share of everything spent that month."} A figure well above a row's usual share is marked <b className="up">▲</b>, well below <b className="down">▼</b>.</p>
+      <Tuck q="How to read this">{of === 'income' ? "Each kind of spending as a share of that month's income. Read down a month to see where each dollar that came in went; read across to see how a share moves." : "Each kind of spending as a share of everything spent that month."} A figure well above a row's usual share is marked <b className="up">▲</b>, well below <b className="down">▼</b>.</Tuck>
       <div className="shares-wrap">
         <table className="shares-table">
           <thead>

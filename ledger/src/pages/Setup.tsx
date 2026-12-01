@@ -5,19 +5,22 @@
 import { CurrencyPick } from '../Currency';
 import { useState } from 'react';
 import { api, cents, forgetLoaded, money, setTaxes, useData, useTaxes } from '../lib';
-import { MoneyInput, NumField } from '../ui';
+import { MoneyInput, NumField, Tuck } from '../ui';
+import { CatIcon } from '../icons';
+import { BalanceLine, dollars } from './Dashboard';
+import { dayShort } from '../lib';
 import { LogoFetch, Paydays, SideGig } from './Connections';
 import { PayStub, HouseholdNames, StatePick } from './Taxes';
 import { TaxMore } from './TaxMore';
 import { ZeroGuide } from './ZeroGuide';
 
-const STEPS = ['Welcome', 'Your household', 'Your accounts', 'Paydays', 'Side income', 'Taxes', 'Budgets', 'All set'] as const;
+const STEPS = ['Welcome', 'Your household', 'Your accounts', 'Paydays', 'Side income', 'Taxes', 'Budgets', 'Your CFO', 'All set'] as const;
 const KIND: Record<string, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card' };
 // Shown in the list of what has been added; a home or vehicle is added in its own part of the step.
 const KIND_SHOWN: Record<string, string> = { ...KIND, property: 'Home or other property', investment: 'Investment or retirement', hsa: 'Health savings' };
 
 /** Step 1: how the household files, children, and what each adult does for work. */
-function Household() {
+function Household({ part }: { part: 'home' | 'who' | 'work' }) {
   const taxesOn = useTaxes();
   const { data: s, reload } = useData('/api/settings');
   const { data: w, reload: reloadWork } = useData('/api/setup/work');
@@ -41,11 +44,17 @@ function Household() {
   const ideas: any[] = found?.ideas ?? w.ideas ?? [];
   return (
     <>
-      <p className="sub first">A few facts about your household. They shape the tax estimate and which parts of the app you see. You can change any of them later on the Taxes page.</p>
-      {!taxesOn && <p className="sub">You've said you are not in the United States, so Ledger's tax section is switched off: it only knows US federal and state income tax. Everything else works the same. Choosing a state here switches it back on.</p>}
+      {part === 'home' && <>
+      <p className="sub first">Your state sets the tax rules Ledger uses, and your currency sets how amounts are written.</p>
+      {!taxesOn && <p className="sub">The tax section is switched off (it only knows US federal and state income tax), so filing status and children aren't asked. Everything else works the same. Choosing a state here switches it back on.</p>}
       <div className="add-grid">
         <StatePick value={s.tax_state} onPick={(v) => save('tax_state')(v)} />
         <CurrencyPick label="Your currency" />
+      </div>
+      </>}
+      {part === 'who' && <>
+      <p className="sub first">These two answers shape the tax estimate. Both can be changed later on the Taxes page.</p>
+      <div className="add-grid">
         {taxesOn && <><label className="field"><span>How you file your taxes</span>
           <select value={s.filing_status} onChange={(e) => save('filing_status')(e.target.value)}>
             <option value="joint">Married, filing jointly</option>
@@ -56,9 +65,11 @@ function Household() {
         </label>
         <NumField label="Children under 17" value={s.kids} onSave={save('kids')} /></>}
       </div>
+      </>}
+      {part === 'work' && <>
+      <p className="sub first">First names make Ledger's reminders read naturally. Say your work in your own words, and Ledger switches on the parts that fit.</p>
       <div className="add-grid"><HouseholdNames joint={joint} /></div>
-      <h3 className="setup-sub">Where do you work?</h3>
-      <p className="sub">Say what each of you does, in your own words: "nurse at a hospital", "3rd grade teacher", "self-employed electrician", "a few side jobs", "retired". Ledger uses it to switch on the parts that fit your work and to list tax breaks worth asking about.</p>
+      <Tuck q="What to write, and what it's used for">For example "nurse at a hospital", "3rd grade teacher", "self-employed electrician", "a few side jobs" or "retired". Ledger uses it to switch on classroom or side-income features and to list tax breaks worth asking a preparer about.</Tuck>
       <form onSubmit={sortOut} noValidate className="add-grid">
         <label className="field"><span>Your work</span><input type="text" value={you ?? w.you} maxLength={120} placeholder="What you do, and where" onChange={(e) => setYou(e.target.value)} /></label>
         {joint && <label className="field"><span>Your spouse's work</span><input type="text" value={spouse ?? w.spouse} maxLength={120} placeholder="What they do, and where" onChange={(e) => setSpouse(e.target.value)} /></label>}
@@ -79,13 +90,13 @@ function Household() {
           <p className="sub">These are suggestions to raise with whoever prepares your taxes. Ledger isn't a tax preparer and can't tell you that you qualify.</p>
         </>
       )}
-      <p className="sub">The tax estimate covers federal income tax and your state's, which you chose at the top of this step.</p>
+      </>}
     </>
   );
 }
 
 /** Step 2: where the money is. A bank connection, accounts kept by hand, or both. */
-function Accounts() {
+function Accounts({ part }: { part: 'money' | 'own' }) {
   const { data: st, reload } = useData('/api/setup');
   const [token, setToken] = useState('');
   const [f, setF] = useState({ name: '', type: 'checking', balance: '' });
@@ -106,6 +117,8 @@ function Accounts() {
   };
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  // The first screen is one choice: let the banks report, or keep accounts yourself. Both can be used later.
+  const [way, setWay] = useState<'bank' | 'hand'>('bank');
   if (!st) return null;
   const connect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,21 +133,32 @@ function Accounts() {
   };
   return (
     <>
-      <p className="sub first">Ledger needs to know where your money is. You can connect your banks so it keeps up by itself, keep accounts by hand, or do both.</p>
-      {st.accounts.length > 0 && (
+      {part === 'money' && <>
+      <p className="sub first">Pick one to start; you can use both later.</p>
+      <div className="setup-ways" role="radiogroup" aria-label="How to get your money in">
+        <button type="button" role="radio" aria-checked={way === 'bank'} className={`setup-way ${way === 'bank' ? 'on' : ''}`} onClick={() => setWay('bank')}>
+          <CatIcon icon="🏦" /><span><b>Connect my banks</b><small>Balances and purchases arrive by themselves, up to a day behind. Through SimpleFIN, $1.50 a month, paid to them.</small></span>
+        </button>
+        <button type="button" role="radio" aria-checked={way === 'hand'} className={`setup-way ${way === 'hand' ? 'on' : ''}`} onClick={() => setWay('hand')}>
+          <CatIcon icon="✏️" /><span><b>Add accounts myself</b><small>Type a name and a balance, and add purchases as you go. Free, and nothing leaves this Ledger.</small></span>
+        </button>
+      </div>
+      </>}
+      {/* What has been added so far: accounts on the first screen, homes and vehicles on the second. */}
+      {part === 'money' && st.accounts.filter((a: any) => a.type !== 'property').length > 0 && (
         <div>
-          {st.accounts.map((a: any) => <div key={a.id} className="row"><span className="grow">{a.name}<small>{KIND_SHOWN[a.type] || a.type}{a.type === 'property' ? (a.dep_rate > 0 ? ', lowered a little each month from the value you typed' : ', at a value you typed') : a.manual ? ', kept by hand' : ', from your bank'}</small></span><span className="num">{cents(a.balance)}</span></div>)}
+          {st.accounts.filter((a: any) => a.type !== 'property').map((a: any) => <div key={a.id} className="row"><span className="grow">{a.name}<small>{KIND_SHOWN[a.type] || a.type}{a.type === 'property' ? (a.dep_rate > 0 ? ', lowered a little each month from the value you typed' : ', at a value you typed') : a.manual ? ', kept by hand' : ', from your bank'}</small></span><span className="num">{cents(a.balance)}</span></div>)}
         </div>
       )}
-      <h3 className="setup-sub">Connect your banks{st.bankConnected && <span className="good"> · Connected</span>}</h3>
-      {st.bankConnected ? <p className="sub">Your banks are connected. Ledger reads them every few hours.</p> : (
+      {part === 'money' && way === 'bank' && <>
+      {st.bankConnected ? <p className="good" role="status">Your banks are connected. Ledger reads them every few hours.</p> : (
         <>
-          <p className="sub">
-            This uses SimpleFIN Bridge, a separate service that costs $1.50 a month or $15 a year, paid to them. Your bank passwords are entered on their site and never reach Ledger.
-            It is optional. <b>Good to know:</b> SimpleFIN visits each bank about once a day, so balances and purchases can be up to 24 hours behind your bank's own app.
+          <p className="sub"><b>Before you pay, search for your bank</b> to make sure SimpleFIN supports it. Then make an account there, connect your banks, and paste the setup token it gives you below.</p>
+          <Tuck q="What SimpleFIN is, and what it sees">SimpleFIN Bridge is a separate service ($1.50 a month or $15 a year, paid to them) that reads banks, credit cards, mortgages and more in the U.S. and Canada. Your bank passwords go to SimpleFIN, never to Ledger. Allow up to 24 hours for your accounts to catch up. It can also be set up later in Settings.</Tuck>
+          <p className="add-actions">
+            <a className="button-link" href="https://beta-bridge.simplefin.org/search-institutions" target="_blank" rel="noreferrer">See if your bank is supported ↗</a>
+            <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN ↗</a>
           </p>
-          <p className="sub">Create an account there, connect your banks, then make a setup token for a new app, copy it, and paste it into the box below marked "SimpleFIN setup token". You can also do this later in Settings, "SimpleFIN Sync".</p>
-          <p><a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN in a new tab</a></p>
           <form onSubmit={connect} noValidate className="token-form">
             <label className="field grow"><span>SimpleFIN setup token</span><input type="text" value={token} autoComplete="off" placeholder="Paste the long token from SimpleFIN here" onChange={(e) => { setToken(e.target.value); setErr(''); }} /></label>
             <button type="submit" className="primary" disabled={!!busy}>Connect</button>
@@ -142,17 +166,19 @@ function Accounts() {
         </>
       )}
       {busy && <p className="sub" role="status">{busy}</p>}
-      <h3 className="setup-sub">Or keep an account by hand</h3>
-      <p className="sub">Add your checking account at least, with what's in it today. You then add purchases as you make them, or import a file from your bank now and then.</p>
+      </>}
+      {part === 'money' && way === 'hand' && <>
+      <p className="sub">Add your checking account at least, with what's in it today.</p>
       <form onSubmit={add} noValidate className="add-grid">
         <label>Name<input type="text" value={f.name} placeholder="Checking" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label>Kind<select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label>{f.type === 'credit' ? 'Owed on it today' : "What's in it today"}<MoneyInput value={f.balance} placeholder="0.00" onChange={(v) => setF({ ...f, balance: v })} /></label>
         <div style={{ alignSelf: 'end' }}><button type="submit">Add account</button></div>
       </form>
-      {err && <p className="error" role="alert">{err}</p>}
-      <h3 className="setup-sub">Your home and vehicles (optional)</h3>
-      <p className="sub">If you own a home or a car, add it with what it's worth. Your net worth then counts it beside the mortgage or loan that paid for it, instead of showing only the debt. A rough figure is fine, and you can change it any time.</p>
+      </>}
+      {part === 'money' && err && <p className="error" role="alert">{err}</p>}
+      {part === 'own' && <>
+      <p className="sub first">Add it with what it's worth, and your net worth counts it beside the loan that paid for it. A rough figure is fine.</p>
       <form onSubmit={addOwn} noValidate className="add-grid">
         <label>Name<input type="text" value={own.name} placeholder={own.car ? 'Family car' : 'Our house'} onChange={(e) => { setOwn({ ...own, name: e.target.value }); setOwnErr(''); }} /></label>
         <label>What it's worth today<MoneyInput value={own.balance} placeholder="0" onChange={(v) => setOwn({ ...own, balance: v })} /></label>
@@ -162,7 +188,9 @@ function Accounts() {
         {own.car && <label>What kind of vehicle<select value={own.kind} onChange={(e) => setOwn({ ...own, kind: e.target.value })}><option value="car">Car</option><option value="suv">SUV or crossover</option><option value="truck">Pickup truck</option><option value="hybrid">Hybrid</option><option value="ev">Electric</option></select></label>}
       </form>
       {ownErr && <p className="error" role="alert">{ownErr}</p>}
-      <p className="sub">Ledger looks nothing up and doesn't ask for your address. Later, on the Accounts page, "How its value is kept" can open Zillow or Kelley Blue Book for you, look a home's value up once a month if you choose that, or change how fast a vehicle's value is lowered. If a vehicle is added, your CFO also asks for the odometer reading when you read a fuel receipt.</p>
+      {st.accounts.filter((a: any) => a.type === 'property').map((a: any) => <div key={a.id} className="row"><span className="grow">{a.name}<small>{a.dep_rate > 0 ? 'Lowered a little each month from the value you typed' : 'At a value you typed'}</small></span><span className="num">{cents(a.balance)}</span></div>)}
+      <Tuck q="How its value is kept up to date">Ledger looks nothing up and doesn't ask for your address. Later, on the Accounts page, "How its value is kept" can open Zillow or Kelley Blue Book for you, look a home's value up once a month if you choose that, or change how fast a vehicle's value is lowered. If a vehicle is added, your CFO also asks for the odometer reading when you read a fuel receipt.</Tuck>
+      </>}
     </>
   );
 }
@@ -174,21 +202,22 @@ function TaxStep() {
   if (!s) return null;
   if (!taxesOn) return (
     <>
-      <p className="sub first">Nothing to do here. The tax section is switched off, because you said you are not in the United States, and Ledger's estimate only covers US federal and state income tax.</p>
-      <p className="sub">If that was a mistake, <button type="button" className="link" onClick={() => setTaxes(true)}>switch the tax section back on</button>. It is also in Settings, "Tax section".</p>
+      <p className="sub first">Nothing to do here: the tax section is switched off. Ledger's estimate covers US federal and state income tax only.</p>
+      <p className="sub">Want it after all? <button type="button" className="link" onClick={() => setTaxes(true)}>Switch the tax section back on</button>. It is also in Settings, "Tax section".</p>
     </>
   );
   const joint = s.filing_status === 'joint' || s.filing_status === 'separate';
   const save = (key: string) => async (v: string) => { await api('/api/settings', { method: 'PUT', body: { [key]: v } }); forgetLoaded(); reload(); };
   return (
     <>
-      <p className="sub first">Optional. With your yearly pay, the Taxes page estimates what you'll owe and whether your paychecks are withholding enough. Type it, or upload a pay stub and let Ledger read it.</p>
+      <p className="sub first">With your yearly pay, Ledger estimates what you'll owe and whether your paychecks withhold enough. Type it, or upload a pay stub.</p>
       <div className="add-grid">
         <NumField label="Your pay for the year" value={s.your_salary} step={500} onSave={save('your_salary')} hint="Before tax" />
         {joint && <NumField label="Your spouse's pay for the year" value={s.spouse_salary} step={500} onSave={save('spouse_salary')} hint="Before tax" />}
       </div>
       <PayStub joint={joint} onSaved={reload} />
       <TaxExtras />
+      <p className="sub">Don't want a tax estimate at all? <button type="button" className="link" onClick={() => setTaxes(false)}>Switch the tax section off</button>. The Taxes page leaves the menu, nothing you entered is deleted, and it can be switched back on in Settings.</p>
     </>
   );
 }
@@ -252,7 +281,7 @@ export function BudgetSuggest({ onApplied }: { onApplied: () => void }) {
 }
 
 /** Step 6: a monthly amount for each kind of spending. Starter figures are filled in. */
-function Budgets() {
+function Budgets({ part }: { part: 'way' | 'amounts' }) {
   const { data: st, reload } = useData('/api/setup');
   const { data: z, reload: reloadZero } = useData<any>('/api/zero');
   const [guide, setGuide] = useState(false);
@@ -264,8 +293,8 @@ function Budgets() {
   const save = (id: number) => async (v: string) => { await api(`/api/categories/${id}`, { method: 'PATCH', body: { budget: Number(v) } }); forgetLoaded(); reload(); };
   return (
     <>
-      <h3 className="setup-sub" style={{ marginTop: 0 }}>Choose your budgeting method</h3>
-      <p className="sub first">Ledger can budget in two ways. Choose the one that suits you; you can change your mind any time at the foot of the Budgets page, and nothing is lost either way.</p>
+      {part === 'way' && <>
+      <p className="sub first">Choose the one that suits you. You can change your mind any time, and nothing is lost either way.</p>
       <div className="budget-ways" role="radiogroup" aria-label="How you want to budget">
         <button type="button" role="radio" aria-checked={!zero} className={`budget-way ${!zero ? 'on' : ''}`} onClick={() => choose(false)}>
           <b>A set amount for each category</b>
@@ -286,72 +315,172 @@ function Budgets() {
             <MoneyInput value={start || (z?.start ? String(z.start) : '')} onChange={setStart} placeholder="0" label="Money you already have to hand out" />
             <small>Optional: for example what is in checking today. <button type="button" className="link" onClick={async () => { await api('/api/zero', { method: 'PUT', body: { start: Number(String(start).replace(/,/g, '')) || 0 } }); reloadZero(); }}>Save</button>{z?.start ? ` Saved: ${money(z.start)}.` : ''}</small></label>
         </div>
-        <p className="sub">The amounts below are your <b>usual</b> amounts. On the Budgets page, "Fill empty ones with my usual amounts" hands them out for a month in one press, and you adjust from there.</p>
       </>}
-      <p className="sub">{zero ? 'Usual amounts' : 'A monthly amount'} for each kind of spending. Ledger can suggest them: from what you really spend if your bank is connected and it has seen a full month, otherwise from the paydays you entered. It works without an AI key (with one, Claude fine-tunes the amounts), and with neither spending nor paydays to go on it leaves the amounts for you to type. You can ask again any time on the Budgets page, and the suggestions get better once a month or two of your spending is in.</p>
+      </>}
+      {part === 'amounts' && <>
+      <p className="sub first">{zero ? 'These are your usual amounts, which you hand out each month.' : 'Give each kind of spending a monthly amount.'} Let Ledger suggest them, or type your own.</p>
+      <Tuck q="Where the suggestions come from">From your real spending once Ledger has seen a full month, or from the paydays you entered until then. No AI is needed; with AI switched on, your CFO fine-tunes the amounts. You can ask again any time on the Budgets page.{zero ? ' On the Budgets page, "Fill empty ones with my usual amounts" hands these out for a month in one press.' : ''}</Tuck>
       <BudgetSuggest onApplied={reload} />
       <h3 className="setup-sub">{zero ? 'Your usual amounts' : 'Your budgets now'}</h3>
       <div className="add-grid setup-budgets">
         {st.budgets.map((c: any) => <NumField key={c.id} label={`${c.icon} ${c.name}`} value={c.budget} step={25} onSave={save(c.id)} />)}
       </div>
       <p className="sub">Together: <b>{money(total)}</b> a month.</p>
+      </>}
+    </>
+  );
+}
+
+/**
+ * "Your CFO": the optional AI step (2026-11-29; the guide sent people to SimpleFIN but never to
+ * Anthropic). Everything in Ledger works without it; this says what it adds, what it costs and
+ * what is sent, and takes the key here. A copy whose AI is already on (a host's key, or Home
+ * Assistant's AI) just says so.
+ */
+function AiStep() {
+  const { data: cfo, reload } = useData<any>('/api/cfo');
+  const { data: auth } = useData<any>('/api/auth/status');
+  const [key, setKey] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!cfo) return null;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    if (!key.trim()) return setErr('Paste your Anthropic API key, or skip this step.');
+    setBusy(true);
+    try { await api('/api/recap/settings', { method: 'POST', body: { key, check: true } }); setKey(''); forgetLoaded(); reload(); } catch (x: any) { setErr(x.message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <p className="sub first">With AI switched on you get a CFO: ask about your money in plain words, and have receipts and statements read for you. Everything else in Ledger works without it.</p>
+      {cfo.ready ? <p className="good" role="status">AI is on for this Ledger. "Ask your CFO" is under the menu.</p> : (
+        <>
+          <Tuck q="What it costs, and what is sent">It runs on Claude, made by Anthropic, with a key of your own. You pay Anthropic directly for what you use, usually well under a dollar a month for a household. Ledger sends only what each job needs, such as the month's totals or the picture you chose, and Settings keeps a list of what was sent.</Tuck>
+          <div className="key-guide">
+            <ol>
+              <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> This is separate from a Claude subscription.</li>
+              <li><b>Add credit.</b> Under <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and buy credit. $5 is the least and lasts a long time.</li>
+              <li><b>Make a key.</b> Under <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it.</li>
+              <li><b>Paste it here.</b> Ledger checks it with Anthropic before saving.</li>
+            </ol>
+          </div>
+          <form onSubmit={save} noValidate className="token-form">
+            <label className="field grow"><span>Anthropic API key</span><input type="password" value={key} autoComplete="off" placeholder="sk-ant-..." onChange={(e) => { setKey(e.target.value); setErr(''); }} /></label>
+            <button type="submit" className="primary" disabled={busy}>{busy ? 'Checking…' : 'Save key'}</button>
+          </form>
+          {err && <p className="error" role="alert">{err}</p>}
+          <p className="sub">{auth?.ingress ? 'Inside Home Assistant you can use the AI set up there instead: Settings, "AI recap and logos". ' : ''}Not now? Skip this step. It is in Settings, "AI recap and logos", whenever you want it.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * The screens, in order (2026-11-30 rework: one question a screen). Several screens can belong to one counted
+ * step: the count at the top says "Step 2 of 7 · Your accounts" for both account screens, and the thin bar
+ * moves across every screen. `skip` puts "Skip for now" beside Continue.
+ */
+const SCREENS: { step: (typeof STEPS)[number]; title: string; skip?: boolean }[] = [
+  { step: 'Welcome', title: 'Welcome to Ledger' },
+  { step: 'Your household', title: 'Where do you live?' },
+  { step: 'Your household', title: 'Who is in your household?' },
+  { step: 'Your household', title: 'What do you do for work?', skip: true },
+  { step: 'Your accounts', title: 'How do you want to get your money in?', skip: true },
+  { step: 'Your accounts', title: 'Do you own a home or a car?', skip: true },
+  { step: 'Paydays', title: "See what's left before payday", skip: true },
+  { step: 'Side income', title: 'Any income with no tax taken out?', skip: true },
+  { step: 'Taxes', title: "Estimate this year's taxes", skip: true },
+  { step: 'Budgets', title: 'How do you want to budget?' },
+  { step: 'Budgets', title: 'What does each kind of spending get?', skip: true },
+  { step: 'Your CFO', title: 'Ask about your money in plain words', skip: true },
+  { step: 'All set', title: "You're set" },
+];
+
+/** The last screen's one result: what is left before payday, from what was just entered, when there is anything to go on. */
+function FirstAnswer() {
+  const { data: o } = useData<any>('/api/cashflow');
+  if (!o) return null;
+  const pay = o.nextPayday;
+  const something = (o.events?.length || 0) > 0 || Number(o.balance) !== 0;
+  if (!something) return <p className="sub first">Ledger fills in as your accounts and purchases come in. The quickest next step is to connect your bank or add your checking account, from Settings or the round "+" button.</p>;
+  const said = pay ? o.beforePayday : o.lowest.balance;
+  return (
+    <>
+      <p className="sub first">Here is your first answer, from what you just entered.</p>
+      <div className="setup-result">
+        <small>{pay ? `Left before payday · ${dayShort(pay.date)}` : 'Lowest in the next five weeks'}</small>
+        <b>{dollars(said)}</b>
+        <small>{pay ? 'after the bills due before then' : `on ${dayShort(o.lowest.date)}`}</small>
+        <BalanceLine o={o} said={said} />
+      </div>
     </>
   );
 }
 
 export default function Setup({ first, onDone }: { first: boolean; onDone: () => void }) {
-  const [step, setStep] = useState(first ? 0 : 1);
+  const [at, setAt] = useState(first ? 0 : 1);
   // A copy someone was invited to (it came with a setup code) lives on that person's server; any other is the reader's own.
   const { data: auth } = useData<any>('/api/auth/status');
   const invited = !!auth?.invited;
-  const last = STEPS.length - 1;
+  const last = SCREENS.length - 1;
   // With the tax section off (someone not in the United States) the Taxes step is passed over, both ways,
-  // and the count and dots are one shorter.
+  // and the count is one shorter.
   const taxesOn = useTaxes();
-  const TAX = STEPS.indexOf('Taxes');
-  const skipped = (n: number) => !taxesOn && n === TAX;
-  const go = (by: 1 | -1) => { let n = step + by; if (skipped(n)) n += by; setStep(n); };
-  const shown = STEPS.map((_, i) => i).filter((i) => i > 0 && i < last && !skipped(i));
+  // The household screen that asks filing status and children is passed over too: both are only for the tax estimate.
+  const skipped = (n: number) => !taxesOn && (SCREENS[n]?.step === 'Taxes' || SCREENS[n]?.title === 'Who is in your household?');
+  const go = (by: 1 | -1) => { let n = at + by; while (n > 0 && n < last && skipped(n)) n += by; setAt(Math.max(0, Math.min(last, n))); window.scrollTo(0, 0); };
+  const screen = SCREENS[at];
+  const counted = [...new Set(SCREENS.filter((x, i) => i > 0 && i < last && !skipped(i)).map((x) => x.step))];
   const finish = async () => { await api('/api/setup/done', { method: 'POST' }); forgetLoaded(); onDone(); };
   return (
     <div className="setup">
       <div className="setup-inner">
         <div className="setup-top">
-          <span className="setup-count">{step === 0 || step === last ? 'Ledger' : `Step ${shown.indexOf(step) + 1} of ${shown.length}`}</span>
-          <div className="setup-dots" aria-hidden="true">{shown.map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
-          {step < last && <button className="link" onClick={finish}>{first ? 'Skip setup' : 'Close'}</button>}
+          <span className="setup-count">{at === 0 || at === last ? 'Ledger' : `Step ${counted.indexOf(screen.step) + 1} of ${counted.length} · ${screen.step}`}</span>
+          <span className="grow" />
+          {/* Leaves the whole guide; it can be run again from Settings. "Skip for now", at the foot, passes over one screen. */}
+          {at < last && <button className="link" onClick={finish}>{first ? 'Finish later' : 'Close'}</button>}
         </div>
+        <div className="setup-bar" role="progressbar" aria-valuemin={0} aria-valuemax={last} aria-valuenow={at} aria-label="How far through setup"><i style={{ width: `${(at / last) * 100}%` }} /></div>
         <section className="card setup-card">
-          <h1 className="setup-title">{step === 0 ? 'Welcome to Ledger' : STEPS[step]}</h1>
-          {step === 0 && (
+          <h1 className="setup-title">{screen.title}</h1>
+          {at === 0 && (
             <>
-              <p className="sub first">Ledger keeps your household's money in one place: what you have, what's coming out before payday, where it goes each month, and what to set aside.</p>
-              <p className="sub">The next few screens set it up for you. It takes about five minutes, every step can be skipped, and everything here can be changed later in Settings.</p>
-              {invited
-                ? <p className="sub">This copy is your household's alone. It is kept apart from every other household's and opens only for you. It lives on the home server of the person who invited you, who looks after it and its backups.</p>
-                : <p className="sub">This copy is yours alone. It lives on the machine you installed it on, and what you enter stays there: your figures are sent nowhere unless you choose to connect a bank, switch on the AI features, or ask for a home's value to be looked up.</p>}
+              <p className="sub first">Ledger keeps your household's money in one place: what you have, what's coming out before payday, and where it goes each month.</p>
+              <p className="sub">The next few screens set it up in about five minutes. Every one can be skipped, and everything can be changed later in Settings.</p>
+              <Tuck q={invited ? 'Where this copy is kept' : 'What is kept, and what is sent'}>{invited
+                ? 'This copy is your household\'s alone. It is kept apart from every other household\'s and opens only for you. It lives on the home server of the person who invited you, who looks after it and its backups.'
+                : 'This Ledger is yours alone. What you enter is kept where you chose to keep it: there is no account with us and no copy on anyone else\'s computers. Nothing you enter is sent anywhere unless you switch on something that needs it, such as connecting a bank or the AI features, and each of those says what it sends before you do. One thing is on to begin with: Ledger fetches shops\' logos from the internet, which you can switch off at the end of this guide.'}</Tuck>
             </>
           )}
-          {step === 1 && <Household />}
-          {step === 2 && <Accounts />}
-          {step === 3 && <><p className="sub first">Add each paycheck in the household. Ledger uses them to show what's left in checking before the next one.</p><Paydays /></>}
-          {step === 4 && <><p className="sub first">If anyone earns money with no tax taken out, such as tutoring, deliveries or freelance work, switch this on. Its pay gets its own category, the Taxes page works out the extra tax and how much of each payment to set aside, and you can claim purchases as its business expenses. Otherwise skip this step.</p><SideGig /></>}
-          {step === 5 && <TaxStep />}
-          {step === 6 && <Budgets />}
-          {step === last && (
+          {at === 1 && <Household part="home" />}
+          {at === 2 && <Household part="who" />}
+          {at === 3 && <Household part="work" />}
+          {at === 4 && <Accounts part="money" />}
+          {at === 5 && <Accounts part="own" />}
+          {at === 6 && <><p className="sub first">Tell Ledger when money comes in, and it shows what's left after the bills due before your next paycheck.</p><Paydays /></>}
+          {at === 7 && <><p className="sub first">Tutoring, deliveries, freelance work? Name it and press <b>Switch on</b>, and Ledger tracks that pay and the extra tax on it.</p><Tuck q="What switching it on adds">It is off until you switch it on, because most households don't need it. Switched on, it adds a category for that pay, the extra tax on the Taxes page, and business expenses you can claim.</Tuck><SideGig /></>}
+          {at === 8 && <TaxStep />}
+          {at === 9 && <Budgets part="way" />}
+          {at === 10 && <Budgets part="amounts" />}
+          {at === 11 && <AiStep />}
+          {at === last && (
             <>
-              <p className="sub first">That's everything Ledger needs to start. The dashboard fills in as your accounts and purchases come in.</p>
-              <h3 className="setup-sub">One thing that reaches the internet</h3>
-              <p className="sub">Ledger keeps your figures on this machine. The one thing it does by itself that goes outside is fetch shops' logos, so your transactions are easier to scan. You can leave it on or switch it off here, and change your mind later in Settings.</p>
-              <LogoFetch />
-              <p className="sub">Three things worth knowing: the round "+" button adds a purchase from any page; Settings holds everything you just entered; and "Ask your CFO" under the menu answers questions about your money in plain words.</p>
+              <FirstAnswer />
+              <LogoFetch short />
+              <Tuck q="Three things worth knowing">The round "+" button adds a purchase from any page; Settings holds everything you just entered; and "Ask your CFO" under the menu answers questions about your money in plain words.</Tuck>
             </>
           )}
         </section>
         <div className="setup-nav">
-          {step > 0 && <button onClick={() => go(-1)}>Back</button>}
+          {at > 0 && <button onClick={() => go(-1)}>Back</button>}
           <span className="grow" />
-          {step < last ? <button className="primary" onClick={() => go(1)}>{step === 0 ? "Let's start" : 'Continue'}</button> : <button className="primary" onClick={finish}>Open Ledger</button>}
+          {/* "Skip for now" passes over this one screen; it moves on exactly as Continue does. */}
+          {screen.skip && <button className="link setup-skip" onClick={() => go(1)}>Skip for now</button>}
+          {at < last ? <button className="primary" onClick={() => go(1)}>{at === 0 ? "Let's start" : 'Continue'}</button> : <button className="primary" onClick={finish}>Open Ledger</button>}
         </div>
       </div>
     </div>

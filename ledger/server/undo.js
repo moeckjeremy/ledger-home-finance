@@ -16,14 +16,23 @@ const tidy = () => {
 };
 
 /** Remembers rows about to be removed. `rows` is a list of { table, row }; transactions first, then what hangs off them. */
-export function keepForUndo(label, rows) {
+/**
+ * `more` (2026-11-30, when Undo took the place of "Are you sure?" for goals, holdings, accounts and categories):
+ * `after` is a list of [sql, ...args] run once the rows are back (a removed category's purchases returning to it),
+ * and `then` a function called at the end (a holding's account working its balance out again).
+ */
+export function keepForUndo(label, rows, more = {}) {
   tidy();
   const token = crypto.randomBytes(12).toString('hex');
-  kept.set(token, { at: Date.now(), label: String(label || '').slice(0, 80), rows: rows.filter((r) => r && r.row) });
+  kept.set(token, { at: Date.now(), label: String(label || '').slice(0, 80), rows: rows.filter((r) => r && r.row), after: more.after || [], then: more.then || null });
   return token;
 }
 
-const TABLES = new Set(['transactions', 'recurrings', 'receipts']);
+const TABLES = new Set(['transactions', 'recurrings', 'receipts', 'goals', 'holdings', 'accounts', 'balance_history', 'statement_checks', 'categories', 'rules']);
+// These go back under the number they had, or not at all: other rows point at them by it.
+const SAME_ID = new Set(['accounts', 'categories']);
+// These take a new number if theirs has been handed out since.
+const ANY_ID = new Set(['goals', 'holdings', 'rules', 'balance_history', 'statement_checks']);
 const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
 
 function putBack(entry) {
@@ -40,6 +49,8 @@ function putBack(entry) {
         if (r.split_of != null && ids.has(r.split_of)) r.split_of = ids.get(r.split_of);
       }
       if (table === 'recurrings' && db.prepare('SELECT 1 FROM recurrings WHERE id = ?').get(row.id)) delete r.id;
+      if (SAME_ID.has(table) && db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(row.id)) throw new Error('something else has taken its place since');
+      if (ANY_ID.has(table) && 'id' in r && db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(row.id)) delete r.id;
       if (table === 'receipts') {
         delete r.id;
         if (ids.has(r.transaction_id)) r.transaction_id = ids.get(r.transaction_id);
@@ -57,8 +68,10 @@ function putBack(entry) {
     for (const { table, row } of entry.rows) {
       if (table === 'transactions' && row.pair != null && ids.has(row.pair)) db.prepare('UPDATE transactions SET pair = ? WHERE id = ?').run(ids.get(row.pair), ids.get(row.id));
     }
+    for (const [sql, ...args] of entry.after || []) db.prepare(sql).run(...args);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
+  if (entry.then) { try { entry.then(); } catch { /* the rows are back; a figure may lag until the next refresh */ } }
 }
 
 export function installUndo(app) {
