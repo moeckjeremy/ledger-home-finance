@@ -2,13 +2,13 @@
 // Claude answers it from the app's own figures. It can look things up but can't
 // change anything. The conversation lives on this page only: leaving the page or
 // pressing "New conversation" starts afresh.
-import { GO, jump, goTo } from '../go';
+import { GO, jump, goTo, CFO_PLACES } from '../go';
 import { useEffect, useRef, useState } from 'react';
 import { api, cents, dayShort, useAi, useData, useGig } from '../lib';
 import { shrinkPicture, Empty } from '../ui';
 
 // `actions`: changes the CFO proposed in this answer, each waiting for Confirm or Cancel; `result` once answered.
-type Turn = { who: 'you' | 'cfo'; text: string; sources?: { url: string; title: string }[]; looked?: string[]; cost?: number; failed?: boolean; file?: File; actions?: { id: string; summary: string; result?: string; bad?: boolean }[] };
+type Turn = { who: 'you' | 'cfo'; text: string; links?: { id: string; label: string }[]; sources?: { url: string; title: string }[]; looked?: string[]; cost?: number; failed?: boolean; file?: File; actions?: { id: string; summary: string; result?: string; bad?: boolean }[] };
 
 const IDEAS = [
   'How much do we have left before the next paycheck, and what comes out before then?',
@@ -326,7 +326,7 @@ export default function Cfo() {
     try {
       const r = await api('/api/cfo/ask', { method: 'POST', body: { id, question: text } });
       setId(r.id);
-      setTurns((t) => [...t, { who: 'cfo', text: r.reply, looked: r.looked, sources: r.sources, cost: r.cost, actions: r.actions }]);
+      setTurns((t) => [...t, { who: 'cfo', text: r.reply, looked: r.looked, sources: r.sources, cost: r.cost, actions: r.actions, links: r.links }]);
     } catch (e: any) {
       setTurns((t) => [...t, { who: 'cfo', text: e.message, failed: true }]);
     } finally {
@@ -334,6 +334,13 @@ export default function Cfo() {
     }
   };
   // Confirm or cancel a proposed change. Either way the buttons give way to what happened.
+  // A "Show me" button: put the panel away, open the place and ring the control (or open one of the + menu's forms).
+  const showMe = (id: string) => {
+    const place = CFO_PLACES[id];
+    if (!place) return;
+    dispatchEvent(new Event('ledger-cfo-close'));
+    setTimeout(() => ('run' in place ? (window as any).ledgerGo?.(place.run) : goTo(place)), 60);
+  };
   const act = async (turn: number, action: string, confirm: boolean) => {
     const mark = (result: string, bad = false) => setTurns((ts) => ts.map((t, i) => (i === turn ? { ...t, actions: t.actions?.map((a) => (a.id === action ? { ...a, result, bad } : a)) } : t)));
     try {
@@ -367,7 +374,7 @@ export default function Cfo() {
         <section className="card cfo-intro">
           <CfoOwl size={128} />
           <h2>Ask about your money, or about Ledger</h2>
-          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, using the AI set up in your Home Assistant. It also knows its way round Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <p className="sub">Your Claude Financial Officer looks through your accounts, bills, budgets and taxes to answer. It also knows its way round Ledger: ask how to do something, where a setting is, or whether Ledger can do a thing, and it names the page and the button. It can look things up, read a bank screenshot or export file you hand it with the paperclip, and suggest a few changes (filing a transaction, a new category, a budget, a bill's name) that only happen when you tap Confirm. It is an AI and explains your figures; it doesn't give tax or investment advice.</p>}
+          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, using the AI set up in your Home Assistant. It also knows its way round Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <p className="sub">Your Claude Financial Officer looks through your accounts, bills, budgets and taxes to answer. It also knows its way round Ledger: ask how to do something, where a setting is, or whether Ledger can do a thing, and it names the page and the button. It can look things up, read a bank screenshot or export file you hand it with the paperclip, and suggest a few changes (filing a transaction, a new category, a budget, a bill's name, a new bill) that only happen when you tap Confirm. It is an AI and explains your figures; it doesn't give tax or investment advice.</p>}
           <div className="cfo-ideas">
             {[...(ai.plain ? IDEAS.filter((q) => !/forecast change/.test(q)) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea(gig.name)] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
             {!ai.plain && <label htmlFor="cfo-file" className="cfo-idea-file" role="button" tabIndex={0}>📎 Catch Ledger up with my bank: here's a screenshot or file</label>}
@@ -387,6 +394,11 @@ export default function Cfo() {
                   )}
                 </div>
               ))}
+              {t.who === 'cfo' && t.links?.some((l) => CFO_PLACES[l.id]) ? (
+                <div className="cfo-links" data-go="cfo-links">
+                  {t.links.filter((l) => CFO_PLACES[l.id]).map((l) => <button key={l.id} type="button" className="chip" onClick={() => showMe(l.id)}>Show me: {l.label} ›</button>)}
+                </div>
+              ) : null}
               {t.who === 'cfo' && t.sources?.length ? (
                 <div className="cfo-sources"><small>From the official page{t.sources.length > 1 ? 's' : ''}. Check there before relying on it:</small>
                   {t.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.title}</a>)}

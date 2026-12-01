@@ -307,6 +307,24 @@ function rhythmOf(body, was) {
   return { n, unit: m[1], anchor };
 }
 
+/** Adds a bill by hand: the checks and the insert behind "Add a bill" (and the CFO's proposal to add one).
+ *  Returns { error } with a plain message, or { ok: true }. `check: true` only checks. */
+export function addBill(body, { check = false } = {}) {
+  const name = String(body?.name || '').trim().slice(0, 80);
+  const amount = Number(body?.amount);
+  const every = rhythmOf(body);
+  if (every.error) return { error: every.error };
+  const day = every.unit ? Number(every.anchor.slice(8)) : Math.round(Number(body?.day));
+  if (!name) return { error: 'Enter a name for the bill.' };
+  if (!(amount > 0)) return { error: 'Enter an amount above 0.' };
+  if (!(day >= 1 && day <= 31)) return { error: 'Enter the day of the month it is due, from 1 to 31.' };
+  if (!db.prepare("SELECT 1 FROM categories WHERE id = ? AND kind = 'expense'").get(Number(body?.category_id))) return { error: 'Choose a category.' };
+  const month = !every.unit && body?.month ? Math.round(Number(body.month)) : null;
+  if (month != null && !(month >= 1 && month <= 12)) return { error: 'Choose the month it renews.' };
+  if (!check) db.prepare('INSERT INTO recurrings (name, amount, day, category_id, month, every_n, every_unit, anchor) VALUES (?,?,?,?,?,?,?,?)').run(name, amount, day, Number(body.category_id), month, every.n, every.unit, every.anchor);
+  return { ok: true };
+}
+
 export function installRecurring(app) {
   app.put('/api/bills/link', (req, res) => {
     const name = linkKey(req.body?.name);
@@ -328,18 +346,8 @@ export function installRecurring(app) {
     res.json({ ok: true, account_id: account.id });
   });
   app.post('/api/recurrings', (req, res) => {
-    const name = String(req.body?.name || '').trim().slice(0, 80);
-    const amount = Number(req.body?.amount);
-    const every = rhythmOf(req.body);
-    if (every.error) return res.status(400).json({ error: every.error });
-    const day = every.unit ? Number(every.anchor.slice(8)) : Math.round(Number(req.body?.day));
-    if (!name) return res.status(400).json({ error: 'Enter a name for the bill.' });
-    if (!(amount > 0)) return res.status(400).json({ error: 'Enter an amount above 0.' });
-    if (!(day >= 1 && day <= 31)) return res.status(400).json({ error: 'Enter the day of the month it is due, from 1 to 31.' });
-    if (!db.prepare("SELECT 1 FROM categories WHERE id = ? AND kind = 'expense'").get(Number(req.body?.category_id))) return res.status(400).json({ error: 'Choose a category.' });
-    const month = !every.unit && req.body?.month ? Math.round(Number(req.body.month)) : null;
-    if (month != null && !(month >= 1 && month <= 12)) return res.status(400).json({ error: 'Choose the month it renews.' });
-    db.prepare('INSERT INTO recurrings (name, amount, day, category_id, month, every_n, every_unit, anchor) VALUES (?,?,?,?,?,?,?,?)').run(name, amount, day, Number(req.body.category_id), month, every.n, every.unit, every.anchor);
+    const r = addBill(req.body);
+    if (r.error) return res.status(400).json({ error: r.error });
     res.json({ ok: true });
   });
   // Change a bill you added by hand: its name, amount, day, how often and category.

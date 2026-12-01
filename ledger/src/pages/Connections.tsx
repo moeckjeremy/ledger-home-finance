@@ -1714,6 +1714,7 @@ const SCENES: [string, string][] = [
   ['auto-seasons', 'Automatic: the seasons, and the holidays you check'], ['auto', 'Automatic: only the holidays you check'],
   ['thanksgiving', 'Thanksgiving'], ['christmas', 'Christmas'], ['autumn', 'Autumn'], ['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'],
   ['halloween', 'Halloween'], ['newyear', "New Year's"], ['valentines', "Valentine's Day"], ['stpatricks', "St. Patrick's Day"], ['easter', 'Easter'], ['july4', 'Fourth of July'],
+  ['lunar', 'Lunar New Year'], ['eid', 'Eid al-Fitr'], ['muertos', 'Día de los Muertos'], ['diwali', 'Diwali'], ['hanukkah', 'Hanukkah'], ['kwanzaa', 'Kwanzaa'],
 ];
 const blend = (colors: string[], angle = 135) => (colors.length === 1 ? colors[0] : `linear-gradient(${angle}deg, ${colors.join(', ')})`);
 

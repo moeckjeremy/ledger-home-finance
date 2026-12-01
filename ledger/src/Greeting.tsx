@@ -14,6 +14,17 @@ const GREETINGS: Record<string, { words: string; long?: boolean; art: React.Reac
   valentines: { words: "Happy Valentine's Day", long: true, art: <g {...line}><path d="M16 27S5 20 5 12.500A5.500 5.500 0 0 1 16 10a5.500 5.500 0 0 1 11 2.500C27 20 16 27 16 27z" /></g> },
   stpatricks: { words: "Happy St. Patrick's Day", long: true, art: <g {...line}><path d="M16 16c-2-5-9-5-9 0s7 4 9 0zM16 16c5-2 5-9 0-9s-4 7 0 9zM16 16c2 5 9 5 9 0s-7-4-9 0zM16 16c-1 5 0 9 3 12" /></g> },
   easter: { words: 'Happy Easter', art: <g {...line}><path d="M16 5c-5 0-9 7-9 13a9 9 0 0 0 18 0c0-6-4-13-9-13zM8 15l3 2 2.500-2 2.500 2 2.500-2 2.500 2 3-2M8.500 22h15" /></g> },
+  // Six more (2026-12-01): light only, no figures. Each wants a look from someone who keeps the day before it is public.
+  hanukkah: { words: 'Happy Hanukkah', art: <g {...line}><path d="M16 4c2 2.500 3 4 3 5.500a3 3 0 0 1-6 0C13 8 14 6.500 16 4zM13 15h6v12h-6zM9 27h14" /></g> },
+  diwali: { words: 'Happy Diwali', art: <g {...line}><path d="M16 5c2.500 3 3.500 5 3.500 7a3.500 3.500 0 0 1-7 0c0-2 1-4 3.500-7zM5 18c2 6 6 9 11 9s9-3 11-9z" /></g> },
+  // Seven candles in their own colors: three red, one in the page's ink, three green.
+  kwanzaa: { words: 'Happy Kwanzaa', art: <g fill="none" strokeLinecap="round" strokeWidth="2">
+    {[7, 10, 13, 16, 19, 22, 25].map((x, n) => <g key={x}><path d={`M${x} ${13 + Math.abs(n - 3) * 1.500}V25`} stroke={n < 3 ? '#c8323c' : n > 3 ? '#2f8a4a' : 'currentColor'} /><circle cx={x} cy={10.500 + Math.abs(n - 3) * 1.500} r="1.100" fill="#ffb347" /></g>)}
+    <path d="M5 27h22" stroke="currentColor" strokeWidth="1.6" />
+  </g> },
+  lunar: { words: 'Happy Lunar New Year', long: true, art: <g {...line}><path d="M16 3v5M11 8h10M11 23h10M11 8c-5 3-5 12 0 15M21 8c5 3 5 12 0 15M16 8v15M16 23v6M14 29h4" /></g> },
+  eid: { words: 'Eid Mubarak', art: <g {...line}><path d="M19 5a11 11 0 1 0 8 17 9 9 0 0 1-8-17z" /><path d="M24 7v5M21.500 9.500h5" /></g> },
+  muertos: { words: 'Feliz Día de los Muertos', long: true, art: <g {...line}>{Array.from({ length: 8 }, (_, n) => <ellipse key={n} cx="16" cy="8.500" rx="3" ry="4.500" transform={`rotate(${n * 45} 16 16)`} />)}<circle cx="16" cy="16" r="3" /></g> },
   // The flag, in its own colors whatever the scene's accent: seven red and six white stripes and a blue canton, on a
   // pole, with a gentle wave. Each stripe is one curved stroke, so the wave runs through the whole flag.
   july4: { words: 'Happy Fourth of July', long: true, art: <g>

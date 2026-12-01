@@ -400,7 +400,7 @@ export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(ma
  * A titled section that shows only its title until opened; which ones are open is remembered on the
  * device (localStorage `ledger-folds`). Settings is built from these, and on a phone so is Taxes.
  */
-export function Fold({ id, title, note, startOpen = false, plain = false, go, toggle: sw, children }: { id: string; title: React.ReactNode; note?: string; startOpen?: boolean; plain?: boolean; go?: string; toggle?: { on: boolean; set: (on: boolean) => void; label: string; disabled?: boolean; why?: string }; children: React.ReactNode }) {
+export function Fold({ id, title, note, about, startOpen = false, plain = false, go, toggle: sw, children }: { id: string; title: React.ReactNode; note?: string; /** A fixed line saying what the section is for; the note then moves to the right. */ about?: string; startOpen?: boolean; plain?: boolean; go?: string; toggle?: { on: boolean; set: (on: boolean) => void; label: string; disabled?: boolean; why?: string }; children: React.ReactNode }) {
   const [open, setOpen] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem('ledger-folds') || '{}'); return id in saved ? !!saved[id] : startOpen; } catch { return startOpen; }
   });
@@ -415,9 +415,10 @@ export function Fold({ id, title, note, startOpen = false, plain = false, go, to
     return () => removeEventListener('ledger-fold-open', on);
   }, [id]);
   return (
-    <div className={`fold ${plain ? 'plain' : ''} ${open ? 'open' : ''} ${sw ? 'has-switch' : ''}`} data-fold={id} data-go={go}>
+    <div className={`fold ${plain ? 'plain' : ''} ${open ? 'open' : ''} ${sw ? 'has-switch' : ''} ${about ? 'has-about' : ''}`} data-fold={id} data-go={go}>
       <button className="fold-head" aria-expanded={open} onClick={toggle}>
-        <span className="grow">{title}{note && <small>{note}</small>}</span>
+        <span className="grow">{title}{about ? <small>{about}</small> : note && <small>{note}</small>}</span>
+        {about && note && <span className="fold-side">{note}</span>}
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {/* The on/off switch sits beside the row's button, never inside it: a button inside a button isn't allowed. */}

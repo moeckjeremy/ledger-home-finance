@@ -30,6 +30,40 @@ export const GO = {
   setBalance: { page: 'accounts', at: '[data-go="set-balance"], [data-go~="by-hand"] .more-btn' },
 } satisfies Record<string, Go>;
 
+/** Where each "Show me" button under a CFO answer lands. The ids and their words are the server's (PLACES in
+ *  server/cfo.js): keep the two lists in step. `run` is one of the doors in window.ledgerGo (src/base.ts). */
+export const CFO_PLACES: Record<string, Go | { run: string }> = {
+  'add-bill': { page: 'recurring', at: '[data-tour="add-bill"]' },
+  'bills-calendar': { page: 'recurring', at: '[data-go="bills-view"]' },
+  recurring: { page: 'recurring', at: '.page-title' },
+  'add-purchase': { run: 'add' }, 'add-deposit': { run: 'deposit' }, 'record-transfer': { run: 'transfer' }, 'upload-receipt': { run: 'scan' },
+  transactions: { page: 'transactions', at: '.page-title' },
+  budgets: { page: 'budgets', at: '[data-go="cat-list"]' },
+  'plan-next-month': { page: 'budgets', at: '[data-go="plan-ahead"]' },
+  debt: { page: 'debt', at: '.page-title' },
+  'payoff-order': { page: 'debt', at: '[data-go="pay-off"]' },
+  'try-payoff-plan': { page: 'debt', fold: 'debt-try', at: '[data-go="plan-try"]' },
+  accounts: { page: 'accounts', at: '.page-title' },
+  'add-account': { page: 'accounts', at: '[data-go="add-by-hand"]' },
+  'savings-goals': GO.goals,
+  reports: { page: 'reports', at: '.page-title' },
+  taxes: { page: 'taxes', at: '.page-title' },
+  'customize-dashboard': { page: 'dashboard', at: '[data-go="dash-customize"]' },
+  'connect-bank': GO.bank, 'import-file': GO.importFile, 'side-gig': GO.sideGig, 'ai-settings': GO.ai,
+  paydays: { page: 'connections', fold: 'paydays' },
+  currency: { page: 'connections', fold: 'currency' },
+  'budget-month': { page: 'connections', fold: 'budget-month' },
+  alerts: { page: 'connections', fold: 'alerts' },
+  'summary-email': { page: 'connections', fold: 'email' },
+  look: { page: 'connections', at: '[data-go="appearance"]' },
+  holidays: { page: 'connections', fold: 'look-scenes', at: '[data-go="holiday-list"]' },
+  'team-themes': { page: 'connections', fold: 'look-team' },
+  password: { page: 'connections', fold: 'password', at: '[data-go="password"]' },
+  'download-data': { page: 'connections', fold: 'export' },
+  updates: { page: 'connections', fold: 'updates' },
+  about: { page: 'about', at: '.page-title' },
+};
+
 const onScreen = (el: Element) => el.getClientRects().length > 0;
 
 /** Rings one thing on the page for a moment. */

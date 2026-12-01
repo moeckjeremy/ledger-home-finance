@@ -21,6 +21,12 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-12-01', [
+    'Fixed: the checking estimate now counts money your bank has received and not yet posted, such as a paycheck on payday, so it no longer sits below the bank\'s own available balance.',
+    'Six more holiday scenes with their own greetings: Hanukkah, Diwali, Kwanzaa, Lunar New Year, Eid al-Fitr and Día de los Muertos. Check the ones your household keeps in Settings, Look, "Show these holidays".',
+    'Ask your CFO now takes you where it sends you: "Show me" buttons under an answer open the page and ring the control to press. Ask it to add a bill and it drafts one for you to confirm.',
+    'Team Themes: each section under "Make your team your own" now says what it is for, with its current setting at the right.',
+  ]],
   ['2026-11-30', [
     'A fresh design on every page. Nothing you have entered changes.',
     "The dashboard opens on the Ledger forecast: what's left before payday, a line of your checking balance through the days ahead, and a plain sentence saying whether you're clear. Tap a row to change its amount or date.",

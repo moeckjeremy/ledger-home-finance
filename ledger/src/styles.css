@@ -3013,3 +3013,38 @@ html[data-season] .scene-own { background: color-mix(in srgb, var(--bg) 62%, tra
 .fold.has-switch > .fold-head small { white-space: normal; overflow: visible; text-overflow: clip; }
 /* Look: "Back to the standard look" sits with the footnote under the card, not alone above the first row. */
 .look-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+
+/* The six holidays added 2026-12-01 stand flames and flowers along the foot of the page, so cards over them are
+   more solid than over other scenes: nothing drawn behind a card should be readable through it. */
+html:is([data-season="hanukkah"], [data-season="diwali"], [data-season="kwanzaa"], [data-season="lunar"], [data-season="eid"], [data-season="muertos"]) { --glass: rgba(255, 255, 255, 0.8); --glass-strong: rgba(255, 255, 255, 0.88); }
+html[data-scheme="light"]:is([data-season="hanukkah"], [data-season="diwali"], [data-season="kwanzaa"], [data-season="lunar"], [data-season="eid"], [data-season="muertos"]) { --glass: rgba(255, 255, 255, 0.8); --glass-strong: rgba(255, 255, 255, 0.88); }
+@media (prefers-color-scheme: dark) { html:is([data-season="hanukkah"], [data-season="diwali"], [data-season="kwanzaa"], [data-season="lunar"], [data-season="eid"], [data-season="muertos"]):not([data-scheme="light"]) { --glass: rgba(20, 21, 26, 0.8); --glass-strong: rgba(20, 21, 26, 0.86); } }
+html[data-scheme="dark"]:is([data-season="hanukkah"], [data-season="diwali"], [data-season="kwanzaa"], [data-season="lunar"], [data-season="eid"], [data-season="muertos"]) { --glass: rgba(20, 21, 26, 0.8); --glass-strong: rgba(20, 21, 26, 0.86); }
+/* A fold with a fixed description under its title carries its live summary at the right instead. */
+.fold-side { flex: none; max-width: 38%; color: var(--ink3); font-size: var(--t-fine); text-align: right; line-height: 1.3; }
+.fold.has-about > .fold-head small { white-space: normal; overflow: visible; text-overflow: clip; }
+.fold.has-about > .fold-head .grow { min-width: 0; }
+@media (max-width: 760px) { .fold-side { display: none; } }
+.fold.has-about > .fold-head { height: auto; min-height: 0; padding-block: 10px; }
+.fold.has-about > .fold-head small { display: block; line-height: 1.35; margin-top: 2px; }
+
+/* The six added holidays, each in its own lettering (public/fonts). */
+@font-face { font-family: 'Ledger Hanukkah'; src: url('/fonts/hanukkah.ttf') format('truetype'); font-display: swap; }
+.greeting[data-day='hanukkah'] span { font-family: 'Ledger Hanukkah', 'Snell Roundhand', 'Baskerville', Georgia, serif; font-style: normal; font-size: 22px; letter-spacing: 0; }
+@font-face { font-family: 'Ledger Diwali'; src: url('/fonts/diwali.ttf') format('truetype'); font-display: swap; }
+.greeting[data-day='diwali'] span { font-family: 'Ledger Diwali', 'Snell Roundhand', 'Baskerville', Georgia, serif; font-style: normal; font-size: 23px; letter-spacing: 0; }
+@font-face { font-family: 'Ledger Kwanzaa'; src: url('/fonts/kwanzaa.ttf') format('truetype'); font-display: swap; }
+.greeting[data-day='kwanzaa'] span { font-family: 'Ledger Kwanzaa', 'Snell Roundhand', 'Baskerville', Georgia, serif; font-style: normal; font-size: 21px; letter-spacing: 0; }
+@font-face { font-family: 'Ledger Lunar'; src: url('/fonts/lunar.ttf') format('truetype'); font-display: swap; }
+.greeting[data-day='lunar'] span { font-family: 'Ledger Lunar', 'Snell Roundhand', 'Baskerville', Georgia, serif; font-style: normal; font-size: 16px; letter-spacing: 0; }
+@font-face { font-family: 'Ledger Eid'; src: url('/fonts/eid.ttf') format('truetype'); font-display: swap; }
+.greeting[data-day='eid'] span { font-family: 'Ledger Eid', 'Snell Roundhand', 'Baskerville', Georgia, serif; font-style: normal; font-size: 25px; letter-spacing: 0; }
+@font-face { font-family: 'Ledger Muertos'; src: url('/fonts/muertos.ttf') format('truetype'); font-display: swap; }
+.greeting[data-day='muertos'] span { font-family: 'Ledger Muertos', 'Snell Roundhand', 'Baskerville', Georgia, serif; font-style: normal; font-size: 18px; letter-spacing: 0; }
+/* "Show me" chips under a CFO answer: quiet, sized to their words, side by side. */
+.cfo-links { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+.cfo-links .chip { text-align: left; }
+/* On a phone the CFO fills the screen, so the Menu pill and the + button step aside while it is open
+   (the panel has its own Close; on its own page the header's gear and the browser's Back lead away). */
+@media (max-width: 760px) { html:has(.cfo-overlay.open) .pmenu-btn, html:has(.cfo-overlay.open) .fab-wrap { visibility: hidden; } }
+.empty p { text-wrap: balance; }

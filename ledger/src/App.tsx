@@ -753,6 +753,12 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
     return () => removeEventListener('ledger-logos', reloadLogos);
   }, [reloadLogos]);
   const [month, setMonth] = useState('');
+  // A page can ask for another month to be shown (the empty month on Transactions offers the one before).
+  useEffect(() => {
+    const on = (e: Event) => { const m = (e as CustomEvent).detail; if (typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)) setMonth(m); };
+    addEventListener('ledger-month', on);
+    return () => removeEventListener('ledger-month', on);
+  }, []);
   const active = (month && months?.includes(month) ? month : months?.[0]) || '';
 
   // Shortly after the app opens, the data every page needs is fetched quietly, one request at a

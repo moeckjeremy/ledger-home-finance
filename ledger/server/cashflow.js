@@ -156,9 +156,15 @@ export function checkingEstimate() {
   const transfersSeen = round(Math.min(incoming, seen.reduce((a, x) => a + Math.min(x.hold, x.sent), 0)));
   const bankOut = round(bankPending + transfersSeen);
   const known = round(waiting + fileOut);
-  const held = Math.max(bankOut, known);
+  // The bank can also be holding money IN: a paycheck it has received and not yet posted shows as an available
+  // balance above the posted one, so its pending total comes out negative (found 2026-12-01, when the owner's
+  // pay was pending and Ledger's figure sat a whole paycheck under the bank's). That money is counted. It
+  // overlaps a deposit typed in and still waiting, so the larger of the two is added, not both.
+  const bankIn = round(Math.max(0, -bankOut));
+  const moneyIn = Math.max(incoming, bankIn);
+  const held = Math.max(Math.max(0, bankOut), known);
   return {
-    byHand, accounts, ids, posted, available, bankPending, waiting, waitingCount: w.n, fileOut, fileIn, fileCount: f.n, incoming, incomingCount: w.nIn, held: round(held), estimate: round(posted - held + incoming),
+    byHand, accounts, ids, posted, available, bankPending, waiting, waitingCount: w.n, fileOut, fileIn, fileCount: f.n, incoming, incomingCount: w.nIn, held: round(held), estimate: round(posted - held + moneyIn), bankIn,
     transfersSeen, bankOut, basis: known > bankOut + 0.005 ? 'waiting' : 'bank', syncedAt: Number(getSetting('simplefin_last_sync')) * 1000 || null,
     // The bank's own time on its figures: the oldest, if there is more than one checking account.
     bankAsOf: accounts.some((a) => a.balance_at) ? Math.min(...accounts.filter((a) => a.balance_at).map((a) => a.balance_at)) : null,

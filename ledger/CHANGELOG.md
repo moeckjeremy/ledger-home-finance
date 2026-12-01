@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+- Fixed: the checking estimate and the Ledger forecast left out money the bank had received and not yet posted (a paycheck showing in the available balance), so they could sit a whole paycheck under the bank's own figure. It is counted now, and listed in "How it's worked out".
+- Transactions: a month with nothing in it yet says so by name ("No transactions recorded for December, yet"), with a button to see the month before.
+- Six more holiday scenes, each with a greeting: Hanukkah, Diwali, Kwanzaa, Lunar New Year, Eid al-Fitr and Día de los Muertos. None shows unless you check it in Settings, Look, "Holiday and Season Themes", "Show these holidays". Diwali's dates are in through 2030.
+- With "the seasons, and the holidays you check", a holiday you have not checked now gives way to the season's scene.
+- Ask your CFO takes you there: when an answer says to open a page or press something, "Show me" buttons under it open the place and ring the control. It can also draft a recurring bill for you to confirm.
+- Team Themes: each of the three sections under "Make your team your own" says what it is for, with its current setting at the right.
+
 ## 0.2.1
 
 - In a holiday scene, a team theme or a photo backdrop, the words on a Settings row no longer run under its on/off switch.

@@ -6,7 +6,7 @@ import { EmojiPick } from '../icons';
 import { CatIcon } from '../icons';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff } from '../lib';
+import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff, budgetStartDay, periodLong } from '../lib';
 import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck, sure, More, Empty, openIn } from '../ui';
 import type { SheetItem } from '../ui';
 
@@ -755,6 +755,10 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   const [account, setAccount] = useState('');
   const owners = useOwners();
   const [range, setRange] = useState<'month' | 'all'>('month');
+  // The month before this one, when Ledger has it: an empty new month offers it by name.
+  const { data: monthList } = useData<string[]>('/api/months');
+  const before = (() => { const [y, mo] = month.split('-').map(Number); const d = new Date(y, mo - 2, 1); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return monthList?.includes(k) ? k : ''; })();
+  const monthWord = (m: string) => (budgetStartDay() === 1 ? new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString('en-US', { month: 'long' }) : periodLong(m));
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [bulkCat, setBulkCat] = useState('');
   const [toast, setToast] = useState<Toast>(null);
@@ -1136,7 +1140,8 @@ export default function Transactions({ month, review = false, start = '' }: { mo
             <div className={est.basis === 'bank' ? 'used' : ''}><span>Pending purchases and payments at the bank</span><span className="num">{(est.bankOut ?? est.bankPending) > 0 ? `-${cents(est.bankOut ?? est.bankPending)}` : cents(0)}</span></div>
             <div className={est.basis === 'waiting' ? 'used' : ''}><span>Entered by you, waiting for the bank{est.waitingCount ? ` (${est.waitingCount})` : ''}</span><span className="num">{est.waiting > 0 ? `-${cents(est.waiting)}` : est.waiting < 0 ? `+${cents(-est.waiting)}` : cents(0)}</span></div>
             {est.fileOut > 0 && <div className={est.basis === 'waiting' ? 'used' : ''}><span>From your bank's file, newer than the bank's last reading{est.fileCount ? ` (${est.fileCount})` : ''}</span><span className="num">-{cents(est.fileOut)}</span></div>}
-            {est.incoming > 0 && <div className="used"><span>Money in you've recorded, waiting for the bank{est.incomingCount ? ` (${est.incomingCount})` : ''}</span><span className="num">+{cents(est.incoming)}</span></div>}
+            {est.bankIn > 0 && <div className={est.bankIn >= est.incoming ? 'used' : ''}><span>Money in the bank has received and not yet posted</span><span className="num">+{cents(est.bankIn)}</span></div>}
+            {est.incoming > 0 && <div className={est.incoming > (est.bankIn || 0) ? 'used' : ''}><span>Money in you've recorded, waiting for the bank{est.incomingCount ? ` (${est.incomingCount})` : ''}</span><span className="num">+{cents(est.incoming)}</span></div>}
             <small>
               The pending and waiting lines mostly cover the same purchases, so only the larger one is taken off.
               {est.bankAsOf || est.syncedAt ? ` The bank's figures are from ${new Date(est.bankAsOf ?? est.syncedAt).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}; anything since then only counts if you've entered it.` : ''}
@@ -1172,7 +1177,11 @@ export default function Transactions({ month, review = false, start = '' }: { mo
         {!txs && !error && <div className="skel" aria-busy="true">{[72, 58, 80, 64, 76, 52].map((w, i) => <i key={i} style={{ width: `${w}%`, height: 16 }} />)}</div>}
         {txs && txs.length === 0 && (q || category || account || review
           ? <p className="sub">No transactions match. Try a different search or date range.</p>
-          : <Empty icon="🧾" action={{ label: 'Add a purchase', run: () => openIn('add') }} quiet={{ label: 'Connect your bank', run: () => goTo(GO.bank) }}>Purchases and deposits show up here as they come in.</Empty>)}
+          : range === 'month'
+            // A month with nothing in it yet (the 1st, before the bank has reported) says which month, in the owner's
+            // words (2026-12-01), and offers the way to everything earlier.
+            ? <Empty icon="🧾" action={{ label: 'Add a purchase', run: () => openIn('add') }} quiet={before ? { label: `See ${monthWord(before)}`, run: () => dispatchEvent(new CustomEvent('ledger-month', { detail: before })) } : { label: 'Show every month', run: () => setRange('all') }}>No transactions recorded for {monthWord(month)}, yet. Purchases show up here as they come in.</Empty>
+            : <Empty icon="🧾" action={{ label: 'Add a purchase', run: () => openIn('add') }} quiet={{ label: 'Connect your bank', run: () => goTo(GO.bank) }}>No transactions recorded yet. Purchases and deposits show up here as they come in.</Empty>)}
         {txs?.length === 500 && <p className="sub">Showing the latest 500. Narrow the search to see older ones.</p>}
         {days.map((d) => (
           <div key={d.date}>

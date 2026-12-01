@@ -188,7 +188,7 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
             <span className="team-own-dots" aria-hidden="true"><i style={{ background: team.team }} />{team.second && <i style={{ background: team.second }} />}</span>
           </div>
         <div className="team-folds">
-          <Fold plain id="team-logos" title="Logos" note={`${two ? (logosAs === 'solo' ? 'One of two in use' : logosAs === 'swap' ? 'Two, swapped' : 'Two') : 'One'}; ${team.wash === 0 ? 'hidden behind the page' : `${team.wash}% behind the page`}`}>
+          <Fold plain id="team-logos" title="Logos" about="Edit how your team's logos appear in the app if more than one is found" note={`${two ? (logosAs === 'solo' ? 'One of two in use' : logosAs === 'swap' ? 'Two, swapped' : 'Two') : 'One'}; ${team.wash === 0 ? 'hidden behind the page' : `${team.wash}% behind the page`}`}>
             <div className="team-two" data-go="team-two">
               {two ? (
                 <>
@@ -218,7 +218,7 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
             </label>
             <label className="check"><input type="checkbox" checked={team.corner} onChange={(e) => change({ corner: e.target.checked })} /> Show the logo at the foot of the side menu (on a computer)</label>
           </Fold>
-          <Fold plain id="team-colors" title="Colors" note={team.second ? 'Two colors' : 'One color'}>
+          <Fold plain id="team-colors" title="Colors" about="Edit how your team's colors appear in the app" note={team.second ? 'Two colors' : 'One color'}>
             <div className="team-colors">
               <label>Team color<input type="color" value={team.team} onChange={(e) => change({ team: e.target.value })} /></label>
               <label>Second color<input type="color" value={team.second || team.team} onChange={(e) => change({ second: e.target.value })} /></label>
@@ -226,7 +226,7 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
             </div>
             {scheme}
           </Fold>
-          <Fold plain id="team-name" title="Name" note={team.name ? (team.banner ? `${team.name}, across the dashboard` : `${team.name}, not shown on the dashboard`) : 'Not typed yet'}>
+          <Fold plain id="team-name" title="Name" about="Edit how the team name appears on your dashboard" note={team.name ? (team.banner ? `${team.name}, across the dashboard` : `${team.name}, not shown on the dashboard`) : 'Not typed yet'}>
             <div className="team-name-row">
               <label className="field grow"><span>Team name</span><input type="text" value={team.name} maxLength={60} placeholder="Type your team's name" onChange={(e) => change({ name: e.target.value })} /></label>
               {ai?.ready && <button type="button" disabled={naming} onClick={readName} title="Sends this logo to the AI you have set up, to read the name written on it">{naming ? 'Reading…' : 'Read it from the logo'}</button>}

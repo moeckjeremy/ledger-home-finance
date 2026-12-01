@@ -103,6 +103,44 @@ export const THEMES = {
     blobs: ['#f8c040', '#40b0d0', '#f08a50'],
     bits: [{ kind: 'glow', n: 30, colors: ['#ffe27a', '#d8f08a'], size: [2, 4.5], speed: [4, 12] }],
   },
+  // Six more holidays (2026-12-01). Light and nature only: candle and lamp light, lanterns, a crescent moon,
+  // marigolds. No figures of any kind. They never show by themselves: only where the page's `only` list names them.
+  hanukkah: {
+    label: 'Hanukkah', accent: '#3f6fc8',
+    light: ['#f3f6fc', '#dbe5f6', '#c6d3ee'], dark: ['#070b16', '#0f1a36', '#1a2a52'],
+    blobs: ['#4a78d8', '#c8d2e8', '#e8c868'],
+    bits: [{ kind: 'snow', n: 26, colors: ['#ffffff'], size: [1.5, 4.5], speed: [10, 30] }, { kind: 'twinkle', n: 30, colors: ['#ffe6a0', '#cfe0ff', '#ffffff'], size: [1.4, 3.2], speed: [0, 0] }],
+  },
+  diwali: {
+    label: 'Diwali', accent: '#d9822b',
+    light: ['#fff5e6', '#fbdcae', '#f3c0c8'], dark: ['#140a10', '#2e1230', '#4a1e16'],
+    blobs: ['#f0a030', '#c8408a', '#7a3fc0'],
+    bits: [{ kind: 'glow', n: 34, colors: ['#ffc04a', '#ff9a2e', '#ffe08a'], size: [2, 4.5], speed: [4, 10] }, { kind: 'twinkle', n: 26, colors: ['#ffe9b0', '#ffb0d0'], size: [1.4, 3], speed: [0, 0] }],
+  },
+  kwanzaa: {
+    label: 'Kwanzaa', accent: '#b8322a',
+    light: ['#faf4ea', '#ecdcc2', '#d6e2c6'], dark: ['#0c0a08', '#221410', '#102418'],
+    blobs: ['#c0392b', '#2f8a4a', '#e8b040'],
+    bits: [{ kind: 'glow', n: 22, colors: ['#ffcf70', '#ffb347'], size: [2, 4], speed: [4, 9] }, { kind: 'twinkle', n: 22, colors: ['#ffd98a', '#ff8a7a', '#8ad0a0'], size: [1.4, 3], speed: [0, 0] }],
+  },
+  lunar: {
+    label: 'Lunar New Year', accent: '#c8322a',
+    light: ['#fdf3ec', '#f8d6c4', '#f4e2b0'], dark: ['#14080a', '#34101a', '#4a1c12'],
+    blobs: ['#d8342c', '#e8b840', '#a02030'],
+    bits: [{ kind: 'lantern', n: 14, colors: ['#d8342c', '#e0483a', '#c02a2a'], size: [8, 16], speed: [7, 18], rise: true }, { kind: 'twinkle', n: 24, colors: ['#ffe9a8', '#ffd060'], size: [1.4, 3], speed: [0, 0] }],
+  },
+  eid: {
+    label: 'Eid al-Fitr', accent: '#2a9d8f',
+    light: ['#f1f8f6', '#d6ece8', '#e6dcf2'], dark: ['#06101a', '#0e2338', '#1c2a4e'],
+    blobs: ['#2a9d8f', '#e8c868', '#5a6fd0'],
+    bits: [{ kind: 'twinkle', n: 34, colors: ['#fff2c0', '#ffffff', '#bfe8e0'], size: [1.4, 3.2], speed: [0, 0] }, { kind: 'glow', n: 14, colors: ['#ffd98a'], size: [2, 4], speed: [3, 8] }],
+  },
+  muertos: {
+    label: 'Día de los Muertos', accent: '#e07a1a',
+    light: ['#fff4e4', '#fbd6a8', '#ecc0e0'], dark: ['#120a14', '#2c1034', '#4a2010'],
+    blobs: ['#f08a1e', '#c0308a', '#7a2fb0'],
+    bits: [{ kind: 'petal', n: 34, colors: ['#f59a1e', '#ffb52e', '#e8701a', '#ffd04a'], size: [6, 13], speed: [14, 34] }, { kind: 'glow', n: 12, colors: ['#ffc04a'], size: [2, 4], speed: [3, 8] }],
+  },
   // Still colorways: a quiet blend of colors, with nothing moving and no characters.
   midnight: { label: 'Midnight', accent: '#5b8def', flat: true, light: ['#eef2fb', '#d9e3f7', '#c2cfee'], dark: ['#070a14', '#0f1730', '#1b2450'], blobs: ['#3a5fd0', '#6a4fd8', '#1a2a60'], bits: [] },
   aurora: { label: 'Aurora', accent: '#2fbfa5', flat: true, light: ['#eefaf6', '#d3f0e8', '#dcd9f5'], dark: ['#06120f', '#0d2a2a', '#2a1f4a'], blobs: ['#2fbfa5', '#7a5fe0', '#1f6a8a'], bits: [] },
@@ -155,6 +193,48 @@ export function themeFor(date = new Date()) {
   return 'winter';
 }
 
+// The six added holidays. Four move with other calendars, so their dates are a table, read on 2026-12-01:
+//   hanukkah: the evening it begins (hebcal.com, each year's page), shown that day and the eight after.
+//   diwali:   the main day (Wikipedia's and timeanddate.com's tables; they differ by a day for 2027, and the
+//             window of two days either side covers both). Neither page listed a year after 2030: ADD THEM before 2031 (from 2031 Diwali simply shows nothing).
+//   lunar:    the first day (Wikipedia's table), shown from the eve through the sixth day after.
+//   eid:      1 Shawwal by the Umm al-Qura calendar (Wikipedia for 2026-27, the system's own Umm al-Qura
+//             calendar for the rest); a local moon sighting can be a day later, so it shows for four days.
+//             2033 has two.
+// A year missing from a table simply shows nothing for that holiday.
+const MOVING = {
+  hanukkah: { 2026: '12-04', 2027: '12-24', 2028: '12-12', 2029: '12-01', 2030: '12-20', 2031: '12-09', 2032: '11-27', 2033: '12-16', 2034: '12-06', 2035: '12-25', 2036: '12-13' },
+  diwali: { 2026: '11-08', 2027: '10-29', 2028: '10-17', 2029: '11-05', 2030: '10-25' },
+  lunar: { 2026: '02-17', 2027: '02-06', 2028: '01-26', 2029: '02-13', 2030: '02-03', 2031: '01-23', 2032: '02-11', 2033: '01-31', 2034: '02-19', 2035: '02-08', 2036: '01-28' },
+  eid: { 2026: '03-20', 2027: '03-09', 2028: '02-26', 2029: '02-14', 2030: '02-04', 2031: '01-24', 2032: '01-14', 2033: ['01-03', '12-23'], 2034: '12-12', 2035: '12-01', 2036: '11-19' },
+};
+const SPAN = { hanukkah: [0, 8], diwali: [-2, 2], lunar: [-1, 6], eid: [0, 3] };
+
+/** Every theme that fits a date, the most particular first: the added holidays, then the usual holiday, then
+ *  the season. A page that gives an `only` list gets the first of these on its list, so an unchecked holiday
+ *  gives way to the next one, or to the season, instead of to nothing. */
+export function themesFor(date = new Date()) {
+  const y = date.getFullYear(), m = date.getMonth() + 1, d = date.getDate();
+  const day = new Date(y, m - 1, d).getTime(), DAY = 86400000;
+  const list = [];
+  for (const id of Object.keys(MOVING)) {
+    const [from, to] = SPAN[id];
+    const near = [y - 1, y].some((yr) => [].concat(MOVING[id][yr] || []).some((md) => {
+      const n = Math.round((day - new Date(yr, Number(md.slice(0, 2)) - 1, Number(md.slice(3))).getTime()) / DAY);
+      return n >= from && n <= to;
+    }));
+    if (near) list.push(id);
+  }
+  if ((m === 12 && d >= 26) || (m === 1 && d === 1)) list.push('kwanzaa');
+  if (m === 11 && d <= 2) list.push('muertos');
+  const usual = themeFor(date);
+  // New Year's Eve and Day keep their fireworks ahead of a holiday that spans them.
+  if (usual === 'newyear') list.unshift(usual); else list.push(usual);
+  const season = m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter';
+  if (!list.includes(season)) list.push(season);
+  return list;
+}
+
 const MAPLE = [[0, -1], [0.18, -0.55], [0.5, -0.72], [0.42, -0.3], [0.95, -0.28], [0.62, 0.05], [0.76, 0.4], [0.3, 0.3], [0.1, 0.62], [0, 0.34]];
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -178,6 +258,14 @@ const DRAW = {
     c.strokeStyle = c.fillStyle; c.lineWidth = 0.14; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(0.1, 0.7, 0.35, 1.1); c.stroke();
   },
   confetti(c) { c.fillRect(-0.6, -1, 1.2, 2); },
+  // A paper lantern, drifting upward: a round body in the bit's own color, gold bands and a tassel.
+  lantern(c) {
+    c.beginPath(); c.ellipse(0, 0, 0.82, 1, 0, 0, 6.3); c.fill();
+    c.fillStyle = '#e8b840'; c.fillRect(-0.42, -1.14, 0.84, 0.2); c.fillRect(-0.42, 0.94, 0.84, 0.2);
+    c.strokeStyle = 'rgba(232,184,64,0.55)'; c.lineWidth = 0.07;
+    for (const k of [-0.42, 0, 0.42]) { c.beginPath(); c.ellipse(0, 0, Math.abs(k) || 0.02, 0.98, 0, 0, 6.3); c.stroke(); }
+    c.strokeStyle = '#e8b840'; c.lineWidth = 0.1; c.beginPath(); c.moveTo(0, 1.14); c.lineTo(0, 1.7); c.stroke();
+  },
   snow(c) { c.beginPath(); c.arc(0, 0, 1, 0, 6.3); c.fill(); },
 };
 // Shapes that tumble as they fall (drawn with a sideways flip).
@@ -226,6 +314,13 @@ const LAND = {
   easter: { body: 'sun', at: [0.5, 0.86], glow: '#ffe08a', tint: ['#7cc58a', '#2a5a3a'], extra: 'rays' },
   // Spring is a sunny day whatever the look: a blue sky with drifting clouds, blossom trees and flowers in bloom.
   spring: { body: 'sun', at: [0.85, 0.2], glow: '#fff3a0', sky: ['#2f7fd0', '#6fb4ec', '#c4e6fb'], clouds: true, flowers: true, tint: ['#62c06c', '#3f9f52'], extra: 'trees', treeCount: 13, treeSize: 1.9, leaves: ['#f6a6c6', '#ffd3e2', '#ffffff'] },
+  hanukkah: { body: 'moon', at: [0.82, 0.18], glow: '#dfe8ff', tint: ['#ffffff', '#b9cbea'], extra: 'lights', lights: { n: 9, colors: ['#ffd98a', '#ffe9b8'] }, stars: true },
+  diwali: { body: null, at: [0.8, 0.2], glow: '#ffd98a', tint: ['#b0603a', '#3a1626'], extra: 'lights', lights: { n: 26, colors: ['#ffc04a', '#ff9a2e'] }, stars: true },
+  kwanzaa: { body: 'sun', at: [0.78, 0.72], glow: '#ffb347', tint: ['#7a5a36', '#2a1c12'], extra: 'lights', lights: { n: 7, colors: ['#ffcf70'] } },
+  // A new year by the moon begins at the new moon, so this sky has none.
+  lunar: { body: null, at: [0.16, 0.18], glow: '#fff0c0', tint: ['#a03a30', '#2a0c12'], extra: 'lights', lights: { n: 16, colors: ['#ff6a3a', '#ffb040'] }, stars: true },
+  eid: { body: 'crescent', at: [0.8, 0.2], glow: '#fff3c4', tint: ['#2f7f78', '#0e2a34'], extra: 'lights', lights: { n: 12, colors: ['#ffd98a'] }, stars: true },
+  muertos: { body: 'moon', at: [0.82, 0.2], glow: '#ffe2a8', tint: ['#8a4a6a', '#2a1030'], extra: 'lights', lights: { n: 14, colors: ['#ffc04a'] }, flowers: true, flowerColors: ['#f59a1e', '#ffb52e', '#e8701a', '#ffd04a'], flowerHeart: '#b8520a', stars: true, nightOnly: true },
   july4: { body: 'moon', at: [0.86, 0.16], glow: '#e6ecff', tint: ['#2f3f7a', '#0d1230'], extra: 'skyline', stars: true },
   summer: { body: 'sun', at: [0.8, 0.22], glow: '#ffe27a', tint: ['#4fae6a', '#1c4a34'], extra: 'trees', leaves: ['#3f9a55', '#57b06a', '#2f7f48'] },
 };
@@ -233,8 +328,12 @@ const LAND = {
 const fixed = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 
 function landscape(view, c) {
-  const land = LAND[view.themeId];
+  let land = LAND[view.themeId];
   if (!land) return;
+  // nightOnly: a moon that belongs to the dark look and is left out of the light one, where it only smudges what falls past it.
+  if (land.nightOnly && !view.isDark) land = { ...land, body: null };
+  // Each scene's lamps stand in places of their own.
+  const own = [...String(view.themeId)].reduce((a, ch) => a + ch.charCodeAt(0) * 7, 0) % 997;
   const { w, h } = view, t = view.t || 0, dark = view.isDark, px = view.px || 0, py = view.py || 0;
   const unit = Math.min(w, h);
   c.save();
@@ -283,7 +382,12 @@ function landscape(view, c) {
   }
   c.globalAlpha = land.sky ? 1 : land.body === 'sun' ? (dark ? 0.6 : 0.7) : dark ? 0.85 : 0.75;
   c.fillStyle = land.body === 'sun' ? land.glow : dark ? '#f4f1e4' : '#ffffff';
-  if (land.body) { c.beginPath(); c.arc(bx, by, br, 0, 6.3); c.fill(); }
+  if (land.body === 'crescent') {
+    // A young crescent: the disc with a second, offset disc cut out of it.
+    c.save(); c.beginPath(); c.arc(bx, by, br, 0, 6.3); c.clip();
+    c.beginPath(); c.rect(bx - br * 2, by - br * 2, br * 4, br * 4); c.arc(bx + br * 0.4, by - br * 0.14, br * 0.84, 0, 6.3);
+    c.fill('evenodd'); c.restore();
+  } else if (land.body) { c.beginPath(); c.arc(bx, by, br, 0, 6.3); c.fill(); }
   if (land.body === 'moon') {
     c.globalAlpha = dark ? 0.16 : 0.1; c.fillStyle = '#8a8fa8';
     for (const [dx, dy, r] of [[-0.3, -0.2, 0.22], [0.25, 0.1, 0.3], [-0.1, 0.4, 0.16], [0.35, -0.4, 0.12]]) { c.beginPath(); c.arc(bx + dx * br, by + dy * br, r * br, 0, 6.3); c.fill(); }
@@ -332,15 +436,16 @@ function landscape(view, c) {
     c.fill();
     if (i === 2 && land.flowers) {
       // Flowers in bloom across the nearest hill, nodding a little.
-      const colors = ['#ff6fa3', '#ffd84a', '#ffffff', '#c58bff', '#ff8a4a'];
+      const colors = land.flowerColors || ['#ff6fa3', '#ffd84a', '#ffffff', '#c58bff', '#ff8a4a'];
+      const bloom = land.sky ? 1 : dark ? 0.82 : 0.9;
       for (let n = 0; n < 34; n++) {
         const span = w + 60, x = ((fixed(n + 90) * span - shift) % span + span) % span - 30;
         const y = ridge(2, x + shift) - py * 14 + unit * (0.014 + 0.05 * fixed(n + 91)), k = unit * (0.009 + 0.006 * fixed(n + 92));
         const fx = x + Math.sin(t * 1.2 + n) * k * 0.3, fy = y - k * 2.6;
-        c.globalAlpha = 1; c.strokeStyle = '#2f8a45'; c.lineWidth = k * 0.35; c.beginPath(); c.moveTo(x, y); c.lineTo(fx, fy); c.stroke();
+        c.globalAlpha = bloom; c.strokeStyle = '#2f8a45'; c.lineWidth = k * 0.35; c.beginPath(); c.moveTo(x, y); c.lineTo(fx, fy); c.stroke();
         c.fillStyle = colors[n % colors.length];
         for (let q = 0; q < 5; q++) { c.beginPath(); c.arc(fx + Math.cos(q * 1.257) * k * 0.75, fy + Math.sin(q * 1.257) * k * 0.75, k * 0.62, 0, 6.3); c.fill(); }
-        c.fillStyle = '#ffcc33'; c.beginPath(); c.arc(fx, fy, k * 0.5, 0, 6.3); c.fill();
+        c.fillStyle = land.flowerHeart || '#ffcc33'; c.beginPath(); c.arc(fx, fy, k * 0.5, 0, 6.3); c.fill();
       }
     }
     if (i !== 1) continue;
@@ -385,6 +490,19 @@ function landscape(view, c) {
           c.globalAlpha = (dark ? 0.8 : 0.5) * (0.68 + 0.32 * Math.sin(t * (2 + n * 0.7) + n * 3)); c.fillStyle = '#ffb347'; c.fillRect(hx + dx * u, hy + dy * u, ww * u, wh * u);
         });
         c.globalAlpha = dark ? 0.5 : 0.35; c.fillStyle = '#ffb347'; c.fillRect(hx - u * 0.02, hy - u * 0.26, u * 0.12, u * 0.26);
+      }
+    } else if (land.extra === 'lights') {
+      // Small flames standing along the hill, each with a soft glow that flickers a little: candles and lamps.
+      const L0 = land.lights || { n: 10, colors: ['#ffd98a'] };
+      for (let n = 0; n < L0.n; n++) {
+        const span = w + 80, x = ((fixed(n + 310 + own) * span - shift) % span + span) % span - 40, k = unit * (0.011 + 0.008 * fixed(n + 320 + own));
+        const y = groundAt(x) - k * 0.6, col = L0.colors[n % L0.colors.length], flick = 0.74 + 0.26 * Math.sin(t * (2.2 + fixed(n + 330) * 2) + n * 2.7);
+        const halo2 = c.createRadialGradient(x, y - k, 0, x, y - k, k * 6);
+        halo2.addColorStop(0, col); halo2.addColorStop(1, 'transparent');
+        c.globalAlpha = (dark ? 0.5 : 0.34) * flick; c.fillStyle = halo2; c.beginPath(); c.arc(x, y - k, k * 6, 0, 6.3); c.fill();
+        c.globalAlpha = (dark ? 0.95 : 0.8) * (0.8 + 0.2 * flick); c.fillStyle = col;
+        c.beginPath(); c.moveTo(x, y - k * 2.3); c.bezierCurveTo(x + k * 0.9, y - k * 1.1, x + k * 0.7, y, x, y); c.bezierCurveTo(x - k * 0.7, y, x - k * 0.9, y - k * 1.1, x, y - k * 2.3); c.fill();
+        c.globalAlpha = dark ? 0.9 : 0.7; c.fillStyle = '#fff6da'; c.beginPath(); c.ellipse(x, y - k * 0.7, k * 0.26, k * 0.5, 0, 0, 6.3); c.fill();
       }
     } else if (land.extra === 'skyline') {
       // A city along the horizon, with lights in the windows after dark.
@@ -866,7 +984,7 @@ class SeasonalBackdrop extends HTMLElement {
     addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisible);
     // Re-check the date now and then, so the theme changes over without a reload.
-    this.clock = setInterval(() => { if ((this.getAttribute('theme') || 'auto') === 'auto' && themeFor() !== this.auto) this.apply(); }, 30 * 60000);
+    this.clock = setInterval(() => { if ((this.getAttribute('theme') || 'auto') === 'auto' && this.pick() !== this.auto) this.apply(); }, 30 * 60000);
     this.apply();
   }
 
@@ -881,11 +999,16 @@ class SeasonalBackdrop extends HTMLElement {
 
   attributeChangedCallback() { if (this.ctx) this.apply(); }
 
+  /** Today's automatic theme. With an `only` list it is the first fitting theme on that list (so the added
+   *  holidays, which appear nowhere unless listed, can take a day from the usual one); with none, as it always was. */
+  pick() {
+    const only = (this.getAttribute('only') || '').split(/\s+/).filter(Boolean);
+    return only.length ? themesFor().find((i) => only.includes(i)) || 'none' : themeFor();
+  }
+
   apply() {
     const asked = this.getAttribute('theme') || 'auto';
-    const only = (this.getAttribute('only') || '').split(/\s+/).filter(Boolean);
-    let id = asked === 'auto' ? themeFor() : asked;
-    if (asked === 'auto' && only.length && !only.includes(id)) id = 'none';
+    let id = asked === 'auto' ? this.pick() : asked;
     let t = THEMES[id];
     // "custom": your own colors, given as colors="#112233,#445566". One is a solid color; two or three blend.
     if (id === 'custom') {
@@ -895,7 +1018,7 @@ class SeasonalBackdrop extends HTMLElement {
     }
     const root = document.documentElement;
     this.current = id;
-    this.auto = themeFor();
+    this.auto = this.pick();
     this.stop();
     if (!t) {
       this.style.display = 'none';
@@ -1026,7 +1149,7 @@ class SeasonalBackdrop extends HTMLElement {
         continue;
       }
       c.save();
-      c.translate(x, y); c.rotate(p.kind === 'snow' ? 0 : p.rot);
+      c.translate(x, y); c.rotate(p.kind === 'snow' ? 0 : p.kind === 'lantern' ? Math.sin(p.phase) * 0.12 : p.rot);
       c.scale(p.size * (TUMBLES.has(p.kind) ? Math.cos(p.flip) * 0.75 + 0.25 * Math.sign(Math.cos(p.flip) || 1) : 1), p.size);
       c.globalAlpha = p.kind === 'snow' ? alpha * (this.isDark ? 0.85 : 1) : alpha;
       c.fillStyle = p.color;

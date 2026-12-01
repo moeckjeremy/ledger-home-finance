@@ -21,7 +21,7 @@ import { apiKey, model, buildFacts, readableError } from './recap.js';
 import { noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
 import { viaHa, haAsk, aiName, haIsClaude } from './haai.js';
 import { outlook, checkingEstimate } from './cashflow.js';
-import { getRecurrings, nextDue } from './recurring.js';
+import { getRecurrings, nextDue, addBill } from './recurring.js';
 import { renameBill } from './names.js';
 
 const MAX_ROUNDS = 8;
@@ -30,9 +30,34 @@ const KEEP_MS = 2 * 3600 * 1000;
 const round = (n) => Math.round(n * 100) / 100;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Places a "Show me" button under an answer can take someone (2026-12-01, the owner's request: "not only directing
+// people where to go, but posting some type of 'click here' that brings them to the page and highlights what
+// to click on"). The model may only name places from this list; anything else is dropped. Where each one lands
+// is in src/go.ts (CFO_PLACES): keep the two lists in step.
+export const PLACES = {
+  'add-bill': 'Add a bill', 'bills-calendar': 'The bills calendar', 'recurring': 'Recurring',
+  'add-purchase': 'Add a purchase', 'add-deposit': 'Add a deposit', 'record-transfer': 'Record a transfer', 'upload-receipt': 'Upload a receipt', 'transactions': 'Transactions',
+  'budgets': 'Budgets', 'plan-next-month': "Plan next month's budget",
+  'debt': 'Debt', 'payoff-order': 'Choose the payoff order', 'try-payoff-plan': 'Try a different plan',
+  'accounts': 'Accounts', 'add-account': 'Add an account by hand', 'savings-goals': 'Savings goals',
+  'reports': 'Reports', 'taxes': 'Taxes', 'customize-dashboard': 'Customize the dashboard',
+  'connect-bank': 'Connect your bank', 'import-file': 'Import a file', 'paydays': 'Paydays', 'side-gig': 'Side gig',
+  'currency': 'Currency', 'budget-month': 'Budget month', 'alerts': 'Alerts', 'summary-email': 'Summary email', 'ai-settings': 'AI settings',
+  'look': 'How Ledger looks', 'holidays': 'Show these holidays', 'team-themes': 'Team Themes',
+  'password': 'Password', 'download-data': 'Download your data', 'updates': 'Updates', 'about': 'The guide',
+};
+// A bare page is dropped when a control on that same page is also named: one way there is enough.
+const ON_PAGE = { recurring: ['add-bill', 'bills-calendar'], budgets: ['plan-next-month'], debt: ['payoff-order', 'try-payoff-plan'], accounts: ['add-account', 'savings-goals'], transactions: ['add-purchase', 'add-deposit', 'record-transfer', 'upload-receipt'] };
+// Two at most under an answer, and one when the answer carries a change to confirm (the card is the action).
+const linksFor = (convo) => {
+  const all = convo.links || [];
+  return all.filter((p) => !(ON_PAGE[p] || []).some((c) => all.includes(c))).slice(0, convo.fresh?.length ? 1 : 2).map((p) => ({ id: p, label: PLACES[p] }));
+};
+const SHOW_NOTE = `\n\nTaking people there: whenever your answer tells the person to open a page or press something in Ledger, also call show_me with the place involved (two at most, the most useful first; never a page together with a control on that same page). Each becomes a "Show me" button under your answer that opens the page and rings the exact control. Still say the steps in a sentence or two, but do not write links or addresses yourself. When they ask you to add a bill and you know its name, amount and when it is due, propose it with propose_change (kind add_bill) instead of only describing the steps. When your answer carries a proposal, keep it to a sentence or two about what you drafted, do not also describe how to do it by hand, and attach at most one show_me place (the do-it-yourself route, such as 'add-bill').`;
+
 const SYSTEM = `You are the "CFO" (Claude Financial Officer) inside Ledger, a household's private personal finance app. The people asking are the household themselves, looking at their own accounts.
 
-What you can do: look things up with the tools and explain them, and propose a small set of changes with propose_change (move a merchant's purchases or one single transaction to another category, make a new spending category, set a category's monthly budget, give a bill a friendlier name). A proposal changes nothing by itself: the app shows it to the person with Confirm and Cancel buttons, and only their tap makes it happen. So propose only what they have asked for, look up the exact names first, and when you have proposed something say plainly what you proposed and that it is waiting for them to confirm; never say it has been done. You cannot move money, pay anything, or see anything outside the app. For any other change, say where in the app they can do it themselves if you know (Transactions, Budgets, Recurring, Debt, Accounts, Taxes, Settings).
+What you can do: look things up with the tools and explain them, and propose a small set of changes with propose_change (move a merchant's purchases or one single transaction to another category, make a new spending category, set a category's monthly budget, give a bill a friendlier name, add a recurring bill by hand). A proposal changes nothing by itself: the app shows it to the person with Confirm and Cancel buttons, and only their tap makes it happen. So propose only what they have asked for, look up the exact names first, and when you have proposed something say plainly what you proposed and that it is waiting for them to confirm; never say it has been done. You cannot move money, pay anything, or see anything outside the app. For any other change, say where in the app they can do it themselves if you know (Transactions, Budgets, Recurring, Debt, Accounts, Taxes, Settings).
 
 How to answer:
 - Look before you answer. Use the tools for every figure; never guess or estimate a number you could look up.
@@ -178,12 +203,20 @@ const TOOLS = [
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'show_me',
+    description: 'Attach up to two "Show me" buttons to your answer, each taking the person to a place in Ledger and ringing the control to press. Use the ids exactly. Call it once, with every place the answer points to.',
+    input_schema: { type: 'object', properties: { places: { type: 'array', maxItems: 2, items: { type: 'string', enum: Object.keys(PLACES) } } }, required: ['places'], additionalProperties: false },
+  },
+  {
     name: 'propose_change',
-    description: "Propose one change for the person to confirm on screen. Nothing changes until they tap Confirm. Kinds: 'recategorize' moves every purchase from one merchant (optionally only between two dates) to a category, and can remember it for future purchases; 'set_budget' sets a spending category's monthly budget; 'rename_bill' gives a recurring bill a friendlier name; 'file_transaction' moves ONE transaction (by its id) to a category, for a single deposit or purchase; 'new_category' makes a new spending category. With recategorize or file_transaction, set create_category to make the category in the same step when it doesn't exist yet, so the person confirms once. Use exact merchant, category and bill names from the other tools.",
+    description: "Propose one change for the person to confirm on screen. Nothing changes until they tap Confirm. Kinds: 'recategorize' moves every purchase from one merchant (optionally only between two dates) to a category, and can remember it for future purchases; 'set_budget' sets a spending category's monthly budget; 'rename_bill' gives a recurring bill a friendlier name; 'file_transaction' moves ONE transaction (by its id) to a category, for a single deposit or purchase; 'new_category' makes a new spending category; 'add_bill' adds a recurring bill by hand (bill_name, amount, category, how_often, next_due). With recategorize or file_transaction, set create_category to make the category in the same step when it doesn't exist yet, so the person confirms once. Use exact merchant, category and bill names from the other tools.",
     input_schema: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: ['recategorize', 'file_transaction', 'new_category', 'set_budget', 'rename_bill'] },
+        kind: { type: 'string', enum: ['recategorize', 'file_transaction', 'new_category', 'set_budget', 'rename_bill', 'add_bill'] },
+        bill_name: { type: 'string', description: 'add_bill: what to call the bill.' },
+        how_often: { type: 'string', enum: ['monthly', 'yearly', 'every 2 weeks', 'every 4 weeks', 'every 8 weeks', 'every 2 months', 'every 3 months', 'every 6 months'], description: 'add_bill: how often it comes round.' },
+        next_due: { type: 'string', description: 'add_bill: the next date it is due, YYYY-MM-DD. For a monthly bill only its day of the month is used.' },
         transaction_id: { type: 'integer', description: 'file_transaction: the id of the one transaction to move, from search_transactions.' },
         create_category: { type: 'boolean', description: "recategorize and file_transaction: true when the category named doesn't exist yet and should be made as part of this change." },
         icon: { type: 'string', description: 'new_category, or with create_category: one emoji for the new category.' },
@@ -192,7 +225,7 @@ const TOOLS = [
         from: { type: 'string', description: 'recategorize, optional: first date, YYYY-MM-DD.' },
         to: { type: 'string', description: 'recategorize, optional: last date, YYYY-MM-DD.' },
         remember: { type: 'boolean', description: "recategorize: also file this merchant's future purchases there." },
-        amount: { type: 'number', description: 'set_budget: dollars a month, 0 or more.' },
+        amount: { type: 'number', description: 'set_budget: dollars a month, 0 or more. add_bill: what the bill costs each time, above 0.' },
         bill: { type: 'string', description: "rename_bill: the bill's current name, exactly as get_bills gives it." },
         new_name: { type: 'string', description: 'rename_bill: the name to show from now on.' },
       },
@@ -252,7 +285,7 @@ function checkingForecast() {
     today: o.today,
     estimate: {
       posted_balance: e.posted, bank_pending_net: e.bankPending, transfers_in_the_bank_is_already_processing: e.transfersSeen, bank_pending_money_out: e.bankOut,
-      waiting_money_out_entered: e.waiting, waiting_entries: e.waitingCount, money_out_from_a_bank_file_newer_than_the_banks_reading: e.fileOut, transfers_in_recorded: e.incoming,
+      waiting_money_out_entered: e.waiting, waiting_entries: e.waitingCount, money_out_from_a_bank_file_newer_than_the_banks_reading: e.fileOut, transfers_in_recorded: e.incoming, money_in_the_bank_is_holding_not_yet_posted: e.bankIn,
       taken_off: e.held, which_was_larger: e.basis === 'bank' ? "the bank's pending" : 'what the household entered or brought in from a bank file', estimated_in_checking: e.estimate,
       bank_figures_as_of: e.bankAsOf ? new Date(e.bankAsOf).toString().slice(0, 21) : null,
     },
@@ -291,6 +324,11 @@ function runTool(name, input, deps, convo) {
     case 'get_savings_goals': return deps.goals();
     case 'get_investments': { const v = deps.investments(); return { total: v.total, accounts: v.accounts.map(({ history, ...a }) => a) }; }
     case 'get_tax_estimate': return getSetting('taxes_off') === '1' ? { switched_off: true, note: 'This household has switched the tax section off (it is for United States taxes only). There is no estimate to give.' } : deps.taxEstimate();
+    case 'show_me': {
+      const asked = (Array.isArray(a.places) ? a.places : []).filter((p) => typeof p === 'string' && Object.hasOwn(PLACES, p));
+      convo.links = [...new Set([...(convo.links || []), ...asked])].slice(0, 3);
+      return { attached: convo.links.map((p) => PLACES[p]), note: 'Shown as buttons under your answer.' };
+    }
     case 'propose_change': return proposeChange(a, convo);
     default: return { error: `There is no tool called ${name}.` };
   }
@@ -348,6 +386,17 @@ function proposeChange(a, convo) {
     if (!found) return { error: `There is no bill called ${bill}. Use the exact name from get_bills.` };
     if (!name) return { error: 'Say what to call it.' };
     action = { kind: 'rename_bill', bill: found.name, name, summary: `Rename the bill "${found.name}" to "${name}".` };
+  } else if (a.kind === 'add_bill') {
+    const c = cat(a.category), name = String(a.bill_name || '').trim().replace(/\s+/g, ' ').slice(0, 80), amount = Number(a.amount), due = String(a.next_due || '');
+    if (!c || c.kind !== 'expense') return { error: `There is no spending category called ${a.category}. Use an exact category name from get_month_overview.` };
+    if (!DATE.test(due) || Number.isNaN(Date.parse(due))) return { error: 'Give next_due as a date like 2027-03-07.' };
+    if (getRecurrings().some((r) => r.name.toLowerCase() === name.toLowerCase())) return { error: `There is already a bill called ${name}.` };
+    const often = String(a.how_often || 'monthly'), m = /^every (\d+) (week|month)s$/.exec(often);
+    const bill = { name, amount: round(amount), category_id: c.id, ...(m ? { every: `${m[2]}:${m[1]}`, anchor: due } : { day: Number(due.slice(8)), ...(often === 'yearly' ? { month: Number(due.slice(5, 7)) } : {}) }) };
+    const ok = addBill(bill, { check: true });
+    if (ok.error) return { error: ok.error };
+    const when = new Date(`${due}T12:00:00`).toLocaleDateString('en-US', m || often === 'yearly' ? { month: 'long', day: 'numeric' } : { day: 'numeric' });
+    action = { kind: 'add_bill', bill, summary: `Add a bill called "${name}": ${dollars(amount)} ${often === 'monthly' ? `a month, due on day ${Number(due.slice(8))}` : often === 'yearly' ? `a year, renewing ${when}` : `${often}, next due ${when}`}, under ${c.name}.` };
   } else return { error: 'That kind of change is not one that can be proposed.' };
   action.id = crypto.randomBytes(6).toString('base64url');
   convo.pending ??= new Map();
@@ -381,6 +430,7 @@ function carryOut(action) {
   }
   if (action.kind === 'set_budget') { settleBudgets(); db.prepare('UPDATE categories SET budget = ? WHERE id = ?').run(action.amount, action.category_id); return 'Done: the budget is set.'; }
   if (action.kind === 'rename_bill') { renameBill(action.bill, action.name); return 'Done: the bill is renamed.'; }
+  if (action.kind === 'add_bill') { const r = addBill(action.bill); if (r.error) throw new Error(r.error); return 'Done: the bill is added. It is on the Recurring page.'; }
   throw new Error('Unknown change.');
 }
 
@@ -406,6 +456,7 @@ async function ask(convo, question, deps) {
   const messages = [...convo.messages, { role: 'user', content: mask(question) }];
   // Changes proposed while answering this question, to show with Confirm and Cancel.
   convo.fresh = [];
+  convo.links = [];
   const looked = [];
   const sources = new Map();   // official pages read or quoted for this answer: address -> title
   const found = new Map();
@@ -417,7 +468,7 @@ async function ask(convo, question, deps) {
       const send = () => client.messages.create({
         model: model(),
         max_tokens: 8000,
-        system: `${SYSTEM}\n\n${howLedgerWorks()}${web ? LOOKUP_SYSTEM : ''}${privateCats().length ? PRIVATE_NOTE : ''}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}${hideNames() ? HIDDEN_NOTE : ''}\n\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} (${iso(new Date())}).`,
+        system: `${SYSTEM}${SHOW_NOTE}\n\n${howLedgerWorks()}${web ? LOOKUP_SYSTEM : ''}${privateCats().length ? PRIVATE_NOTE : ''}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}${hideNames() ? HIDDEN_NOTE : ''}\n\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} (${iso(new Date())}).`,
         tools: web ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
         messages,
       });
@@ -455,12 +506,12 @@ async function ask(convo, question, deps) {
       if (!text) throw new Error("Claude didn't give an answer. Try asking again.");
       convo.messages = messages;
       convo.turns++;
-      return { reply: unmask(response.stop_reason === 'max_tokens' ? `${text}\n\n(The answer was cut short for length.)` : text), looked: [...new Set(looked)], sources: [...(sources.size ? sources : found)].filter(([u]) => /^https:\/\/([a-z0-9-]+\.)*(irs\.gov|dfa\.arkansas\.gov|ssa\.gov)\//i.test(u)).slice(0, 4).map(([url, title]) => ({ url, title: sourceTitle(url, title) })), cost: round(cost), actions: convo.fresh.map((a) => ({ id: a.id, summary: a.summary })) };
+      return { reply: unmask(response.stop_reason === 'max_tokens' ? `${text}\n\n(The answer was cut short for length.)` : text), looked: [...new Set(looked)], sources: [...(sources.size ? sources : found)].filter(([u]) => /^https:\/\/([a-z0-9-]+\.)*(irs\.gov|dfa\.arkansas\.gov|ssa\.gov)\//i.test(u)).slice(0, 4).map(([url, title]) => ({ url, title: sourceTitle(url, title) })), cost: round(cost), actions: convo.fresh.map((a) => ({ id: a.id, summary: a.summary })), links: linksFor(convo) };
     }
     messages.push({
       role: 'user',
       content: calls.map((c) => {
-        looked.push(LABELS[c.name] || c.name);
+        if (c.name !== 'show_me' && c.name !== 'propose_change') looked.push(LABELS[c.name] || c.name);   // the card and the chips speak for themselves
         let out, failed = false;
         try { out = runTool(c.name, unmaskInput(c.input), deps, convo); } catch (e) { out = { error: `That lookup failed: ${e.message}` }; failed = true; }
         return { type: 'tool_result', tool_use_id: c.id, content: mask(capped(out)), ...(failed ? { is_error: true } : {}) };

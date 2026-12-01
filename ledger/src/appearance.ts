@@ -22,9 +22,11 @@ export type Look = {
 };
 
 /** The holidays this household has checked (the server's answer, kept for the next start). */
-export const HOLIDAY_NAMES: [string, string][] = [['newyear', "New Year's"], ['valentines', "Valentine's Day"], ['stpatricks', "St. Patrick's Day"], ['easter', 'Easter'], ['july4', 'Fourth of July'], ['halloween', 'Halloween'], ['thanksgiving', 'Thanksgiving'], ['christmas', 'Christmas']];
+export const HOLIDAY_NAMES: [string, string][] = [['newyear', "New Year's"], ['lunar', 'Lunar New Year'], ['valentines', "Valentine's Day"], ['stpatricks', "St. Patrick's Day"], ['eid', 'Eid al-Fitr'], ['easter', 'Easter'], ['july4', 'Fourth of July'], ['halloween', 'Halloween'], ['muertos', 'Día de los Muertos'], ['diwali', 'Diwali'], ['thanksgiving', 'Thanksgiving'], ['hanukkah', 'Hanukkah'], ['christmas', 'Christmas'], ['kwanzaa', 'Kwanzaa']];
+// The eight Ledger began with: what a device assumes before the server has answered. The six added on 2026-12-01 are never assumed.
+const FIRST_HOLIDAYS = 'newyear valentines stpatricks easter july4 halloween thanksgiving christmas';
 export function holidays(): string {
-  try { const v = localStorage.getItem('ledger-holidays'); return v == null ? HOLIDAY_NAMES.map(([id]) => id).join(' ') : v; } catch { return ''; }
+  try { const v = localStorage.getItem('ledger-holidays'); return v == null ? FIRST_HOLIDAYS : v; } catch { return ''; }
 }
 export function setHolidays(list: string) { try { localStorage.setItem('ledger-holidays', list); } catch { /* private window */ } }
 

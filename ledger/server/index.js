@@ -775,7 +775,7 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 app.get('/api/settings', (_req, res) => res.json(settings()));
 // The holidays a household celebrates: the automatic scenes show only these (Settings, Appearance).
-const HOLIDAYS = ['newyear', 'valentines', 'stpatricks', 'easter', 'july4', 'halloween', 'thanksgiving', 'christmas'];
+const HOLIDAYS = ['newyear', 'lunar', 'valentines', 'stpatricks', 'eid', 'easter', 'july4', 'halloween', 'muertos', 'diwali', 'thanksgiving', 'hanukkah', 'christmas', 'kwanzaa'];
 app.put('/api/holidays', (req, res) => {
   const asked = Array.isArray(req.body?.list) ? req.body.list.map(String) : null;
   if (!asked || asked.some((h) => !HOLIDAYS.includes(h))) return res.status(400).json({ error: 'Choose from the holidays listed.' });
