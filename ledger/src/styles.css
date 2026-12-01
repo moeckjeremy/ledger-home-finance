@@ -3007,3 +3007,9 @@ html[data-season] .scene-own { background: color-mix(in srgb, var(--bg) 62%, tra
   .dash-mod[data-mod="outlook"] .chips { margin-top: var(--s-3); margin-bottom: var(--s-3); }
   .dash-mod[data-mod="outlook"] .tuck { margin: var(--s-2) 0 var(--s-3); }
 }
+
+/* A row with a switch keeps its words clear of the switch in every look (a themed look's own padding had won). */
+.fold.has-switch > .fold-head, html[data-season] .fold.has-switch > button.fold-head:not(.primary):not(.link) { padding-right: 104px; }
+.fold.has-switch > .fold-head small { white-space: normal; overflow: visible; text-overflow: clip; }
+/* Look: "Back to the standard look" sits with the footnote under the card, not alone above the first row. */
+.look-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }

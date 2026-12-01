@@ -1802,7 +1802,6 @@ function Appearance() {
   return (
     <>
     <section className="card" data-go="appearance">
-      {changed && <div className="card-head look-back"><span /><button className="link" onClick={() => change(STANDARD_LOOK)}>Back to the standard look</button></div>}
 
       <Fold plain id="look-preset" title="Preset Color Theme" startOpen={!!presetName} note={presetName ? `${presetName}, in use` : 'Not in use'}>
       <div className="look-row" data-go="look-preset">
@@ -1962,7 +1961,7 @@ function Appearance() {
       </div>
       </Fold>
     </section>
-    <p className="group-foot">Saved on this device only.</p>
+    <p className="group-foot look-foot"><span>Saved on this device only.</span>{changed && <button type="button" className="link" onClick={() => change(STANDARD_LOOK)}>Back to the standard look</button>}</p>
     </>
   );
 }

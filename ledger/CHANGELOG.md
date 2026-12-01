@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- In a holiday scene, a team theme or a photo backdrop, the words on a Settings row no longer run under its on/off switch.
+- "Back to the standard look" sits under the Look card, beside "Saved on this device only".
+- The Ledger forecast on payday: its line starts at today's balance and runs on through the weeks ahead, so it is no longer flat; the card has more room on a phone.
+- A team's or school's website that shows a placeholder at its short address is read at its "www" address.
+
 ## 0.2.0
 
 A redesign of every page. Nothing you've entered changes.
