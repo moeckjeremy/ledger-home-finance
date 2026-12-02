@@ -296,7 +296,7 @@ function Alerts() {
   return (
     <section className="card">
       <div className="card-head"><h2>Alerts</h2>{a.on && <span className="good">On</span>}</div>
-      <p className="sub first">A short email, once each, when checking is forecast to run low before payday, a bill comes out tomorrow, or a category goes over its budget. They go to the same addresses as the summary email, between 7 in the morning and 9 at night.</p>
+      <p className="sub first">A short email, once each, when checking is forecast to run low before payday, a bill comes out tomorrow, a category goes over its budget, or a bank's connection drops and needs signing in to again. They go to the same addresses as the summary email, between 7 in the morning and 9 at night.</p>
       {!a.canSend && <p className="sub">Set up the summary email first: alerts are sent through it.</p>}
       <label className="row check"><span className="grow">Send alerts</span><input type="checkbox" checked={a.on} disabled={!a.canSend} onChange={(e) => put({ on: e.target.checked })} /></label>
       <div className="add-grid"><NumField label="Tell me when checking will drop below" value={a.low} step={50} hint="Dollars, before the next payday" onSave={(v) => put({ low: Number(v) })} /></div>
@@ -2331,7 +2331,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword ? null : <Fold id="rules" title="What Ledger has learned" note="Rules for filing purchases and claiming them for tax"><Rules /></Fold>}
 
       {needsPassword ? null : <h3 className="group-title">Notifications</h3>}
-      {needsPassword ? null : <Fold id="alerts" title="Alerts" note="Emails when checking runs low, a bill is due or a budget tips over, and the pay stub reminder" toggle={alertSt ? { on: !!alertSt.on, label: 'Alerts', disabled: !alertSt.canSend && !alertSt.on, why: 'Set up the summary email first', set: (on) => { flip('/api/alerts', { on }, reloadAlerts)(); } } : undefined}><Alerts /></Fold>}
+      {needsPassword ? null : <Fold id="alerts" title="Alerts" note="Emails when checking runs low, a bill is due, a budget tips over or a bank connection drops, and the pay stub reminder" toggle={alertSt ? { on: !!alertSt.on, label: 'Alerts', disabled: !alertSt.canSend && !alertSt.on, why: 'Set up the summary email first', set: (on) => { flip('/api/alerts', { on }, reloadAlerts)(); } } : undefined}><Alerts /></Fold>}
       {needsPassword ? null : <Fold id="email" title="Summary email" note={mailSt?.on ? `Sent ${mailSt.schedule}` : mailReady ? 'A short summary sent on the days you choose' : 'Not set up yet: open to add the sending address'} toggle={mailSt ? { on: !!mailSt.on, label: 'Summary email', disabled: !mailReady && !mailSt.on, why: 'Set it up first: open this row', set: (on) => { flip('/api/mail', { on }, reloadMail)(); } } : undefined}><WeeklyEmail /></Fold>}
       {needsPassword ? null : <Fold id="tips" title="Feature of the week" note="One suggestion a week in the side menu, on a computer" toggle={tipSt ? { on: tipSt.on !== false, label: 'Feature of the week', set: (on) => { flip('/api/highlight', { on }, reloadTips)(); } } : undefined}><WeekTipSettings /></Fold>}
 

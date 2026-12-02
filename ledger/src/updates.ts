@@ -21,6 +21,11 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-12-02', [
+    'When a bank stops updating, a line at the top of every page says so, not only the Dashboard.',
+    'With Alerts on, Ledger emails you when a bank needs signing in to again or has sent nothing new for days.',
+    'A bank with checking or a card is flagged after three quiet days, and hiding the notice never hides the next break.',
+  ]],
   ['2026-12-01', [
     'A guide opened from "Show me how" in About has "Take me there": it opens the right page and rings the button to start with.',
     'In the iPhone, iPad and Mac app, Settings, App Preferences has "Notifications on this device": a bill coming out tomorrow, a failed bank sync, checking forecast to run low, or a category over budget. Made by the device itself, with names and dates only; a tap opens the page it is about. Off until you switch it on.',

@@ -515,24 +515,40 @@ function Gate() {
 }
 
 /**
- * A line at the top of the dashboard when a bank connection needs something from the household. It can be
- * put away for a week (per device), and comes back sooner if what it says changes.
+ * A notice when a bank connection needs something from the household: the full one at the top of the
+ * dashboard, and one slim line on every other page (`slim`, 2026-12-02: someone who opens straight to
+ * Transactions used to see only figures that had quietly stopped). It can be put away for a week (per
+ * device), comes back sooner if what it says changes, and the put-away is forgotten as soon as the
+ * connection is well again (in `Shell`), so the next break always shows.
  */
-function BankAttention({ a }: { a?: { again: string[]; stale: string[]; failed: string } | null }) {
+type BankNeeds = { again: string[]; stale: string[]; failed: string; days?: number };
+function BankAttention({ a, slim }: { a?: BankNeeds | null; slim?: boolean }) {
   const [, redraw] = useState(0);
   const [checking, setChecking] = useState(false);
   if (!a) return null;
   const key = JSON.stringify([a.again, a.stale, !!a.failed]);
   try { const h = JSON.parse(localStorage.getItem('ledger-bank-attention') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
   const list = (names: string[]) => (names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
+  const days = a.days && a.days > 1 ? `${a.days} days` : 'days';
+  if (slim) {
+    const what = a.again.length ? (a.again.length === 1 ? `${a.again[0]} needs you to sign in again` : `${a.again.length} banks need you to sign in again`)
+      : a.failed ? "The last bank update didn't go through" : `No new figures from ${a.stale.length === 1 ? a.stale[0] : `${a.stale.length} accounts`} in ${days}`;
+    return (
+      <div className="bank-slim" role="status" data-go="bank-slim">
+        <b>{what}.</b>
+        <span className="muted">Figures here may be out of date.</span>
+        <a href="#dashboard" onClick={jump({ page: 'dashboard', at: '[data-go="bank-notice"]' })}>See what to do</a>
+      </div>
+    );
+  }
   return (
-    <div className="bank-attention" role="status">
+    <div className="bank-attention" role="status" data-go="bank-notice">
       <span className="grow">
         {a.again.length > 0 && <><b>{a.again.length === 1 ? 'A bank needs you to sign in again' : `${a.again.length} banks need you to sign in again`}:</b> {list(a.again)}. Until you do, at SimpleFIN, {a.again.length === 1 ? 'its' : 'their'} figures here stay as they were. </>}
         {a.failed && <><b>The last bank update didn't go through.</b> Ledger will keep trying. </>}
-        {a.stale.length > 0 && !a.again.length && <><b>No new figures in five days</b> for {list(a.stale)}. </>}
+        {a.stale.length > 0 && !a.again.length && <><b>No new figures in {days}</b> for {list(a.stale)}. The bank's connection has probably dropped: sign in at SimpleFIN and reconnect it. </>}
       </span>
-      {a.again.length > 0 && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN</a>}
+      {(a.again.length > 0 || a.stale.length > 0) && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN</a>}
       <button className="link" disabled={checking} onClick={async () => {
         // Asks the bank service again now, for someone who has just signed back in over there.
         setChecking(true);
@@ -771,6 +787,10 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
   }, []);
   const { data: months, reload: reloadMonths } = useData<string[]>('/api/months');
   const { data: bank, reload: reloadBank } = useData('/api/simplefin');
+  // Once the banks are well again, a "Hide for a week" from the last break is forgotten, so the next one shows.
+  useEffect(() => {
+    if (bank && bank.connected && !bank.attention) { try { localStorage.removeItem('ledger-bank-attention'); } catch { /* private window */ } }
+  }, [bank]);
   const { data: stubs } = useData<{ remind?: StubNeed }>('/api/paystub');
   const { data: stmts } = useData<{ due?: { id: number; name: string; expected: string }[] }>('/api/statements/remind');
   // Logos Claude has found for merchants; set before the pages draw so every row can use them.
@@ -889,6 +909,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       <main className="main" data-page={page}>
         <ViewOnlyBanner />
         <DemoBanner />
+        {page !== 'dashboard' && <BankAttention a={bank?.attention} slim />}
         {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
         <NoticeStack>
           {page === 'dashboard' && <BankAttention a={bank?.attention} />}

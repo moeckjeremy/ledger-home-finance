@@ -2,7 +2,10 @@
 //   - checking is forecast to fall below an amount you choose before the next payday
 //     (or at its lowest point in the next five weeks, for a household with no regular payday);
 //   - a bill comes out of checking tomorrow;
-//   - a category has gone over its budget this month.
+//   - a category has gone over its budget this month;
+//   - a bank connection has dropped (2026-12-02): SimpleFIN says a bank wants signing in to again, the
+//     bank update has been failing for half a day, or a bank has sent no new figures for days. Told
+//     once per break: when the connection is well again its mark is forgotten, so the next break is told.
 // Each thing is told once (setting `alerts_sent` remembers what, pruned after two months). They go
 // to the summary email's addresses through its sender (server/mail.js), so they need that set up,
 // and only between 7 AM and 9 PM by the server's clock. Off until switched on in Settings,
@@ -13,6 +16,7 @@ import { periodOf, periodBounds } from './period.js';
 import { outlook } from './cashflow.js';
 import { carryInto } from './rollover.js';
 import { canSendMail, sendNote } from './mail.js';
+import { status as bankStatus } from './simplefin.js';
 
 const money = cents;
 const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -46,6 +50,32 @@ export function findAlerts(now = new Date()) {
   return out;
 }
 
+const names = (list) => (list.length <= 3 ? list.join(', ') : `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`);
+const FIX = 'Sign in at SimpleFIN (bridge.simplefin.org), reconnect it there, then choose "Check again" on the notice at the top of Ledger. Nothing is lost: the missing days fill in once it is connected.';
+
+/**
+ * A bank connection that has dropped. Kept apart from findAlerts, which the Home Assistant sensors and
+ * the phone's notices read for their own purposes. A failed update only counts once it has been failing
+ * for twelve hours (setting `bank_failed_since`), so one bad try in the night sends nothing.
+ */
+export function bankAlerts(now = Date.now()) {
+  let a = null;
+  try { a = bankStatus().attention; } catch { /* no bank connected */ }
+  const since = Number(getSetting('bank_failed_since', '0')) || 0;
+  if (a?.failed && !since) setSetting('bank_failed_since', String(now));
+  if (!a?.failed && since) setSetting('bank_failed_since', '');
+  if (!a) return [];
+  const out = [];
+  if (a.again.length) out.push({ key: `bank-again:${[...a.again].sort().join('|')}`, subject: a.again.length === 1 ? `${a.again[0]} needs signing in to again` : 'banks need signing in to again',
+    text: `${a.again.length === 1 ? `Your connection to ${a.again[0]} needs` : `Your connections to ${names(a.again)} need`} signing in to again, so no new figures are arriving from ${a.again.length === 1 ? 'it' : 'them'}. ${FIX}` });
+  else if (a.failed && since && now - since >= 12 * 3600000) out.push({ key: 'bank-failed', subject: 'bank updates are not getting through',
+    text: `Ledger has not been able to update from your banks since ${new Date(since).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. It keeps trying. If this goes on, check your SimpleFIN account at bridge.simplefin.org.` });
+  else if (a.stale.length) out.push({ key: `bank-stale:${[...a.stale].sort().join('|')}`, subject: 'no new figures from a bank',
+    text: `No new figures have arrived in ${a.days} days for ${names(a.stale)}. The bank's connection has probably dropped. ${FIX}` });
+  return out;
+}
+const everything = () => [...bankAlerts(), ...findAlerts()];
+
 async function tick() {
   const s = state();
   const hour = new Date().getHours();
@@ -54,7 +84,12 @@ async function tick() {
   try { sent = JSON.parse(getSetting('alerts_sent', '{}')) || {}; } catch { sent = {}; }
   const cutoff = Date.now() - 62 * 86400000;
   for (const k of Object.keys(sent)) if (sent[k] < cutoff) delete sent[k];
-  const fresh = findAlerts().filter((a) => !sent[a.key]);
+  const all = everything();
+  // A bank that is well again is forgotten, so the next time it drops is told.
+  let cleared = false;
+  for (const k of Object.keys(sent)) if (k.startsWith('bank-') && !all.some((a) => a.key === k)) { delete sent[k]; cleared = true; }
+  if (cleared) setSetting('alerts_sent', JSON.stringify(sent));
+  const fresh = all.filter((a) => !sent[a.key]);
   if (!fresh.length) return;
   try {
     await sendNote(getSetting('mail_to'), fresh.length === 1 ? `Ledger: ${fresh[0].subject}` : `Ledger: ${fresh.length} things to know`,
@@ -66,13 +101,13 @@ async function tick() {
 }
 
 export function installAlerts(app) {
-  const answer = () => ({ ...state(), error: getSetting('alerts_error'), now: findAlerts().map((a) => a.text) });
+  const answer = () => ({ ...state(), error: getSetting('alerts_error'), now: everything().map((a) => a.text) });
   app.get('/api/alerts', (_req, res) => res.json(answer()));
   app.put('/api/alerts', (req, res) => {
     if (req.body?.on !== undefined) {
       setSetting('alerts_on', req.body.on ? '1' : '0');
       // Switching on doesn't send a backlog: what is true right now counts as already told.
-      if (req.body.on) { const sent = {}; for (const a of findAlerts()) sent[a.key] = Date.now(); setSetting('alerts_sent', JSON.stringify(sent)); }
+      if (req.body.on) { const sent = {}; for (const a of everything()) sent[a.key] = Date.now(); setSetting('alerts_sent', JSON.stringify(sent)); }
     }
     if (req.body?.low !== undefined) {
       const n = Number(req.body.low);

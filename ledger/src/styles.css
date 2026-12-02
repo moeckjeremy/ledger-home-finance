@@ -3208,3 +3208,8 @@ html.view-only .fab-wrap { display: none; }
 html[data-season] .view-only-note { background: var(--glass, var(--panel)); }
 html.view-only .more-btn, html.view-only .grip, html.view-only .row-switch, html.view-only .outlook-pending, html.view-only .drop-hint { display: none !important; }
 html.view-only .row.tap { cursor: default; }
+
+/* A bank connection that needs something, as one slim line on every page but the dashboard (2026-12-02). */
+.bank-slim { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 var(--s-3); padding: 8px 14px; border-radius: var(--r-m); border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--panel); font-size: var(--t-body); }
+.bank-slim .muted { color: var(--ink2); }
+html[data-season] .bank-slim { background: var(--glass, var(--panel)); }

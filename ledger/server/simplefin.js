@@ -331,17 +331,25 @@ export function status() {
   try { lastResult = JSON.parse(getSetting('simplefin_last_result', 'null')); } catch { /* ignore */ }
   // What needs the household's attention (added 2026-11-18, from comparing with other budget apps, whose
   // commonest complaint is a bank connection breaking without anyone noticing): banks that want signing
-  // in to again at SimpleFIN, a sync that failed, and accounts whose figures haven't moved in five days.
+  // in to again at SimpleFIN, a sync that failed, and accounts whose figures haven't moved in days.
   const again = [...new Set((lastResult?.messages || []).map((m) => /^Connection to (.+?) may need attention/i.exec(m)?.[1]).filter(Boolean))];
-  // An account counts as stale only when nothing at its bank has moved in five days. One quiet account
-  // beside a sibling that updates (an HSA's empty investment side, say) is the bank not restating a figure,
-  // not a broken connection.
-  const cut = Date.now() - 5 * 86400000;
-  const stale = connected() ? db.prepare(`SELECT name FROM accounts a WHERE sfin_id IS NOT NULL AND type != 'insurance' AND balance_at IS NOT NULL AND balance_at < ?
-    AND NOT EXISTS (SELECT 1 FROM accounts b WHERE b.sfin_id IS NOT NULL AND b.institution = a.institution AND b.balance_at >= ?) ORDER BY name`).all(cut, cut).map((a) => a.name) : [];
+  // An account counts as stale only when nothing at its bank has moved for a while: three days where the
+  // bank holds a checking account or a card (those are restated daily, so three quiet days means the
+  // connection has dropped; shortened from five on 2026-12-02 after a household sat on old figures without
+  // being told), five days anywhere else. One quiet account beside a sibling that updates (an HSA's empty
+  // investment side, say) is the bank not restating a figure, not a broken connection.
+  const DAY = 86400000, now = Date.now();
+  const rows = connected() ? db.prepare(`SELECT a.name, a.balance_at,
+      (SELECT MAX(b.balance_at) FROM accounts b WHERE b.sfin_id IS NOT NULL AND b.institution = a.institution) newest,
+      EXISTS (SELECT 1 FROM accounts b WHERE b.sfin_id IS NOT NULL AND b.institution = a.institution AND b.type IN ('checking', 'credit')) daily
+    FROM accounts a WHERE a.sfin_id IS NOT NULL AND a.type != 'insurance' AND a.balance_at IS NOT NULL ORDER BY a.name`).all() : [];
+  const quiet = rows.filter((a) => a.newest < now - (a.daily ? 3 : 5) * DAY);
+  const stale = quiet.map((a) => a.name);
+  // How long the quietest of them has gone, in whole days, for the notice's wording.
+  const days = quiet.length ? Math.max(1, Math.floor((now - Math.max(...quiet.map((a) => a.newest))) / DAY)) : 0;
   const failed = getSetting('simplefin_last_error');
   return {
-    attention: connected() && (again.length || stale.length || failed) ? { again, stale, failed } : null,
+    attention: connected() && (again.length || stale.length || failed) ? { again, stale, failed, days } : null,
     connected: connected(), lastResult, lastError: getSetting('simplefin_last_error'),
     sampleData: getSetting('sample_removed') !== '1',
     accounts: db.prepare('SELECT id, name, institution, type, balance FROM accounts WHERE sfin_id IS NOT NULL ORDER BY institution, name').all(),

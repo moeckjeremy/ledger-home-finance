@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4
+
+- A bank connection that has dropped is said louder. The notice now shows as one slim line at the top of every page, not only on the Dashboard, so figures that have quietly stopped are never mistaken for current ones.
+- With Alerts switched on, Ledger emails when a bank needs signing in to again, when bank updates have been failing for half a day, or when a bank has sent no new figures for days. Each break is told once.
+- A bank with a checking account or a card is flagged after three quiet days (it was five); others still after five.
+- "Hide for a week" on that notice is forgotten once the bank is well again, so the next break always shows.
+
 ## 0.2.3
 
 - For the apps: a Ledger kept inside one of them can be started as a copy that only shows (`LEDGER_VIEW_ONLY`), for a device that follows another. Such a copy refuses every change, holds no bank connection or keys, and reaches nowhere. Nothing changes for any other copy.
