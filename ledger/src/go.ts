@@ -64,6 +64,23 @@ export const CFO_PLACES: Record<string, Go | { run: string }> = {
   about: { page: 'about', at: '.page-title' },
 };
 
+/** Where "Take me there" in a guide lands: the control the guide starts from. The ids are the guides' own
+ *  (GUIDE_IDS in src/GuideLink.tsx). When a guide's first step changes, change its entry here. */
+export const GUIDE_PLACES: Record<string, Go> = {
+  bank: GO.bank,
+  paydays: { page: 'connections', fold: 'paydays' },
+  add: { at: '.fab' }, receipt: { at: '.fab' },
+  'catch-up': { open: 'cfo', at: '.cfo-attach, .cfo-idea-file, .cfo-ask, .cfo-panel .empty, .cfo-panel-head' },
+  split: { page: 'transactions', at: '[data-go="tx-more"], .more-btn' }, 'leave-out': { page: 'transactions', at: '[data-go="tx-more"], .more-btn' },
+  plan: { page: 'budgets', at: '[data-go="plan-ahead"]' },
+  bill: { page: 'recurring', at: '.more-btn, [data-tour="add-bill"]' },
+  arrange: { page: 'dashboard', at: '[data-go="dash-customize"]' },
+  account: { page: 'accounts', at: '[data-go="add-by-hand"]' },
+  cfo: { open: 'cfo', at: '.cfo-ask, .cfo-panel .empty, .cfo-panel-head' },
+  ai: GO.ai,
+  'apple-pay': { page: 'connections', fold: 'applepay' },
+};
+
 const onScreen = (el: Element) => el.getClientRects().length > 0;
 
 /** Rings one thing on the page for a moment. */

@@ -10,7 +10,7 @@ import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, periodLong,
 import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession } from './lib';
 import { HolidayGreeting } from './Greeting';
 import { applyLook, holidays, setHolidays } from './appearance';
-import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn } from './ui';
+import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck } from './ui';
 import { setFoundLogos, setLogoVersion } from './logos';
 import Dashboard from './pages/Dashboard';
 import Cfo, { CfoSeal } from './pages/Cfo';
@@ -28,7 +28,8 @@ import About from './pages/About';
 import Tour from './Tour';
 import { NewsNotice, allNewsSeen, useUnseenNews } from './News';
 import { UpdateNotice } from './UpdateNotice';
-import { GO, jump, goTo } from './go';
+import { GO, jump, goTo, spot } from './go';
+import { GuideHost } from './GuideLink';
 
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', short: 'Dashboard', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
@@ -341,6 +342,10 @@ function NoticeStack({ children }: { children: React.ReactNode }) {
 
 function Welcome({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false);
+  // "Powered by Claude" only where Claude is really in use: a copy whose AI runs on an Anthropic key (the owner,
+  // 2026-12-01: "only use it if someone adds an api key"). A copy with no AI, or one using Home Assistant's own
+  // model, shows the logo alone. Asked for as the welcome begins; the line fades in late, so the answer is in by then.
+  const { data: ai } = useData<{ ready: boolean; plain?: boolean }>('/api/cfo');
   useEffect(() => {
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const out = setTimeout(() => setLeaving(true), still ? 900 : 3600);
@@ -350,7 +355,7 @@ function Welcome({ onDone }: { onDone: () => void }) {
   return (
     <div className={`welcome ${leaving ? 'leaving' : ''}`} onClick={onDone} role="status" aria-label="Signed in">
       <Logo play />
-      <div className="welcome-by">Powered by Claude</div>
+      {ai?.ready && !ai.plain && <div className="welcome-by">Powered by Claude</div>}
     </div>
   );
 }
@@ -709,6 +714,29 @@ const pageKey = (page: string, view: string) => `${page}/${INSIGHTS.includes(vie
  * The line across the top of a public demo copy (server/demo.js): the figures are made up, what a visitor
  * changes is wiped, and what is switched off there. Shown on every page; there is nothing to dismiss.
  */
+/** On a device that follows another device's Ledger: one slim line on every page, outside the notices,
+ *  saying whose copy this is and how fresh. The fuller sentence is behind its "?". A change the server
+ *  turns away (anything not hidden by `html.view-only`) brings the line into view and rings it. */
+function ViewOnlyBanner() {
+  const { data } = useData('/api/auth/status');
+  const v = data?.viewOnly;
+  useEffect(() => { document.documentElement.classList.toggle('view-only', !!v); }, [!!v]);
+  useEffect(() => {
+    const refused = () => { const el = document.querySelector('.view-only-note'); if (el) { el.scrollIntoView({ block: 'center' }); spot(el); } };
+    addEventListener('ledger-view-only', refused);
+    return () => removeEventListener('ledger-view-only', refused);
+  }, []);
+  if (!v) return null;
+  const when = v.at ? new Date(v.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const from = v.from || 'your other device';
+  return (
+    <div className="view-only-note" data-go="view-only">
+      <b>View only</b><span> · {from}{when ? `, as of ${when}` : ''}</span>
+      <Tuck q="What this means">A copy to look at. This is the Ledger kept on {from}. Changes are made there; this copy refreshes each time the app is opened here, from the latest backup {from} has made.</Tuck>
+    </div>
+  );
+}
+
 function DemoBanner() {
   const { data: auth } = useData<any>('/api/auth/status');
   const d = auth?.demo;
@@ -859,6 +887,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       </nav>
 
       <main className="main" data-page={page}>
+        <ViewOnlyBanner />
         <DemoBanner />
         {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
         <NoticeStack>
@@ -925,6 +954,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       <LogoDialog />
       <IconDialog />
       <UndoToast />
+      <GuideHost />
       <PayAsk />
       <Tour />
 

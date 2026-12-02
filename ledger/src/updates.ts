@@ -22,6 +22,14 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 
 export const UPDATES: [date: string, items: string[]][] = [
   ['2026-12-01', [
+    'A guide opened from "Show me how" in About has "Take me there": it opens the right page and rings the button to start with.',
+    'In the iPhone, iPad and Mac app, Settings, App Preferences has "Notifications on this device": a bill coming out tomorrow, a failed bank sync, checking forecast to run low, or a category over budget. Made by the device itself, with names and dates only; a tap opens the page it is about. Off until you switch it on.',
+    'In the iPhone app, the Apple Pay purchases steps have a narrated film that shows the Shortcuts automation being made, start to finish.',
+    'The "Connect your bank" guide is now a narrated film: checking your bank is supported at SimpleFIN, making a setup token and pasting it into Ledger.',
+    'On iPhone and iPad, date boxes stay inside their forms, and the chosen side of a two-way choice is clearly marked in every look.',
+    '"Show me how": short drawn guides that play a task step by step on a small phone, with made-up figures. Find them under "Show me how" at the top of About, in the tour, and beside the thing each one explains.',
+    'Change a bill\'s amount or day from the Recurring list or the bills calendar: just this time (a water bill that came in higher, a bill that falls a few days late), or from now on.',
+    'The Hanukkah greeting shows a menorah, and a holiday greeting no longer runs off the side menu the first time its scene is chosen.',
     'Fixed: the checking estimate now counts money your bank has received and not yet posted, such as a paycheck on payday, so it no longer sits below the bank\'s own available balance.',
     'Six more holiday scenes with their own greetings: Hanukkah, Diwali, Kwanzaa, Lunar New Year, Eid al-Fitr and Día de los Muertos. Check the ones your household keeps in Settings, Look, "Show these holidays".',
     'Ask your CFO now takes you where it sends you: "Show me" buttons under an answer open the page and ring the control to press. Ask it to add a bill and it drafts one for you to confirm.',

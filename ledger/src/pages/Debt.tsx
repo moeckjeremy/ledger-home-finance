@@ -344,7 +344,7 @@ export default function Debt() {
                       </button>
                     )}
                     {d.order ? <span className="debt-n" aria-label={`Number ${d.order} in the payoff order`}>{d.order}</span> : null}
-                    <Logo edit as={`account ${d.id}`} also={[d.name, `${d.name} payment`]} name={`${d.institution} ${d.name}`} fallback="·" />
+                    <Logo edit as={`account ${d.id}`} also={[d.name, `${d.name} payment`]} name={`${d.institution} ${d.name}`} fallback={d.type === 'mortgage' ? '🏠' : d.type === 'credit' ? '💳' : '🏦'} />
                     <span className="grow">
                       {d.name}
                       <small>

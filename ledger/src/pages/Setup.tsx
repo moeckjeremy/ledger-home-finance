@@ -13,6 +13,7 @@ import { LogoFetch, Paydays, SideGig } from './Connections';
 import { PayStub, HouseholdNames, StatePick } from './Taxes';
 import { TaxMore } from './TaxMore';
 import { ZeroGuide } from './ZeroGuide';
+import { GuideLink } from '../GuideLink';
 
 const STEPS = ['Welcome', 'Your household', 'Your accounts', 'Paydays', 'Side income', 'Taxes', 'Budgets', 'Your CFO', 'All set'] as const;
 const KIND: Record<string, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card' };
@@ -156,6 +157,7 @@ function Accounts({ part }: { part: 'money' | 'own' }) {
           <p className="sub"><b>Before you pay, search for your bank</b> to make sure SimpleFIN supports it. Then make an account there, connect your banks, and paste the setup token it gives you below.</p>
           <Tuck q="What SimpleFIN is, and what it sees">SimpleFIN Bridge is a separate service ($1.50 a month or $15 a year, paid to them) that reads banks, credit cards, mortgages and more in the U.S. and Canada. Your bank passwords go to SimpleFIN, never to Ledger. Allow up to 24 hours for your accounts to catch up. It can also be set up later in Settings.</Tuck>
           <p className="add-actions">
+            <GuideLink id="bank" />
             <a className="button-link" href="https://beta-bridge.simplefin.org/search-institutions" target="_blank" rel="noreferrer">See if your bank is supported ↗</a>
             <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN ↗</a>
           </p>
@@ -365,6 +367,7 @@ function AiStep() {
               <li><b>Make a key.</b> Under <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it.</li>
               <li><b>Paste it here.</b> Ledger checks it with Anthropic before saving.</li>
             </ol>
+            <p className="guide-line"><GuideLink id="ai" /></p>
           </div>
           <form onSubmit={save} noValidate className="token-form">
             <label className="field grow"><span>Anthropic API key</span><input type="password" value={key} autoComplete="off" placeholder="sk-ant-..." onChange={(e) => { setKey(e.target.value); setErr(''); }} /></label>

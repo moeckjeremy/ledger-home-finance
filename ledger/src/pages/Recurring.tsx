@@ -4,6 +4,7 @@ import { logoDomain } from '../logos';
 import { inPhoneApp, inMacApp } from '../PhoneApp';
 import { useState } from 'react';
 import { api, cents, dayShort, daysUntil, money, useData } from '../lib';
+import { BillChange, ChangedTag, type BillTarget } from './BillChange';
 import { CategoryPicker, Logo, LogoPicker, More, Skeleton, offerUndo, Empty, Tuck } from '../ui';
 import { ChangeAhead } from '../ChangeAhead';
 import { BillCalendar } from './BillCalendar';
@@ -76,6 +77,8 @@ function AddBill({ cats, onDone, onClose, bill, on }: { cats: any[]; onDone: () 
 }
 
 export default function Recurring() {
+  // (A hook, so it sits above the early returns below.)
+  const [target, setTarget] = useState<BillTarget | null>(null);
   const { data: s, error, reload } = useData('/api/summary');
   const { data: cats } = useData<any[]>('/api/categories');
   const { data: ignored, reload: reloadIgnored } = useData<any[]>('/api/recurrings/ignored');
@@ -125,12 +128,16 @@ export default function Recurring() {
   const guessUrl = (r: any) => { const d = r.pay_url ? null : logoDomain(r.name); return d && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !d.endsWith('.upload') ? `https://${d}` : ''; };
   const payUrl = (r: any) => r.pay_url || guessUrl(r);
   const site = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'its website'; } };
+  // One pop-up changes a bill's amount or day, from the list's menu and from the calendar (BillChange.tsx).
+  const targetOf = (r: any): BillTarget => ({ kind: 'bill', name: r.name, key: r.usual || r.next, date: r.next, amount: r.once?.amount ?? r.amount, usual: r.amount,
+    moved: !!r.once?.to, set: r.once?.amount != null, estimate: !!r.variable || (!!r.seasonal && !r.known), source: r.source, id: r.id, seasonal: !!r.seasonal, rhythm: !!r.every_unit, day: Number(r.day) || 0 });
   const hide = async (r: any) => { await api('/api/recurrings/ignore', { method: 'POST', body: { merchant: r.merchant, amount: r.amount } }); refresh(); };
   const remove = async (r: any) => { const x = await api(`/api/recurrings/${r.id}`, { method: 'DELETE' }); refresh(); offerUndo(`${r.name} removed.`, x.undo); };
   const restore = async (id: number) => { await api(`/api/recurrings/ignore/${id}`, { method: 'DELETE' }); refresh(); };
 
   return (
     <div className="stack">
+      {target && <BillChange target={target} onClose={() => setTarget(null)} onDone={refresh} />}
       <section className="tiles">
         <div className="tile"><div className="label">Monthly total</div><div className="value">{money(monthly)}</div><div className="sub">{s.upcoming.length} recurring charges{yearlyOnes.length ? `, ${yearlyOnes.length} yearly spread across the year` : ''}</div></div>
         <div className="tile"><div className="label">Yearly total</div><div className="value">{money(monthly * 12)}</div><div className="sub">at current prices</div></div>
@@ -223,16 +230,18 @@ export default function Recurring() {
                 {linking === r.id && <small>Ledger doesn't pay anything. This only opens the company's own page.</small>}
                 {changing !== r.id && !r.seasonal && <small className="wide-only"><button className="link" data-go="bill-change" onClick={() => setChanging(r.id)}>Its amount is changing</button></small>}
                 <ChangeAhead kind="bill" name={r.name} changes={r.changes} open={changing === r.id} onClose={() => setChanging(null)} onChanged={refresh} />
+                {r.once && <ChangedTag moved={!!r.once.to} set={r.once.amount != null} amount={r.once.amount ?? r.amount} from={r.usual} />}
                 {r.previous && <small className={r.amount > r.previous ? 'bad' : 'good'}>{r.amount > r.previous ? 'Up' : 'Down'} from {cents(r.previous)} last time</small>}
               </span>
               <span style={{ textAlign: 'right' }}>
-                <span className="num">{r.variable ? '~' : ''}{cents(r.amount)}</span>
+                <span className="num">{r.once?.amount == null && r.variable ? '~' : ''}{cents(r.once?.amount ?? r.amount)}</span>
                 <small>{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : dayShort(r.next)}</small>
               </span>
               {/* On a phone the row's links are behind this one button. */}
               <More name={r.name} sub={`${cents(r.amount)} · ${r.category}`} items={() => [
                 payUrl(r) && { label: 'Pay it', hint: (inPhoneApp() && !inMacApp() ? `Opens ${site(payUrl(r))} here, inside Ledger` : `Opens ${site(payUrl(r))}`) + (r.pay_url ? '' : ". Ledger's guess: change the link if it is the wrong site"), run: () => { notePay(r.name, r.amount, r.pay_from); window.open(payUrl(r), '_blank', 'noopener,noreferrer'); } },
-                r.source === 'manual' && !r.seasonal && { label: 'Edit', hint: 'Amount, day or category', run: () => { setAdding(false); setEditing(r); scrollTo({ top: 0 }); } },
+                { label: 'Change amount or date', hint: 'Just this time, or from now on', run: () => setTarget(targetOf(r)) },
+                r.source === 'manual' && !r.seasonal && { label: 'Edit', hint: 'Name, category or how often', run: () => { setAdding(false); setEditing(r); scrollTo({ top: 0 }); } },
                 { label: 'Rename', hint: "Used everywhere this bill's payments appear", run: () => { setRenaming(r.id); setNewName(r.name); setRenameErr(''); } },
                 { label: 'Change the icon', run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: r.name, label: String(r.name).trim() } })) },
                 { label: payUrl(r) ? 'Change the pay link' : 'Add a pay link', hint: 'The page where you pay this bill', run: () => openLink(r) },

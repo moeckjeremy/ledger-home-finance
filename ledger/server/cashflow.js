@@ -38,6 +38,15 @@ const periodFor = (kind, date) => (kind === 'pay' ? date : date.slice(0, 7));
 // A row's date can be moved the same way (a bill drafted early or late around a holiday, a paycheck
 // that comes on a different day). Same key as the amounts: one bill for one month, or one payday.
 db.exec('CREATE TABLE IF NOT EXISTS outlook_dates (kind TEXT NOT NULL, name TEXT NOT NULL, period TEXT NOT NULL, date TEXT NOT NULL, PRIMARY KEY (kind, name, period))');
+/** A one-time change made to one bill for one month, or to one payday: { to, amount }, either of which may be
+ *  missing; null when nothing was changed. `date` is the row's usual date. The bills list and the bills calendar
+ *  read it, so a bill moved or re-priced "just this time" shows the same everywhere the forecast does. */
+export function onceFor(kind, name, date) {
+  const period = periodFor(kind, date);
+  const to = db.prepare('SELECT date FROM outlook_dates WHERE kind = ? AND name = ? AND period = ?').get(kind, String(name), period)?.date;
+  const amount = db.prepare('SELECT amount FROM outlook_amounts WHERE kind = ? AND name = ? AND period = ?').get(kind, String(name), period)?.amount;
+  return to || amount != null ? { ...(to && to !== date ? { to } : {}), ...(amount != null ? { amount } : {}) } : null;
+}
 /** How far a row may be moved from the app's own date, in days. */
 const MOVE_DAYS = 21;
 

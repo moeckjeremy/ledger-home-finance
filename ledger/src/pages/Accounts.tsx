@@ -8,6 +8,7 @@ import { InvestmentsCard } from './Investments';
 import { PropertyValue, KINDS as CAR_KINDS, HOLDS as CAR_HOLDS, ruleRate } from './PropertyValue';
 import { StatementCheck } from './StatementCheck';
 import { Logo, MoneyInput, More, Skeleton, reducedMotion, sure, offerUndo, DragList, GripDots, useDragOrder } from '../ui';
+import { GuideLink } from '../GuideLink';
 
 const GROUPS = [
   { title: 'Cash', types: ['checking', 'savings'] },
@@ -163,7 +164,7 @@ function AddAccount({ onChanged }: { onChanged: () => void }) {
     }
     catch (e: any) { setErr(e.message); }
   };
-  if (!open) return <div className="add-account"><button onClick={() => setOpen(true)} data-go="add-by-hand">Add an account by hand</button><small>For an account the bank connection can't reach, or if you don't use one, and for a home, vehicle or other property you own. Loans and other debts are added on the Debt page.</small></div>;
+  if (!open) return <div className="add-account"><button onClick={() => setOpen(true)} data-go="add-by-hand">Add an account by hand</button><small>For an account the bank connection can't reach, or if you don't use one, and for a home, vehicle or other property you own. Loans and other debts are added on the Debt page.</small><GuideLink id="account" /></div>;
   return (
     <form className="add-account open" onSubmit={add} noValidate>
       <b>Add an account by hand</b>

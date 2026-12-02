@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff, budgetStartDay, periodLong } from '../lib';
 import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck, sure, More, Empty, openIn } from '../ui';
 import type { SheetItem } from '../ui';
+import { GuideLink, showGuide } from '../GuideLink';
 
 // Payment apps and checks cover many unrelated things (a haircut one week,
 // groceries the next), so a category chosen for one should never spread to the rest.
@@ -79,7 +80,7 @@ function AddForm({ cats, accounts, onAdded, onClose, onNewCategory, start = 'out
 
   return (
     <form className="card add-form" onSubmit={submit} noValidate>
-      <div className="card-head"><h2>Add a transaction</h2></div>
+      <div className="card-head"><h2>Add a transaction</h2><GuideLink id="add" /></div>
       <div className="seg dir-pick" role="group" aria-label="Which way the money went">
         <button type="button" className={dir === 'out' ? 'on' : ''} aria-pressed={dir === 'out'} onClick={() => turn('out')}>Money out</button>
         <button type="button" className={dir === 'in' ? 'on' : ''} aria-pressed={dir === 'in'} onClick={() => turn('in')}>Money in</button>
@@ -157,6 +158,7 @@ function DepositReview({ onChanged }: { onChanged: () => void }) {
           <button disabled={busy} onClick={async () => { if ((await sure(`Move all ${all.length} to "Other deposits"? They will stop counting as income.`))) answer(all, false); }}>None of these are income</button>
           <button disabled={busy} onClick={() => answer(all, true)}>All of these are income</button>
         </div>
+        <p className="guide-line"><GuideLink id="leave-out" /></p>
       </>}
     </section>
   );
@@ -589,7 +591,7 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
 
   return (
     <section className="card add-form">
-      <div className="card-head"><h2>Add from a receipt</h2></div>
+      <div className="card-head"><h2>Add from a receipt</h2><GuideLink id="receipt" /></div>
       {ai && !ai.hasKey ? (
         <p className="sub first">{ai.limitNote || <>This uses Claude to read the picture, so it needs an Anthropic API key. Add one in <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>.</>}</p>
       ) : (
@@ -730,6 +732,7 @@ function SplitForm({ t, cats, onDone, onClose }: { t: any; cats: any[]; onDone: 
   };
   return (
     <form className="split-form" onSubmit={save} noValidate>
+      <p className="guide-line"><GuideLink id="split" /></p>
       <p className="sub first">Split {t.merchant}, {cents(own)}. Say how much belongs somewhere else; the rest stays in {t.category}.</p>
       {parts.map((p, i) => (
         <div key={i} className="split-part">
@@ -1022,6 +1025,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       { label: 'Change the icon', run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: t.merchant, label: String(t.merchant).trim() } })) },
       t.left_out ? { label: 'Put back in your totals', run: () => leaveOut(t, false) }
         : !t.pending && whole && { label: 'Leave out', hint: 'Out of your totals: for a charge posted twice, or one that should not count', run: () => leaveOut(t, true) },
+      t.kind !== 'transfer' && { label: 'Show me how these work', hint: 'A short guide to Leave out, refund and income', run: () => showGuide('leave-out') },
       (t.waiting || t.manual) && { label: 'Remove', danger: true, run: () => remove(t) },
     ];
   };
@@ -1245,7 +1249,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
                   </select>
                 </span>
                 <TxAmount amount={t.amount} />
-                <button type="button" className="more-btn" aria-label={`More for ${t.merchant}`} aria-haspopup="menu" onClick={(e) => { setSheetAt(isPhone() ? null : e.currentTarget.getBoundingClientRect()); setSheet(t.id); }}>⋯</button>
+                <button type="button" className="more-btn" data-go="tx-more" aria-label={`More for ${t.merchant}`} aria-haspopup="menu" onClick={(e) => { setSheetAt(isPhone() ? null : e.currentTarget.getBoundingClientRect()); setSheet(t.id); }}>⋯</button>
               </div>
               </SwipeRow>
               {editing === t.id && <EditForm t={t} onDone={() => { setEditing(null); reload(); setToast({ text: 'Saved.' }); }} onClose={() => setEditing(null)} />}

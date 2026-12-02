@@ -9,7 +9,7 @@
 // business, and the calendar is about what goes out.
 import { db, iso, getSetting } from './db.js';
 import { getRecurrings, occurrences } from './recurring.js';
-import { payDates, outlook } from './cashflow.js';
+import { payDates, outlook, onceFor } from './cashflow.js';
 import { amountOn, billRef } from './changes.js';
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -38,7 +38,7 @@ function projection(last) {
     const list = moves.get(d) || [];
     if (list.length) balance = list.at(-1).balance;
     if (balance < lowest.balance) lowest = { date: d, balance };
-    series.push({ date: d, balance, extra: list.filter((e) => e.kind !== 'bill').map((e) => ({ name: e.name, amount: e.amount, kind: e.kind, estimate: !!e.estimate, aside: !!e.aside })) });
+    series.push({ date: d, balance, extra: list.filter((e) => e.kind !== 'bill').map((e) => ({ name: e.name, amount: e.amount, kind: e.kind, estimate: !!e.estimate, aside: !!e.aside, key: e.key, ...(e.usualDate ? { movedFrom: e.usualDate } : {}) })) });
   }
   return { from: today, until, start: o.balance, lowest, perDay: o.typicalSpendPerDay, low: Number(getSetting('alert_low', '100')) || 0, accounts: o.accounts, series };
 }
@@ -47,19 +47,31 @@ export function billCalendar(month) {
   const [y, mo] = month.split('-').map(Number);
   const first = iso(new Date(y, mo - 1, 1)), lastDay = new Date(y, mo, 0).getDate(), last = iso(new Date(y, mo - 1, lastDay));
   const on = new Map();   // date -> items
-  // A bill whose amount is set to change from a day (server/changes.js) shows the new amount from then on.
+  // A bill whose amount is set to change from a day (server/changes.js) shows the new amount from then on, and
+  // one changed "just this time" (a new day, a new amount: the forecast's own one-time change) is drawn on the
+  // day it was moved to with the amount typed. `key` is its usual date, which is what a change is saved under.
   const put = (date, item) => {
     if (date < first || date > last) return;
-    const changed = amountOn(item.ahead, 0, date);
+    const changed = item.set ? null : amountOn(item.ahead, 0, date);
     const { ahead, ...rest } = item;
     on.set(date, [...(on.get(date) || []), changed != null ? { ...rest, amount: round(changed), estimate: false, changed: true } : rest]);
   };
+  // The month before and the month after are placed too, since a bill can be moved across the turn of a month.
+  const spans = [-1, 0, 1].map((k) => { const d = new Date(y, mo - 1 + k, 1); return { yy: d.getFullYear(), mm: d.getMonth() + 1, days: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }; });
+  const from3 = iso(new Date(spans[0].yy, spans[0].mm - 1, 1)), to3 = iso(new Date(spans[2].yy, spans[2].mm - 1, spans[2].days));
   for (const r of getRecurrings()) {
-    const item = { name: r.name, amount: round(r.amount), estimate: !!r.variable || (!!r.seasonal && !r.known), icon: r.icon || '', pay_url: r.pay_url || '', pay_from: r.pay_from || 0, ahead: new Map([['0', r.changes || []]]) };
-    if (r.every_unit) { for (const d of occurrences(r, first, last)) put(d, item); continue; }
-    if (r.month && r.month !== mo) continue;
-    if (r.next && r.next.slice(0, 7) === month) { put(r.next, item); continue; }
-    put(iso(new Date(y, mo - 1, Math.min(Number(r.day) || 1, lastDay))), item);
+    const item = { name: r.name, id: r.source === 'manual' ? r.id : 0, source: r.source, amount: round(r.amount), estimate: !!r.variable || (!!r.seasonal && !r.known), seasonal: !!r.seasonal, rhythm: !!r.every_unit, yearly: !!r.month, day: Number(r.day) || 0, icon: r.icon || '', pay_url: r.pay_url || '', pay_from: r.pay_from || 0, ahead: new Map([['0', r.changes || []]]) };
+    const dues = [];
+    if (r.every_unit) dues.push(...occurrences(r, from3, to3));
+    else for (const { yy, mm, days } of spans) {
+      if (r.month && r.month !== mm) continue;
+      const ym = `${yy}-${String(mm).padStart(2, '0')}`;
+      dues.push(r.next && r.next.slice(0, 7) === ym ? r.next : iso(new Date(yy, mm - 1, Math.min(Number(r.day) || 1, days))));
+    }
+    for (const due of dues) {
+      const once = onceFor('bill', r.name, due);
+      put(once?.to || due, { ...item, key: due, ...(once?.to ? { movedFrom: due } : {}), ...(once?.amount != null ? { amount: round(once.amount), usual: item.amount, set: true, estimate: false } : {}) });
+    }
   }
   let pays = [];
   try {

@@ -3048,3 +3048,163 @@ html[data-scheme="dark"]:is([data-season="hanukkah"], [data-season="diwali"], [d
    (the panel has its own Close; on its own page the header's gear and the browser's Back lead away). */
 @media (max-width: 760px) { html:has(.cfo-overlay.open) .pmenu-btn, html:has(.cfo-overlay.open) .fab-wrap { visibility: hidden; } }
 .empty p { text-wrap: balance; }
+.greeting[data-day='hanukkah'] svg { width: 46px; height: 46px; margin-bottom: -2px; }
+.greeting[data-day='thanksgiving'] svg { width: 46px; height: 46px; margin-bottom: -2px; }
+.greeting[data-day='lunar'] svg { width: 46px; height: 46px; margin-bottom: -2px; }
+@font-face { font-family: 'Ledger Fu'; src: url('/fonts/fu.ttf') format('truetype'); font-display: swap; }
+
+/* Three phone layout faults from his iPhone screenshots (2026-12-01). */
+/* 1. A Settings row with a switch grows with its description: in a themed look the row kept a button's fixed
+      height, so two and three lines of words ran into the row below. */
+.fold > .fold-head, html[data-season] .fold > button.fold-head:not(.primary):not(.link) { height: auto !important; }
+.fold.has-switch > .fold-head small { line-height: 1.35; }
+/* 2. The waiting dot's ring needs room at the end of a name that fills its line, or the row clips it. */
+.tx-name { box-sizing: border-box; padding-right: 9px; }
+.tx-name .pulse { margin-right: 1px; }
+/* 3. Debt's "Pay off" choice on a phone: the label above, the three choices sharing the card's width. */
+@media (max-width: 760px) {
+  .pay-off-row { display: grid; gap: var(--s-2); }
+  .pay-off .seg { display: flex; width: 100%; box-sizing: border-box; overflow: hidden; }
+  .pay-off .seg button, html[data-season] .pay-off .seg button:not(.primary):not(.link) { flex: 1 1 auto; min-width: 0; padding: 8px 6px; font-size: 13px; white-space: nowrap; }
+  .pay-off small { overflow-wrap: anywhere; }
+}
+
+/* Christmas and winter have a bright, snowy ground under light text in the dark look: cards over them are as solid
+   as over spring's bright sky, so rows near the foot of a page stay readable (the designer, 2026-12-01). */
+@media (prefers-color-scheme: dark) { html:is([data-season="christmas"], [data-season="winter"]):not([data-scheme="light"]) { --glass: rgba(20, 21, 26, 0.76); --glass-strong: rgba(20, 21, 26, 0.84); } }
+html[data-scheme="dark"]:is([data-season="christmas"], [data-season="winter"]) { --glass: rgba(20, 21, 26, 0.76); --glass-strong: rgba(20, 21, 26, 0.84); }
+.bill-cal-key { gap: 4px 16px; }
+.bill-cal-key-item { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Changing a bill's amount or day (BillChange.tsx): one pop-up from the list and the calendar. */
+.bill-change { display: grid; gap: var(--s-3); }
+.bill-change-usual { margin: 0; }
+.bill-change-seg { display: flex; width: 100%; box-sizing: border-box; }
+.bill-change-seg button { flex: 1 1 0; }
+.bill-change form { display: grid; gap: var(--s-3); }
+.bill-change .add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 420px) { .bill-change .add-grid { grid-template-columns: minmax(0, 1fr); } }
+.bill-once { color: var(--ink2); }
+.bill-once svg { vertical-align: -1px; margin-right: 5px; }
+.bill-change-seg button:disabled { opacity: 0.45; cursor: default; }
+.bill-cal-change { flex: none; margin-left: var(--s-2); font-size: var(--t-fine); }
+.bill-once { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; display: block; }
+
+/* The drawn guides (Guides.tsx): a small phone that plays a task, its caption and controls underneath. */
+.guide { display: grid; justify-items: center; gap: var(--s-3); }
+.guide-phone { position: relative; flex: none; }
+.guide-caption { display: grid; gap: 2px; text-align: center; min-height: 74px; max-width: 34ch; }
+.guide-caption small { color: var(--ink3); text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--t-fine); }
+.guide-caption b { font-size: var(--t-head); }
+.guide-caption span { color: var(--ink2); font-size: var(--t-body); }
+.guide-dots { display: flex; gap: 6px; justify-content: center; }
+.guide-dots i { width: 22px; height: 3px; border-radius: 2px; background: var(--line); cursor: pointer; }
+.guide-dots i.on { background: var(--accent); }
+.guide-acts { justify-content: center; }
+.guide-note { margin: 0; font-size: var(--t-fine); }
+.guide-link { white-space: nowrap; }
+.guide-link span { font-size: 0.8em; margin-right: 2px; }
+.guide-line { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.card-head .guide-link { margin-left: auto; font-size: var(--t-fine); }
+.card-head .guide-link + .link { margin-left: var(--s-3); }
+.add-account .guide-link, .plan-ahead-offer .guide-link { margin-left: var(--s-2); }
+/* The drawn guides are a row like the topics; choosing it unfolds the list beneath. */
+.about-guides .about-num { font-size: var(--t-fine); color: var(--accent); }
+.about-guide-list { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 2px 6px 20px 48px; }
+.tour-layer .guide-link { color: inherit; }
+/* A guide opened from the tour sits above it. */
+.about-overlay:has(.guide) { z-index: 95; }
+@media (max-width: 760px) { html:has(.guide) .pmenu-btn, html:has(.guide) .fab-wrap { visibility: hidden; } }
+.bill-change-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3); flex-wrap: wrap; }
+.bill-change-top .guide-link { font-size: var(--t-fine); }
+
+/* In a themed look a section's own card, flattened inside its Settings row, was given its border and glass back
+   (the themed card rule is stronger) while its padding stayed at zero, so its words sat hard against a rounded
+   box (SimpleFIN Sync and Passkeys on his iPhone, 2026-12-01). It stays flat in every look. */
+html[data-season] .in-fold > .card { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; margin: 0; }
+.in-fold .guide-line { margin-bottom: var(--s-2); }
+
+/* A sheet with more choices than the screen has room for scrolls; its choices never squeeze. They did (the sheet
+   is a column with a height limit, so its children shrank), and a choice's second line spilled into the next
+   one: "Leave out" on his iPhone, 2026-12-01. */
+.sheet > * { flex: none; }
+.sheet-item small { line-height: 1.35; }
+
+/* A Settings row whose title carries a logo (SimpleFIN Sync, On GitHub, the public demo) is exactly as tall as its
+   neighbors, with its note the same distance under the title: the 24-pixel logo in an inline box had made the
+   title's line taller and pushed the note down (seen in the iPhone's own browser engine, 2026-12-01). */
+.fold-head .sf-title { display: flex; line-height: inherit; }
+.fold-head .sf-title :is(img, svg) { width: 20px; height: 20px; margin-block: -3px; }
+
+/* iPhone and iPad draw a date box as their own control: wider than the space it is given and with the date centered
+   (seen in the simulator's Safari, 2026-12-01; Chrome draws it as an ordinary box). Make it an ordinary box. */
+@supports (-webkit-touch-callout: none) {
+  input[type='date'], input[type='month'], input[type='time'] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; box-sizing: border-box; min-width: 0; max-width: 100%; text-align: left; }
+  input[type='date']::-webkit-date-and-time-value, input[type='month']::-webkit-date-and-time-value, input[type='time']::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.3em; line-height: 1.3; }
+  .field input[type='date'], .add-grid input[type='date'], .bill-change input[type='date'] { width: 100%; }
+}
+
+/* In a themed look the chosen side of a two- or three-way choice (Money out / Money in, List / Calendar, Just this
+   time / From now on, Pay off) was only a faint edge, and in the plain looks a square block. One rule for every look now:
+   a rounded filled pill, a little stronger over a scene, team or photo. */
+html .seg { padding: 3px; gap: 2px; }
+html .seg button:not(.primary):not(.link) { border-radius: calc(var(--r-m) - 3px); border-left: 0; }
+html .seg button.on:not(.primary):not(.link) { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+html[data-season] .seg button.on:not(.primary):not(.link) { background: color-mix(in srgb, var(--ink) 20%, transparent); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 34%, transparent); }
+
+/* On a phone a form's boxes are stacked one to a line, so there is nothing to line up side by side: each label, box and
+   hint is a plain stack there, and the space between boxes is the same whether or not a box has a hint under it. */
+@media (max-width: 480px) {
+  .add-grid > label.field { display: flex; flex-direction: column; gap: 4px; grid-row: auto; }
+  .add-grid > label.field > span:first-child { align-self: auto; }
+  .add-grid { row-gap: 12px; }
+}
+
+/* A tile whose figure is words ("Nothing due") keeps them on one line on a phone. */
+@media (max-width: 760px) { .tile .value.words { font-size: var(--t-sub); line-height: 1.3; white-space: nowrap; } }
+
+/* On the plain light look (Ivory) the chosen side is a white pill with a soft shadow, as people expect on white. */
+@media (prefers-color-scheme: light) { html:not([data-season]):not([data-scheme="dark"]) .seg button.on:not(.primary):not(.link) { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); } }
+html[data-scheme="light"]:not([data-season]) .seg button.on:not(.primary):not(.link) { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+
+/* About's topic rows are plain rows in every look: a themed look was drawing each as a filled button, with its words
+   against the box's edge. And on a phone the guides are one to a line, not a ragged mix of one and two. */
+html[data-season] button.about-title:not(.primary):not(.link) { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; height: auto; min-height: 0; white-space: normal; text-align: left; font-weight: inherit; }
+@media (max-width: 760px) { .about-guide-list { flex-direction: column; gap: 10px; padding: 0 2px 16px; } }
+
+/* Settings, Synced accounts on a phone: the type menu took the whole row, squeezing the account's name to nothing and
+   pushing its balance off the edge. The name and balance share the first line; the menu sits beneath at full width. */
+@media (max-width: 760px) {
+  .synced-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; }
+  .synced-row > .grow { min-width: 0; overflow-wrap: anywhere; }
+  .synced-row > select { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; }
+  .synced-row > .acct-bal { white-space: nowrap; }
+}
+
+/* About's guide list: plain words with an accent mark, underlined only under the pointer; the row's arrow
+   sits level with its title, however many lines the words beneath take. */
+html .about-guide-list button.link.guide-link { text-decoration: none; color: var(--ink); background: none; border: 0; padding: 0; height: auto; box-shadow: none; }
+html .about-guide-list button.link.guide-link span { color: var(--accent); margin-right: 6px; }
+@media (hover: hover) and (pointer: fine) { html .about-guide-list button.link.guide-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.about-guides .about-arrow { align-self: flex-start; margin-top: 6px; }
+@media (max-width: 760px) { .about-guides .about-arrow { margin-top: 1px; } }
+
+/* A guide that is a film: the recording stands where the drawn phone would, as tall as the window allows. */
+.guide-film video { display: block; width: auto; height: min(640px, calc(100dvh - 300px)); min-height: 240px; aspect-ratio: 472 / 962; max-width: 100%; border-radius: var(--r-l); border: 1px solid var(--line); background: #000; }
+.guide-film .guide-note { max-width: 34ch; text-align: center; }
+/* A narrated film has the browser's own play bar: the picture sits at the top of a slightly taller black box,
+   so the bar rests on plain black under it and not over the recording's own buttons. */
+.guide-film video.sound { aspect-ratio: 472 / 1076; object-fit: contain; object-position: top; }
+
+/* A guide on a short phone: a little tighter, so "Take me there" stays inside the pop-up without scrolling. */
+@media (max-height: 700px) { .guide { gap: 6px; } .guide-caption { min-height: 58px; } .guide .guide-acts button { padding-top: 7px; padding-bottom: 7px; } }
+
+/* A device that follows another device's Ledger: nothing can be added there, so the + button is put away. */
+html.view-only .fab-wrap { display: none; }
+
+/* The view-only line: slim, amber-edged, outside the notices. And what can't be done there is put away. */
+.view-only-note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 var(--s-3); padding: 8px 14px; border-radius: var(--r-m); border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--panel); font-size: var(--t-body); }
+.view-only-note .tuck { margin: 0; }
+html[data-season] .view-only-note { background: var(--glass, var(--panel)); }
+html.view-only .more-btn, html.view-only .grip, html.view-only .row-switch, html.view-only .outlook-pending, html.view-only .drop-hint { display: none !important; }
+html.view-only .row.tap { cursor: default; }

@@ -21,6 +21,7 @@ import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { api, cents, forgetLoaded, money, useData, useGig } from '../lib';
 import { choosePhoto, photoUrl, readPhotoMeta, removePhoto, savePhotoMeta, type PhotoMeta, framing, photoTone } from '../photo';
 import { ACCENTS, COLORWAYS, STANDARD_LOOK, FONTS, INKS, readLook, saveLook, type Look, SIZES, readSize, saveSize, HOLIDAY_NAMES, holidays, setHolidays, applyLook } from '../appearance';
+import { GuideLink } from '../GuideLink';
 
 const TYPES = [
   ['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card'], ['investment', 'Investment or retirement'], ['hsa', 'Health savings account'], ['property', 'Home, vehicle or other property'],
@@ -1023,7 +1024,7 @@ export function Paydays() {
   const remove = async (p: any) => { if (!(await sure(`Remove ${p.name} from your paydays?`))) return; await api(`/api/paydays/${p.id}`, { method: 'DELETE' }); changed(); };
   return (
     <section className="card">
-      <div className="card-head"><h2>Paydays</h2></div>
+      <div className="card-head"><h2>Paydays</h2><GuideLink id="paydays" /></div>
       <p className="sub first">When each paycheck, benefits check or pension arrives and how much it is. The dashboard's forecast of what's left before payday is built from these.</p>
       {list.length === 0 && editing == null && <Empty>Tell Ledger when money comes in and it can say what's left before payday.</Empty>}
       {list.map((p) => (
@@ -1343,6 +1344,7 @@ function AiRecap() {
 
       <div className="ai-choice" data-go="ai-key">
         <span className="label">{inc ? 'Or use your own Anthropic key' : 'Your Anthropic key'}</span>
+        <p className="guide-line"><GuideLink id="ai" /></p>
         {ai?.bringOwn ? (
           <div className="key-guide">
             <small>The AI features on this copy run on a key of your own. You pay Anthropic directly, for what you use; for a household that is usually well under a dollar a month. It takes about five minutes, once.</small>
@@ -1710,12 +1712,15 @@ function WeeklyEmail() {
   );
 }
 
-const SCENES: [string, string][] = [
-  ['auto-seasons', 'Automatic: the seasons, and the holidays you check'], ['auto', 'Automatic: only the holidays you check'],
-  ['thanksgiving', 'Thanksgiving'], ['christmas', 'Christmas'], ['autumn', 'Autumn'], ['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'],
-  ['halloween', 'Halloween'], ['newyear', "New Year's"], ['valentines', "Valentine's Day"], ['stpatricks', "St. Patrick's Day"], ['easter', 'Easter'], ['july4', 'Fourth of July'],
-  ['lunar', 'Lunar New Year'], ['eid', 'Eid al-Fitr'], ['muertos', 'Día de los Muertos'], ['diwali', 'Diwali'], ['hanukkah', 'Hanukkah'], ['kwanzaa', 'Kwanzaa'],
+// The scene menu, in three labeled groups (settled with the designer at the owner's request, 2026-12-01): the
+// automatic choices, the four seasons, then the holidays in the order the year plays them, which is the order of
+// the "Show these holidays" checklist. The order is fixed; it does not follow what a household has checked.
+const SCENE_GROUPS: [string, [string, string][]][] = [
+  ['Automatic', [['auto-seasons', 'The seasons, and the holidays you check'], ['auto', 'Only the holidays you check']]],
+  ['Seasons', [['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']]],
+  ['Holidays', HOLIDAY_NAMES],
 ];
+const SCENES: [string, string][] = SCENE_GROUPS.flatMap(([, list]) => list);
 const blend = (colors: string[], angle = 135) => (colors.length === 1 ? colors[0] : `linear-gradient(${angle}deg, ${colors.join(', ')})`);
 
 /** A row of color dots with "Automatic" first and a color picker last. */
@@ -1865,7 +1870,7 @@ function Appearance() {
         <small>Moving scenes with falling leaves or snow and, on a computer, a holiday greeting. Automatic changes with the calendar.</small>
         <select value={isScene ? look.backdrop : ''} aria-label="Holiday and season themes" onChange={(e) => e.target.value && change({ backdrop: e.target.value })}>
           {!isScene && <option value="">Not in use: choose one</option>}
-          {SCENES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          {SCENE_GROUPS.map(([group, list]) => <optgroup key={group} label={group}>{list.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</optgroup>)}
         </select>
       </div>
       <div className="team-own scene-own" data-go="scene-own">
@@ -1998,11 +2003,12 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
         <>
           <p className="sub good">On. The app takes each purchase, and holds any it can't deliver until Ledger is in reach again{state.pending ? ` (${state.pending} waiting now)` : ''}.</p>
           {state.last && <p className="sub">The last report from Shortcuts, {state.last}.</p>}
+          <p className="sub guide-line"><GuideLink id="apple-pay" label="Watch it done, with sound (1:44)" /></p>
           <ol className="tap-app-steps">
-            <li>On this iPhone, open <b>Shortcuts</b>, tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Transaction automation, open it and skip to step 3.)</li>
-            <li>Choose <b>Transaction</b>. Check the cards to report, leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>, then <b>New Blank Automation</b>.</li>
+            <li>On this iPhone, open <b>Shortcuts</b> and start a new automation: tap <b>+</b> and choose an automation, as the film does, or tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Wallet automation, open it and skip to step 3.)</li>
+            <li>Choose <b>Wallet</b>, "When I tap a Wallet Card or Pass" (on an older iPhone it is called Transaction). Check the cards to report, leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>, then <b>New Blank Automation</b>.</li>
             <li>Search for <b>Ledger</b> and add the action <b>Record a Purchase</b>. If the automation has a <b>Get Contents of URL</b> step from before, remove it.</li>
-            <li>Fill each of its three boxes from the payment itself: tap <b>Merchant</b>, choose <b>Transaction</b> (on some phones it's called Shortcut Input), then <b>Merchant</b>. Do the same for <b>Amount</b>, and for <b>Card or Pass</b>. A box that is filled turns blue; one still showing its own name in gray is empty.</li>
+            <li>Fill each of its three boxes from the payment itself: tap <b>Merchant</b>, choose <b>Transaction</b> (on some phones it's called Shortcut Input), then <b>Merchant</b>. Do the same for <b>Amount</b>, and for <b>Card or Pass</b>. A filled box shows a small card icon and the detail's name; one still showing its own name, faded, is empty.</li>
             <li>Tap <b>Done</b>. After your next Apple Pay purchase, come back here: the "last report" line on this card says which of the three details arrived. If it says one is missing, that box is still empty.</li>
           </ol>
           <button type="button" className="link" onClick={() => tellApp({ type: 'tap-off' })}>Stop using the app for this</button>
@@ -2096,7 +2102,7 @@ function ApplePay() {
           <div className="tap-copy"><code>{address}</code><button type="button" onClick={() => copy('address', address)}>{copied === 'address' ? 'Copied' : 'Copy address'}</button></div>
           <ol>
             <li>On the iPhone, open <b>Shortcuts</b>, tap <b>Automation</b> at the bottom, then <b>+</b>.</li>
-            <li>Choose <b>Transaction</b>. Check the cards to report (Apple Card, and your debit card if you like), leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>.</li>
+            <li>Choose <b>Wallet</b>, "When I tap a Wallet Card or Pass" (on an older iPhone it is called Transaction). Check the cards to report (Apple Card, and your debit card if you like), leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>.</li>
             <li>Tap <b>New Blank Automation</b>, then search for and add the action <b>Get Contents of URL</b>. Be careful: there is a similar one called "Get Component of URL", which is the wrong one. The right one has a green icon and offers a Method setting.</li>
             <li>In the URL box, paste the address above. Tap the arrow to show more, and set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
             <li>Add four text fields to the body:
@@ -2237,6 +2243,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
         <div className="card-head"><h2 className="sf-title"><img src={at('/logos/simplefin.png')} alt="" />SimpleFIN Sync</h2>{s.connected && <span className="good">Connected</span>}</div>
         {!s.connected ? (
           <>
+            <p className="guide-line"><GuideLink id="bank" /></p>
             <p className="sub first">Ledger reads your banks through SimpleFIN Bridge, a separate service ($1.50 a month or $15 a year, paid to them) for banks, cards and loans in the U.S. and Canada. Your bank passwords go to SimpleFIN, never to Ledger. <a href="https://beta-bridge.simplefin.org/search-institutions" target="_blank" rel="noreferrer">See if your bank is supported ↗</a></p>
             <Tuck q="Good to know before you sign up">
               It is optional: without it you can still add purchases yourself or import files from your bank. SimpleFIN visits each bank about once a day, so balances and new purchases can be up to 24 hours behind your bank's own app; Ledger shows when the bank's figures were last updated, and anything you add yourself counts straight away.
@@ -2291,7 +2298,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
           <div className="card-head"><h2>Synced accounts</h2></div>
           <p className="sub first">Check each account's type. It decides where the account appears and whether it counts as debt.</p>
           {s.accounts.map((a: any) => (
-            <div key={a.id} className="row">
+            <div key={a.id} className="row synced-row">
               <span className="grow">{a.name}<small>{a.institution}</small></span>
               <select value={a.type} aria-label={`Type of ${a.name}`} onChange={(e) => run('', () => api(`/api/accounts/${a.id}/type`, { method: 'PATCH', body: { type: e.target.value } }))}>
                 {TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}

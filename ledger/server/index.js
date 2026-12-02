@@ -1,3 +1,5 @@
+// First, so a view-only copy is made ready before anything else in the server is set up (server/viewonly.js).
+import { installViewOnly } from './viewonly.js';
 // One process serves both the API and the app, on one port.
 import { CURRENCIES, currency, validCurrency, validLocale } from './money.js';
 import { installGigPay } from './gigpay.js';
@@ -27,7 +29,7 @@ import { nameLoanPayments } from './loans.js';
 import { applyNames, installNames } from './names.js';
 import { installScan } from './scan.js';
 import { installPasskeys } from './passkeys.js';
-import { installCashflow, setTaxHoldSource } from './cashflow.js';
+import { installCashflow, setTaxHoldSource, onceFor } from './cashflow.js';
 import { installVipkid } from './vipkid.js';
 import { gig, extraGigs, installGig } from './gig.js';
 import { installDeposits } from './deposits.js';
@@ -113,6 +115,8 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '8mb' }));
 // A public demo's limits come before every route (server/demo.js). Does nothing on any other copy.
 installDemo(app);
+// A device that follows another device's Ledger only shows it (server/viewonly.js). Nothing on any other copy.
+installViewOnly(app);
 // The holiday backdrop is also used by Home Assistant (the kitchen display loads it from here as a
 // module), and a browser will only load a module from another address if that address says it may.
 // The file holds drawing code only, nothing private.
@@ -267,7 +271,9 @@ function summaryFor(monthArg) {
   now.setHours(0, 0, 0, 0);
   const upcoming = recurrings.map((r) => {
     const cat = categories.find((c) => c.id === r.category_id);
-    return { ...r, next: nextDue(r, iso(now)), icon: cat?.icon, category: cat?.name };
+    // `usual` is the bill's own next date; `once` a change made to that one occurrence (a new day, a new amount).
+    const usual = nextDue(r, iso(now)), once = onceFor('bill', r.name, usual);
+    return { ...r, usual, next: once?.to || usual, ...(once ? { once } : {}), icon: cat?.icon, category: cat?.name };
   }).sort((a, b) => a.next.localeCompare(b.next));
 
   const cashflow = [];

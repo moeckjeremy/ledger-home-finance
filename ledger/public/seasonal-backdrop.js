@@ -196,7 +196,7 @@ export function themeFor(date = new Date()) {
 // The six added holidays. Four move with other calendars, so their dates are a table, read on 2026-12-01:
 //   hanukkah: the evening it begins (hebcal.com, each year's page), shown that day and the eight after.
 //   diwali:   the main day (Wikipedia's and timeanddate.com's tables; they differ by a day for 2027, and the
-//             window of two days either side covers both). Neither page listed a year after 2030: ADD THEM before 2031 (from 2031 Diwali simply shows nothing).
+//             window of two days either side covers both). Neither page listed a year after 2030, so 2031 to 2036 were worked out (2026-12-01) from the new moon that ends the month before Kartik: the evening the new-moon day covers, India time. The same sum gives the published days for 2026 to 2029 and one day later for 2030; it is not a published table, and the two days either side cover a day's difference. Check them against a published calendar when one lists those years.
 //   lunar:    the first day (Wikipedia's table), shown from the eve through the sixth day after.
 //   eid:      1 Shawwal by the Umm al-Qura calendar (Wikipedia for 2026-27, the system's own Umm al-Qura
 //             calendar for the rest); a local moon sighting can be a day later, so it shows for four days.
@@ -204,7 +204,7 @@ export function themeFor(date = new Date()) {
 // A year missing from a table simply shows nothing for that holiday.
 const MOVING = {
   hanukkah: { 2026: '12-04', 2027: '12-24', 2028: '12-12', 2029: '12-01', 2030: '12-20', 2031: '12-09', 2032: '11-27', 2033: '12-16', 2034: '12-06', 2035: '12-25', 2036: '12-13' },
-  diwali: { 2026: '11-08', 2027: '10-29', 2028: '10-17', 2029: '11-05', 2030: '10-25' },
+  diwali: { 2026: '11-08', 2027: '10-29', 2028: '10-17', 2029: '11-05', 2030: '10-25', 2031: '11-14', 2032: '11-02', 2033: '10-22', 2034: '11-10', 2035: '10-30', 2036: '10-19' },
   lunar: { 2026: '02-17', 2027: '02-06', 2028: '01-26', 2029: '02-13', 2030: '02-03', 2031: '01-23', 2032: '02-11', 2033: '01-31', 2034: '02-19', 2035: '02-08', 2036: '01-28' },
   eid: { 2026: '03-20', 2027: '03-09', 2028: '02-26', 2029: '02-14', 2030: '02-04', 2031: '01-24', 2032: '01-14', 2033: ['01-03', '12-23'], 2034: '12-12', 2035: '12-01', 2036: '11-19' },
 };
@@ -332,6 +332,9 @@ function landscape(view, c) {
   if (!land) return;
   // nightOnly: a moon that belongs to the dark look and is left out of the light one, where it only smudges what falls past it.
   if (land.nightOnly && !view.isDark) land = { ...land, body: null };
+  // On a phone, in the app (it gives `body`), a sun or moon high in the sky has no open band to sit in: it would lie
+  // over the title's line or a card, so it is left out there. Computers and the kitchen display keep it.
+  if (land.body && view.w < 761 && land.at[1] < 0.4 && view.getAttribute && view.getAttribute('body')) land = { ...land, body: null };
   // Each scene's lamps stand in places of their own.
   const own = [...String(view.themeId)].reduce((a, ch) => a + ch.charCodeAt(0) * 7, 0) % 997;
   const { w, h } = view, t = view.t || 0, dark = view.isDark, px = view.px || 0, py = view.py || 0;

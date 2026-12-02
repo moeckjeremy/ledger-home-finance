@@ -13,4 +13,5 @@ kwanzaa     Righteous        (SIL Open Font License)
 lunar       Bowlby One       (SIL Open Font License)
 eid         Amiri Bold       (SIL Open Font License)
 muertos     Pacifico         (SIL Open Font License)
+fu          Ma Shan Zheng    (SIL Open Font License; the one character on the Lunar New Year mark)
 Each font's license is beside it, as <name>-LICENSE.txt. They came from Google Fonts.

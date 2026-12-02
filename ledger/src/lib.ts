@@ -9,7 +9,12 @@ export async function api<T = any>(url: string, init?: { method?: string; body?:
   });
   // A 401 means the session ended: tell the app to show the sign-in screen.
   if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('ledger-signed-out'));
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Couldn't reach the app's server.");
+  if (!res.ok) {
+    const told = await res.json().catch(() => null);
+    // A device that only shows a copy (server/viewonly.js) refused a change: point at the strip that says so.
+    if (told?.viewOnly) window.dispatchEvent(new Event('ledger-view-only'));
+    throw new Error(told?.error || "Couldn't reach the app's server.");
+  }
   return res.json();
 }
 

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { notePay } from '../PayAsk';
 import { cents, compact, dayShort, money, monthLong, useData } from '../lib';
 import { Logo, MoneyInput, Tuck } from '../ui';
+import { BillChange, ChangedTag, type BillTarget } from './BillChange';
 
 // A short balance for a day's box, with the minus sign ahead of the currency sign.
 const short = (n: number) => (n < 0 ? '-' : '') + compact(Math.abs(n));
@@ -19,6 +20,7 @@ export function BillCalendar({ addForm }: { addForm?: (date: string, close: () =
   const [picked, setPicked] = useState('');
   // The day a bill is being added on, if any.
   const [adding, setAdding] = useState('');
+  const [target, setTarget] = useState<BillTarget | null>(null);
   // The projected checking balance (server/billcalendar.js). Two things can be laid over it, on this device
   // only and never saved: a usual day's spending for each day ahead, and a purchase being tried out.
   const [spend, setSpend] = useState(() => { try { return localStorage.getItem('ledger-cal-spend') === '1'; } catch { return false; } });
@@ -39,6 +41,7 @@ export function BillCalendar({ addForm }: { addForm?: (date: string, close: () =
   const long = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   return (
     <div className="bill-cal" data-go="bill-calendar">
+      {target && <BillChange target={target} onClose={() => setTarget(null)} onDone={reload} />}
       <div className="bill-cal-head">
         <button type="button" aria-label="The month before" onClick={() => { setMonth(shift(month, -1)); setPicked(''); }}>‹</button>
         <b>{monthLong(month)}</b>
@@ -62,11 +65,11 @@ export function BillCalendar({ addForm }: { addForm?: (date: string, close: () =
           </button>
         ))}
       </div>
-      <p className="sub bill-cal-key"><i className="bill-cal-pay" /> a payday{addForm ? <span> · choose a day to see it, or to add a bill on it</span> : null}</p>
+      <p className="sub bill-cal-key"><span className="bill-cal-key-item"><i className="bill-cal-pay" /> Payday</span>{addForm ? <span className="bill-cal-key-item">Choose a day to see it, or to add a bill on it.</span> : null}</p>
       {p && low && (
         <div className="bill-cal-proj" data-go="cal-balance">
           <Tuck q="What the small figure on each day is"><b className="bill-cal-bal-key">$</b> The small figure on each day ahead is your <b>projected checking balance</b> at the end of that day, from the bills, card payments and paychecks Ledger knows about. Lowest through {dayShort(p.until)}: <b className={tone(low.balance).trim()}>{money(low.balance)}</b> on {dayShort(low.date)}{low.balance < 0 ? ', which is below zero' : low.balance < p.low ? `, which is under your ${money(p.low)} low-balance line` : ''}.{!spend && ' Everyday spending such as groceries is not in it.'}</Tuck>
-          {p.perDay > 0 && <label className="check"><input type="checkbox" checked={spend} onChange={(e) => { setSpend(e.target.checked); try { localStorage.setItem('ledger-cal-spend', e.target.checked ? '1' : '0'); } catch { /* private window */ } }} /> Also take off my usual everyday spending, about {money(p.perDay)} a day</label>}
+          {p.perDay > 0 && <label className="check"><input type="checkbox" checked={spend} onChange={(e) => { setSpend(e.target.checked); try { localStorage.setItem('ledger-cal-spend', e.target.checked ? '1' : '0'); } catch { /* private window */ } }} /> Take off my usual everyday spending, about {money(p.perDay)} a day</label>}
           {!testing
             ? <div className="add-actions"><button type="button" data-go="cal-test" onClick={() => { setTesting(true); setBuy({ amount: '', date: chosen && chosen.date >= p.from && chosen.date <= p.until ? chosen.date : p.from }); }}>Test a purchase</button></div>
             : (
@@ -94,6 +97,7 @@ export function BillCalendar({ addForm }: { addForm?: (date: string, close: () =
               <Logo name={e.name} fallback={e.kind === 'pay' ? '💵' : '💳'} />
               <span className="grow">{e.name}<small>{e.kind === 'pay' ? (e.aside ? 'Pay kept for taxes, so not counted' : 'Money in') : 'Card payment from checking'}</small></span>
               <span className={`num${e.amount > 0 ? ' good' : ''}`}>{e.estimate ? '~' : ''}{e.amount > 0 ? '+' : ''}{cents(e.amount)}</span>
+              {e.key && !e.aside && <button type="button" className="link bill-cal-change" aria-label={`Change ${e.name}`} onClick={() => setTarget({ kind: e.kind, name: e.name, key: e.key, date: chosen.date, amount: Math.abs(e.amount), moved: !!e.movedFrom, estimate: !!e.estimate })}>Change</button>}
             </div>
           ))}
           {chosen.pay.length > 0 && <p className="sub good">Payday: {chosen.pay.join(', ')}</p>}
@@ -101,8 +105,9 @@ export function BillCalendar({ addForm }: { addForm?: (date: string, close: () =
           {chosen.bills.map((b: any, i: number) => (
             <div key={i} className="row">
               <Logo name={b.name} fallback={b.icon || '🔁'} />
-              <span className="grow">{b.name}{b.pay_url && <small><a className="link" href={b.pay_url} target="_blank" rel="noopener noreferrer" onClick={() => notePay(b.name, b.amount, b.pay_from)}>Pay it ↗</a></small>}</span>
+              <span className="grow">{b.name}{(b.movedFrom || b.set) && <ChangedTag moved={!!b.movedFrom} set={!!b.set} amount={b.amount} from={b.movedFrom} />}{b.pay_url && <small><a className="link" href={b.pay_url} target="_blank" rel="noopener noreferrer" onClick={() => notePay(b.name, b.amount, b.pay_from)}>Pay it ↗</a></small>}</span>
               <span className="num">{b.estimate ? '~' : ''}{cents(b.amount)}</span>
+              <button type="button" className="link bill-cal-change" aria-label={`Change ${b.name}`} onClick={() => setTarget({ kind: 'bill', name: b.name, key: b.key, date: chosen.date, amount: b.amount, usual: b.usual, moved: !!b.movedFrom, set: !!b.set, estimate: !!b.estimate, source: b.source, id: b.id, seasonal: !!b.seasonal, rhythm: !!b.rhythm, day: b.day })}>Change</button>
             </div>
           ))}
           {addForm && (adding === chosen.date

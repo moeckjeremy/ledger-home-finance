@@ -14,6 +14,7 @@ import { ART } from './AboutArt';
 import { JUST_ADDED, UPDATES } from '../updates';
 import { allNewsSeen, goToNews } from '../News';
 import { api, useData, useGig } from '../lib';
+import { GuideLink, GUIDE_IDS } from '../GuideLink';
 
 // Each topic: its title, and a line saying what's inside.
 const ALL_SECTIONS: [id: string, title: string, inside: string][] = [
@@ -33,6 +34,10 @@ const ALL_SECTIONS: [id: string, title: string, inside: string][] = [
   ['ask', 'Ask for something or report a problem', 'Send an idea, a problem or a question'],
 ];
 // Inside the iPhone or Mac app there is nothing to add to a home screen, so that topic is left out there.
+// The Apple Pay film shows the Ledger iPhone app's own way, so it is listed only inside that app.
+const APP_PHONE = typeof window !== 'undefined' && !!(window as any).ledgerApp && !(window as any).ledgerApp.mac;
+// Inside the iPhone, iPad or Mac app: the privacy topic gains a page on what the app itself keeps and sends.
+const IN_APP = typeof window !== 'undefined' && !!(window as any).ledgerApp;
 const SECTIONS = ALL_SECTIONS.filter(([id]) => !(id === 'phone' && typeof window !== 'undefined' && (window as any).ledgerApp));
 
 /** One topic's title, as a large button. Its letters rise in a small wave when the pointer comes onto it, and a rule draws under it. */
@@ -275,6 +280,7 @@ export default function About() {
   const [open, setOpen] = useState(() => SECTIONS.findIndex((s) => s[0] === (location.hash.split('/')[1] || '')));
   const [start, setStart] = useState(0);   // the page a topic opens on (a search result opens mid-topic)
   const [q, setQ] = useState('');
+  const [guides, setGuides] = useState(false);   // the drawn guides stay folded behind their own row until asked for
   // Each topic's text, a page at a time. The pop-up shows one page with Back and Next.
   const PAGES: Record<string, React.ReactNode[]> = {
     'what': [
@@ -355,6 +361,7 @@ export default function About() {
         <p><b>Undo.</b> Removing a bill, a transaction you typed, a savings goal, a holding, an account you keep by hand or a category happens at once and shows "Undo" at the foot of the screen; Undo is offered for ten minutes. It puts back everything that went with it: both sides of a transfer, the parts of a split, a receipt's picture, and for a category the purchases that had moved to Other. Merging categories, disconnecting a bank and deleting everything can't be undone, so those ask first.</p>
         <p>Use <b>Rename</b> to give a bill a name you'd recognize ("Water" in place of the utility company's wording). If a bill shown there isn't really a bill, you can hide it.</p>
         <p><b>Where each dollar goes.</b> On Reports, under the picture of the month's money, a table shows each kind of spending as a share of that month's income (or of everything spent), with fixed bills and everything else subtotalled and what was left over. The last six months sit side by side (three on a phone), and a share well above or below its usual level is marked, so a month that stands out is easy to spot. It gives the figures and leaves what a share ought to be to you.</p>
+        <p><b>Changing a bill.</b> On Recurring, a bill's "⋯" has <b>Change amount or date</b>, and on the calendar each bill on the chosen day has <b>Change</b>. <b>Just this time</b> is for the next one only: a water bill that came in higher, or a bill that will fall a few days off. <b>From now on</b> changes the bill itself. A moved bill is drawn on its new day and marked "Moved from", and the forecast follows.</p>
         <p><b>A calendar of your bills.</b> At the top of the Recurring page, switch from List to Calendar to see a month with each bill on its day and a green dot on paydays. Each day ahead also carries a small figure: your projected checking balance at the end of that day, from the bills, card payments and paychecks Ledger knows about, with the lowest day pointed out. Everyday spending isn't in it unless you check the box to take a usual day's worth off. "Test a purchase" lets you type an amount and a day and see what it would do to the days ahead; nothing is saved. And when you know an amount is going to change, a rent rise or a raise, say so ahead of time: "Its amount is changing" on a bill (Recurring) or a payday (Settings, Paydays) takes the new amount and the day it starts. Nothing changes until that day; from it on, the forecast and the calendar use the new figure. Choose a day to see what's due, or to add a bill on that day without leaving the calendar. The arrows look at other months.</p>
         <p><b>A pay link.</b> "Add a pay link" on a bill saves the web address of the page where you pay it, and "Pay it" then opens that page, so you don't have to hunt for it each month. Ledger never pays anything itself and holds no card details: the paying happens on the company's own site.</p>
       </>,
@@ -472,6 +479,16 @@ export default function About() {
       <>
         <p>The AI features have a monthly allowance. If it runs out they pause until the 1st of the next month; nothing else is affected.</p>
       </>,
+      ...(IN_APP ? [
+        <>
+          <p><b>What this app keeps.</b> The app is a window onto your Ledger: your figures stay there. On this device it keeps the address of your Ledger, your choices (the lock, notifications), and, if you switch on the widget, menu bar figure or notifications, a key that opens only a few figures and a short list of notices, never your transactions. It has no account with us, shows no advertising and tracks nothing.</p>
+          <p><b>What the extras send, and to whom.</b> The widget and notifications ask your own Ledger and nobody else; notifications are made on the device, not pushed through anyone's servers. A receipt you scan or share goes to your own Ledger, which reads it the way it reads any receipt. An Apple Pay purchase reported through the app goes to your own Ledger. Siri answers from figures already on the device. The lock uses the device's own Face ID, Touch ID or passcode; the app never sees them.</p>
+        </>,
+        <>
+          <p><b>A Ledger kept on the device itself.</b> If you chose to keep Ledger on this device instead of on a server, everything is stored in the app's own folder here, and only this app can open it.</p>
+          <p><b>iCloud backup</b> is for that kind of Ledger only, and off until you switch it on. iCloud is Apple's computers, not yours. Each backup is locked on the device before it leaves, with a key kept in your iCloud Keychain, so the copy can't be read without that key; its date, size and the device's name are stored beside it unlocked, and Apple protects those fully only with Advanced Data Protection on. A second device signed in to your Apple Account can bring a backup back, or follow it as a copy to look at. A copy that follows holds no bank connection or keys and changes nothing.</p>
+        </>,
+      ] : []),
     ],
     // What's new is one page: the few things just added, then the whole history behind a button.
     'updates': [<WhatsNew />],
@@ -485,6 +502,19 @@ export default function About() {
     <div className="about">
       <div className="about-lead"><span className="grow">Everything about Ledger, a topic at a time.</span><button data-tour="tour-again" onClick={() => dispatchEvent(new Event('ledger-tour'))}>Take the tour</button></div>
       <GuideSearch pages={PAGES} q={q} setQ={setQ} onOpen={(n, page) => { setStart(page); setOpen(n); }} />
+      {!q.trim() && (
+        <section className={`about-topic about-guides ${guides ? 'open' : ''}`} data-go="about-guides">
+          <button className="about-title" aria-expanded={guides} onClick={() => setGuides(!guides)}>
+            <span className="about-num" aria-hidden="true">▶</span>
+            <span className="about-words">
+              <span className="about-name">Show me how</span>
+              <span className="about-inside">Quick instructional videos using Ledger</span>
+            </span>
+            <span className="about-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>
+          </button>
+          {guides && <div className="about-guide-list">{GUIDE_IDS.map(([id, label]) => <GuideLink key={id} id={id} label={label} there />)}{APP_PHONE && <GuideLink id="apple-pay" label="Record Apple Pay purchases" there />}</div>}
+        </section>
+      )}
       {!q.trim() && SECTIONS.map((_, n) => <Topic key={n} n={n} onOpen={() => { setStart(0); setOpen(n); }} />)}
       {open >= 0 && <Reader n={open} pages={PAGES[SECTIONS[open][0]]} start={start} onClose={() => setOpen(-1)} onTopic={(n) => { setStart(0); setOpen(n); }} />}
     </div>

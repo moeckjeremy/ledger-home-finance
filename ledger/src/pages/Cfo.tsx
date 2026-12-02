@@ -6,6 +6,7 @@ import { GO, jump, goTo, CFO_PLACES } from '../go';
 import { useEffect, useRef, useState } from 'react';
 import { api, cents, dayShort, useAi, useData, useGig } from '../lib';
 import { shrinkPicture, Empty } from '../ui';
+import { GuideLink } from '../GuideLink';
 
 // `actions`: changes the CFO proposed in this answer, each waiting for Confirm or Cancel; `result` once answered.
 type Turn = { who: 'you' | 'cfo'; text: string; links?: { id: string; label: string }[]; sources?: { url: string; title: string }[]; looked?: string[]; cost?: number; failed?: boolean; file?: File; actions?: { id: string; summary: string; result?: string; bad?: boolean }[] };
@@ -18,8 +19,8 @@ const IDEAS = [
   // About the app itself: the CFO is given a map of Ledger (server/howto.js).
   'What can Ledger do that I might not have found yet?',
 ];
-// One more for a household with a side gig.
-const gigIdea = (name: string) => `How much have I set aside for ${name} taxes, and how much should it be?`;
+// One more for a household with a side gig. It says "my side gig", not the gig's name (the owner, 2026-12-01).
+const gigIdea = () => 'How much have I set aside for my side gig taxes, and how much should it be?';
 
 /** The seal from the owner's sketch: CFO in the middle, "Claude Financial Officer" round the ring. */
 export function CfoSeal({ size = 96 }: { size?: number }) {
@@ -376,9 +377,10 @@ export default function Cfo() {
           <h2>Ask about your money, or about Ledger</h2>
           {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, using the AI set up in your Home Assistant. It also knows its way round Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <p className="sub">Your Claude Financial Officer looks through your accounts, bills, budgets and taxes to answer. It also knows its way round Ledger: ask how to do something, where a setting is, or whether Ledger can do a thing, and it names the page and the button. It can look things up, read a bank screenshot or export file you hand it with the paperclip, and suggest a few changes (filing a transaction, a new category, a budget, a bill's name, a new bill) that only happen when you tap Confirm. It is an AI and explains your figures; it doesn't give tax or investment advice.</p>}
           <div className="cfo-ideas">
-            {[...(ai.plain ? IDEAS.filter((q) => !/forecast change/.test(q)) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea(gig.name)] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
+            {[...(ai.plain ? IDEAS.filter((q) => !/forecast change/.test(q)) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea()] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
             {!ai.plain && <label htmlFor="cfo-file" className="cfo-idea-file" role="button" tabIndex={0}>📎 Catch Ledger up with my bank: here's a screenshot or file</label>}
           </div>
+          {!ai.plain && <p className="guide-line"><GuideLink id="catch-up" label="Show me how to catch up from my bank" /></p>}
         </section>
       ) : (
         <div className="cfo-thread" aria-live="polite">

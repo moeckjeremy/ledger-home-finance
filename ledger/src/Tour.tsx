@@ -1,6 +1,7 @@
 import { at, setPage } from './base';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { GuideLink } from './GuideLink';
 
 /**
  * The guided tour (added 2026-11-19, the owner's idea: "a wizard that can walk them through each page").
@@ -25,6 +26,7 @@ type Stop = {
   title: string;
   text: string;
   phoneText?: string;
+  guide?: string;         // one of the drawn guides (GuideLink.tsx), offered as "Show me how" in the card; it takes a film's place
   clip?: string;          // a short silent film of the thing being done, offered as "Watch it" in the card (files in public/tour)
 };
 
@@ -36,7 +38,7 @@ const ALL_STOPS: Stop[] = [
   { page: 'dashboard', at: '.lead-top, [data-mod="outlook"], .strip, .page-title', title: 'Dashboard', text: "Your home page: what's left before payday, what's in checking, and how spending is going against your budgets. It fills in as your money comes in." },
   { page: 'dashboard', at: '.month', title: 'Choosing a month', text: 'Dashboard, Transactions and Budgets show one month at a time. Change the month here.' },
   { page: 'dashboard', at: '.fab-wrap', open: 'add', title: 'The + button', text: 'It is on every page, and it is how you add things: a purchase or a deposit typed in by hand, a transfer between your accounts, or a receipt read from a picture so Ledger fills it in for you. On a phone, "Read a receipt" opens the camera: photograph a receipt and in a few seconds Ledger has the shop, the date and the total, with the items sorted into your categories.',
-    phoneText: 'It is on every page, and it is how you add things. "Read a receipt" opens your camera: photograph a receipt and in a few seconds Ledger has the shop, the date and the total, with the items sorted into your categories. You can also type in a purchase or a deposit, or record a transfer.', clip: 'receipt' },
+    phoneText: 'It is on every page, and it is how you add things. "Read a receipt" opens your camera: photograph a receipt and in a few seconds Ledger has the shop, the date and the total, with the items sorted into your categories. You can also type in a purchase or a deposit, or record a transfer.', guide: 'receipt' },
   { page: 'transactions', at: '.search-toggle, input[type="search"], .page-title', title: 'Transactions', text: 'Everything that came in or went out, newest first. Choose a transaction\'s name to see its fine print, where you can change its category, add a note, split it across categories or leave it out. Search by name, note or amount here.' },
   { page: 'budgets', at: '.page-title', title: 'Budgets', text: 'Set what you mean to spend in each category. Each bar fills as the month goes on. The "⋯" beside a category moves it up or down, "Organize" there renames it, groups it, merges it, hides it or leaves it out of the budget, and near the end of a month you can plan the next one from the top of this page.',
     phoneText: 'Set what you mean to spend in each category. Each bar fills as the month goes on. The "⋯" beside a category moves it up or down and opens "Organize", which renames it, groups it, merges it, hides it or leaves it out of the budget. Near the end of a month you can plan the next one from the top of this page.' },
@@ -191,7 +193,8 @@ export default function Tour() {
   useEffect(() => {
     if (n === null) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { if (document.querySelector('.tour-clip')) setClip(false); else leave(false); }
+      if (e.key === 'Escape') { if (document.querySelector('.guide')) return; if (document.querySelector('.tour-clip')) setClip(false); else leave(false); }   // a guide open over the tour closes itself
+      else if (document.querySelector('.guide')) return;
       else if (e.key === 'ArrowRight') go(n + 1);
       else if (e.key === 'ArrowLeft' && n > 0) go(n - 1);
     };
@@ -231,7 +234,7 @@ export default function Tour() {
       <div className="tour-block" />
       <div className={`tour-light ${box ? '' : 'none'}`} style={lit} />
       <div ref={card} className="tour-card" style={pos && ready ? { left: pos.left, top: pos.top, opacity: 1 } : { left: 0, top: 0, opacity: 0 }}>
-        <div className="tour-count">{n === 0 ? 'Welcome' : `${n} of ${STOPS.length - 1}`}{stop.clip && <button type="button" className="tour-watch" onClick={() => setClip(true)}>▶ Watch it</button>}</div>
+        <div className="tour-count">{n === 0 ? 'Welcome' : `${n} of ${STOPS.length - 1}`}{stop.guide ? <GuideLink id={stop.guide} label="Show me how" className="tour-watch" /> : stop.clip && <button type="button" className="tour-watch" onClick={() => setClip(true)}>▶ Watch it</button>}</div>
         <h2>{stop.title}</h2>
         <p>{(!ai && stop.noAiText) || (phone() && stop.phoneText) || stop.text}</p>
         <div className="tour-acts">

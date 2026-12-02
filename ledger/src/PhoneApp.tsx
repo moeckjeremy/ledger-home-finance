@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cents, useData } from './lib';
+import { Tuck } from './ui';
 
 /**
  * Settings, "App Preferences" (was "iPhone app" / "Mac app" until 2026-11-29): the lock and the home-screen widget's switch.
@@ -14,7 +15,7 @@ import { api, cents, useData } from './lib';
  * switch asks the app to change it (`{ type: 'lock', on }`; switching off asks for Face ID first), and
  * the app answers with `ledger-app-changed`. Nothing about the lock is kept by Ledger itself.
  */
-type Bridge = { tap?: { on: boolean; pending: number; last?: string }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string } };
+type Bridge = { tap?: { on: boolean; pending: number; last?: string }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
 const bridge = (): Bridge | null => (window as any).ledgerApp || null;
 /** Say something to the app these pages are shown in (nothing happens in a browser). */
 export const tellApp = (message: Record<string, unknown>) => tell(message);
@@ -33,8 +34,11 @@ export function PhoneApp() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [lock, setLock] = useState(bridge()?.lock ?? null);
+  // Notifications made on the device (iPhone and iPad app only; the app says whether it has them).
+  const [notify, setNotify] = useState(bridge()?.notify ?? null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
-    const changed = () => setLock(bridge()?.lock ? { ...bridge()!.lock! } : null);
+    const changed = () => { setLock(bridge()?.lock ? { ...bridge()!.lock! } : null); setNotify(bridge()?.notify ? { ...bridge()!.notify! } : null); setAsking(false); };
     addEventListener('ledger-app-changed', changed);
     return () => removeEventListener('ledger-app-changed', changed);
   }, []);
@@ -43,21 +47,30 @@ export function PhoneApp() {
   const mac = inMacApp();
   // The key this phone holds may have been removed from another device.
   const on = here && mine != null && data.keys.some((k: any) => k.id === mine);
+  const connect = async () => {
+    const name = mac ? 'Mac' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone';
+    const r = await api('/api/glance/keys', { method: 'POST', body: { name } });
+    tell({ type: 'widget-on', key: r.key, id: r.id, server: location.origin });
+    const b = bridge(); if (b) b.widgetKeyId = r.id;
+    setMine(r.id); reload();
+  };
   const turnOn = async () => {
     setBusy(true); setErr('');
-    try {
-      const name = mac ? 'Mac' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone';
-      const r = await api('/api/glance/keys', { method: 'POST', body: { name } });
-      tell({ type: 'widget-on', key: r.key, id: r.id, server: location.origin });
-      const b = bridge(); if (b) b.widgetKeyId = r.id;
-      setMine(r.id); reload();
-    } catch (x: any) { setErr(x.message); }
+    try { await connect(); } catch (x: any) { setErr(x.message); }
     setBusy(false);
+  };
+  // Notifications use this device's key, so switching them on makes one if there is none yet.
+  const setNotifications = async (want: boolean) => {
+    setErr(''); setAsking(true);
+    try {
+      if (want && !on) await connect();
+      tell({ type: 'notify', on: want });
+    } catch (x: any) { setErr(x.message); setAsking(false); }
   };
   const remove = async (id: number) => {
     try {
       await api(`/api/glance/keys/${id}`, { method: 'DELETE' });
-      if (id === mine) { tell({ type: 'widget-off' }); const b = bridge(); if (b) b.widgetKeyId = null; setMine(null); }
+      if (id === mine) { tell({ type: 'widget-off' }); const b = bridge(); if (b) { b.widgetKeyId = null; if (b.notify) b.notify.on = false; } setMine(null); setNotify((n) => (n ? { ...n, on: false } : n)); }
       reload();
     } catch (x: any) { setErr(x.message); }
   };
@@ -74,6 +87,30 @@ export function PhoneApp() {
                 ? <>Asks for {lock.method} when the app opens, and again after the Mac's screen has been locked or asleep. For a Mac that sits open at home. Switching it off asks for {lock.method} once.</>
                 : <>Asks for {lock.method} when the app opens, and again after it has been out of sight for a minute. Your phone's own lock already protects it; this is for when the phone is unlocked in someone else's hands. Switching it off asks for {lock.method} once.</>
               : <>This {mac ? 'Mac' : 'phone'} has nothing for the app to lock with.</>}
+          </p>
+        </div>
+      )}
+      {here && notify && (
+        <div className="phone-lock" data-go="phone-notify">
+          <label className="check"><input type="checkbox" checked={notify.on && on} disabled={asking} onChange={(e) => setNotifications(e.target.checked)} /> <span><b>Notifications on this device</b></span></label>
+          <p className="sub">
+            A bill coming out tomorrow, at 9 in the morning the day before; and, once each, when the bank sync fails, checking is forecast to run low, or a category goes over budget.
+            They show names and dates, never amounts, since a notification can be read on a locked screen. A tap on one opens the page it is about.
+          </p>
+          <Tuck q="How they are made, and what they need">
+            The device makes them itself: nothing is pushed from anywhere, and nothing about you goes to Apple or to us.
+            The app asks your own Ledger now and then, using this device's key, which then also opens that short list of names and dates beside the widget's three figures.
+            Bills are set ahead of time, so they show even on a day the device can't reach your Ledger. {mac ? 'On a Mac the app checks every half hour while it is running, so the others are not instant, and a new bill is only picked up while the app is open.' : 'The others arrive the next time the app is opened or iOS lets it check in the background, so they are not instant.'}
+            Removing this device below takes the key away, which switches these off as well.
+          </Tuck>
+          {!notify.allowed && <p className="sub over">Notifications for Ledger are switched off in this device's own settings. Allow them there, then check this box again.</p>}
+        </div>
+      )}
+      {here && bridge()?.icloud && (
+        <div className="phone-lock" data-go="phone-icloud">
+          <div className="add-actions"><button type="button" onClick={() => tell({ type: 'icloud' })}>iCloud Backup…</button></div>
+          <p className="sub">
+            This Ledger is kept on this {mac ? 'Mac' : 'device'} alone, so a backup is its safety net. It can keep a copy in your own iCloud: off until you switch it on, locked on this {mac ? 'Mac' : 'device'} before it leaves, and iCloud is Apple's computers, not yours.
           </p>
         </div>
       )}

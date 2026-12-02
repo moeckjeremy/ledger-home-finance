@@ -6,6 +6,7 @@ import { GoalsMini } from './Goals';
 import { Logo, Meter, NumField, Roll, Skeleton, TxAmount, reducedMotion, isPhone, Tuck, Empty, openIn, useDragOrder, GripDots } from '../ui';
 import { celebrate, once } from '../celebrate';
 import { CatIcon } from '../icons';
+import { GuideLink } from '../GuideLink';
 
 function Tip({ active, payload, label, title }: any) {
   if (!active || !payload?.length) return null;
@@ -234,7 +235,7 @@ function OutlookRow({ e, today, tone, onChanged }: { e: any; today: string; tone
           {e.estimate ? ' · estimate' : ''}{e.set ? ` · set by you (the app had ${cents(e.usual)})` : ''}{e.usualDate ? ` · moved by you from ${dayShort(e.usualDate)}` : ''}{!e.set && e.note ? ` · ${e.note}` : ''}{e.aside ? ' · moved to tax savings, not counted' : ''}{e.onCard ? ' · charged to a card' : ''}{e.alreadyOut ? ' · pending at the bank, already taken out' : ''}{e.kind === 'card' ? ' · card payment' : ''}
           {/* The row itself opens the change (a click or tap); for a keyboard, this button says so without showing a word on every row. */}
           {!editing && <button className="link sr-only" onClick={startEdit}>Change the amount or date for {e.name}</button>}
-          {!editing && e.kind === 'bill' && !e.onCard && !e.alreadyOut && e.date <= today && <> · <button className="link" onClick={markPending} aria-label={`${e.name} is pending at the bank`}>It's pending at the bank</button></>}
+          {!editing && e.kind === 'bill' && !e.onCard && !e.alreadyOut && e.date <= today && <span className="outlook-pending"> · <button className="link" onClick={markPending} aria-label={`${e.name} is pending at the bank`}>It's pending at the bank</button></span>}
           {!editing && (e.set || e.usualDate) && <> · <button className="link" onClick={() => save(null)} aria-label={`Go back to the app's amount and date for ${e.name}`}>Reset</button></>}
         </small>
         {err && <small className="bad" role="alert">{err}</small>}
@@ -348,7 +349,7 @@ function Customize({ layout, onChange, phone }: { layout: Layout; onChange: (l: 
   const heroOn = layout.mods.some((m) => m.id === 'hero' && m.on);
   return (
     <section className="card dash-chooser">
-      <div className="card-head"><h2>Customize your dashboard</h2><button className="link" onClick={() => setOpen(false)}>Done</button></div>
+      <div className="card-head"><h2>Customize your dashboard</h2><GuideLink id="arrange" /><button className="link" onClick={() => setOpen(false)}>Done</button></div>
       <p className="sub first">Show what you use, hide what you don't, and drag it into your own order by the dots{phone ? '' : '; on a computer each block can also be given a width'}. It is remembered on this device only, so your phone and computer can differ.</p>
       {layout.mods.map((m, i) => {
         const b = BLOCKS.find((x) => x.id === m.id)!;

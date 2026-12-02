@@ -5,6 +5,7 @@ import { BudgetMonth, budgetDayWords } from '../BudgetMonth';
 import { Fold, Meter, Modal, More, Skeleton, Tuck, sure, askText, offerUndo, DragList, GripDots } from '../ui';
 import { BudgetSuggest } from './Setup';
 import { ZeroGuide } from './ZeroGuide';
+import { GuideLink } from '../GuideLink';
 
 function BudgetInput({ cat, onSaved, month, plan }: { cat: any; onSaved: () => void; month?: string; plan?: boolean }) {
   const typed = cat.base ?? cat.budget;   // the monthly amount as typed; cat.budget also counts what was carried over
@@ -340,7 +341,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
           {!zeroNow && s.categories.some((c: any) => c.planned) && <p style={{ margin: 0 }}><button className="link" onClick={async () => { try { await api(`/api/budget-plan?month=${coming}`, { method: 'DELETE' }); forgetLoaded(); reload(); } catch (e: any) { setNote(e.message); } }}>Start {nameOf(coming)} over from {nameOf(now)}'s amounts</button></p>}
         </section>
       ) : chosen === now ? (
-        <p className="plan-ahead-offer"><button data-go="plan-ahead" onClick={() => setAhead(true)}>Plan {nameOf(coming)}'s budget</button><small>Work on next month before it starts, without changing this one.</small></p>
+        <p className="plan-ahead-offer"><button data-go="plan-ahead" onClick={() => setAhead(true)}>Plan {nameOf(coming)}'s budget</button><GuideLink id="plan" /><small>Work on next month before it starts, without changing this one.</small></p>
       ) : null}
       {z?.on && <ZeroBar z={z} month={month} onChanged={reload} />}
       <section className="tiles">

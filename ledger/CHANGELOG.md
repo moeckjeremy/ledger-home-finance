@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.2.3
+
+- For the apps: a Ledger kept inside one of them can be started as a copy that only shows (`LEDGER_VIEW_ONLY`), for a device that follows another. Such a copy refuses every change, holds no bank connection or keys, and reaches nowhere. Nothing changes for any other copy.
+- Diwali's scene has its dates through 2036 (they stopped at 2030).
+- Show me how: a guide opened from the list at the top of About has "Take me there", which opens the page the guide is about and rings the control it starts from. The line saying a guide's figures are made up is gone.
+- For the iPhone, iPad and Mac app: a device's key can also ask for a short list of notices (a bill due tomorrow, a failed bank sync, checking forecast low, a category over budget) so the app can show them as notifications it makes itself. Names and dates only, no amounts; nothing is pushed through any outside service, and it does nothing until switched on in Settings, App Preferences.
+- Apple Pay purchases: in the iPhone app the setup steps have a narrated film, "Watch it done, with sound", of building the Shortcuts automation with Ledger's own Record a Purchase action. It also sits under Show me how in About, inside the iPhone app.
+- Apple Pay purchases: the setup steps name the Shortcuts trigger as it is now called, Wallet ("When I tap a Wallet Card or Pass").
+- "Connect your bank" under Show me how is now a narrated film of SimpleFIN's own site and then Ledger, in place of the drawn guide.
+- About: the drawn guides sit behind a "Show me how" row that unfolds, like the topics beneath it.
+- Fixed on a phone: Settings, Synced accounts shows each account's name and balance again, with its type menu on a line of its own (the menu had been squeezing the name away and pushing the balance off the edge).
+- On a phone, a scene's sun or moon is left out, since it had nowhere to sit but over words.
+- Fixed: holiday and season scenes with a sun or moon draw and move again (a slip earlier in this version left them blank).
+- About in a themed look: topic rows are plain rows again, and on a phone the guides are listed one to a line.
+- On the plain light look the chosen side of a two-way choice is a white pill with a soft shadow.
+- Fixed on iPhone and iPad: a date box no longer runs past the edge of its form or pop-up, and its date sits at the left like every other box.
+- The chosen side of a two- or three-way choice (Money out / Money in, List / Calendar, Just this time / From now on, the payoff order) is a clear filled pill in every look; over a scene, team or photo it was hard to tell which side was chosen.
+- On a phone, the space between a form's boxes is even whether or not a box has a hint under it, and "Nothing due" on Taxes stays on one line.
+- Fixed on iPhone and iPad: a Settings row with a logo in its title (SimpleFIN Sync) is the same height as its neighbors, with its note on the same line as theirs.
+- Fixed on a phone: a row's "⋯" menu with many choices scrolls instead of squeezing them, so a choice's second line no longer runs into the next.
+- Fixed in a themed look: an opened Settings section such as SimpleFIN Sync or Passkeys no longer shows its words pressed against a rounded box.
+- "Show me how": thirteen short drawn guides with made-up figures (reading a receipt, connecting a bank, paydays, splitting a purchase, planning next month, changing a bill, and more). They open from About, from the tour and beside the thing they explain.
+- Change a bill's amount or day from the Recurring list ("⋯", "Change amount or date") or from a day on the bills calendar: just this time, or from now on. A moved bill is drawn on its new day and marked "Moved from".
+- Bills calendar wording: "Payday", "Choose a day to see it, or to add a bill on it." and "Take off my usual everyday spending".
+- Cards are more solid over the Christmas and winter scenes in the dark look; on a phone a scene's moon steps away once the page is scrolled; a debt with no logo shows an icon for its kind.
+- Fixed on a phone: Settings rows with a switch no longer run their words into the row below; the "Pay off" choice on Debt fits its card; the waiting dot beside a long purchase name is no longer cut off.
+- The scene menu is in three groups: Automatic, Seasons, and Holidays in the order of the year.
+- The welcome after signing in says "Powered by Claude" only on a copy whose AI runs on an Anthropic key; otherwise it shows the logo alone.
+- The Hanukkah greeting shows a menorah, the Thanksgiving greeting a turkey, and the Lunar New Year greeting the character 福 (good fortune) on a red diamond.
+- Fixed: a holiday greeting could run off the side menu the first time its scene was chosen, until the app was reopened.
+
 ## 0.2.2
 
 - Fixed: the checking estimate and the Ledger forecast left out money the bank had received and not yet posted (a paycheck showing in the available balance), so they could sit a whole paycheck under the bank's own figure. It is counted now, and listed in "How it's worked out".

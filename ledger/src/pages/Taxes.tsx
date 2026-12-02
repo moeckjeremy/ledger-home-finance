@@ -678,7 +678,7 @@ export default function Taxes() {
 
       <section className="tiles two">
         <div className="tile"><div className="label">{t.filing.known && left < 0 ? 'Refund expected' : 'Left for you to pay'}</div><div className={`value ${t.filing.known && left <= 0 ? 'good' : ''}`}>{t.filing.known ? money(Math.abs(left)) : '\u2014'}</div><div className="sub">{!t.filing.known ? 'Shown once tax withheld is entered' : left > 0 ? 'after everything your paychecks withhold this year' : 'when you file'}</div></div>
-        <div className="tile"><div className="label">Next payment</div><div className="value">{nextPay > 0 ? money(nextPay) : 'Nothing due'}</div><div className="sub">{nextPay > 0 ? `to the IRS by ${t.quarterly.next?.label || 'the next due date'}, to avoid a penalty` : t.filing.known && left > 0 ? 'before filing: the rest is paid then' : 'before filing'}</div></div>
+        <div className="tile"><div className="label">Next payment</div><div className={`value ${nextPay > 0 ? '' : 'words'}`}>{nextPay > 0 ? money(nextPay) : 'Nothing due'}</div><div className="sub">{nextPay > 0 ? `to the IRS by ${t.quarterly.next?.label || 'the next due date'}, to avoid a penalty` : t.filing.known && left > 0 ? 'before filing: the rest is paid then' : 'before filing'}</div></div>
       </section>
 
         <section className="card standing">
