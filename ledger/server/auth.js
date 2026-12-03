@@ -157,6 +157,7 @@ export function installAuth(app) {
       logoV: logoVersion(),   // changes when the logo source changes, so browsers fetch the pictures again
       dash: getSetting('dash_base') === 'calm' ? 'calm' : 'classic',   // which dashboard arrangement a device starts on (server/db.js)
       holidays: getSetting('holidays') || '',   // the holidays this household has checked, for the automatic scenes
+      addAccount: Number(getSetting('add_account_last')) || 0,   // where the household last typed a purchase (0: nowhere yet)
       budgetDay: startDay(),   // the day a budget month starts (server/period.js); 1 unless changed
       look: !process.env.LEDGER_SETUP_CODE && getSetting('start_look') === 'auto' ? 'auto' : 'none',
       // A family copy's sign-in screen offers "Forgot your password?" (a reset code from whoever runs the copies).

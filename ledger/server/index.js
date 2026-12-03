@@ -1,5 +1,6 @@
 // First, so a view-only copy is made ready before anything else in the server is set up (server/viewonly.js).
 import { installViewOnly } from './viewonly.js';
+import { installLocalMark, installLocalReplay } from './localmark.js';
 // One process serves both the API and the app, on one port.
 import { CURRENCIES, currency, validCurrency, validLocale } from './money.js';
 import { installGigPay } from './gigpay.js';
@@ -10,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { db, iso, getSetting, setSetting, tzGiven, validZone } from './db.js';
+import { db, iso, getSetting, setSetting, tzGiven, validZone, once } from './db.js';
 import { WAITING_DAYS } from './waiting.js';
 import { estimateTax, TAX_YEAR } from './tax.js';
 import { stateChosen, stateList, stateOf, STATES } from './states.js';
@@ -103,6 +104,7 @@ if (LOCAL_SECRET) {
     res.status(401).type('text/plain').send('This Ledger can only be opened from its own app.');
   });
 }
+installLocalMark(app);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   // As a Home Assistant add-on the pages are shown inside Home Assistant's own frame, so framing is allowed there and nowhere else.
@@ -113,6 +115,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '8mb' }));
+installLocalReplay(app, PORT);   // a Ledger kept in an app: its unsent changes can be made again on a newer copy (server/localmark.js)
 // A public demo's limits come before every route (server/demo.js). Does nothing on any other copy.
 installDemo(app);
 // A device that follows another device's Ledger only shows it (server/viewonly.js). Nothing on any other copy.
@@ -465,6 +468,10 @@ app.post('/api/transactions', (req, res) => {
   const r = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting, deduct_pct, deduct_kind) VALUES (?,?,?,?,?,?,1,?,?,?)')
     .run(Number(account_id), date, name, signed, Number(category_id), String(notes || '').slice(0, 500), waiting, rule?.pct ?? 0, rule?.kind ?? 'vipkid');
   if (cat.kind === 'income' && signed > 0) db.prepare('UPDATE transactions SET income_ok = 1 WHERE id = ?').run(Number(r.lastInsertRowid));
+  // The account a purchase was last typed onto, for the whole household: a device that has never added one starts
+  // its form there, not on Cash (his wife's first purchases on a shared Ledger landed on Cash, which the forecast
+  // doesn't count, 2026-12-02).
+  if (getSetting('add_account_last') !== String(account_id)) setSetting('add_account_last', String(account_id));
   res.json({ id: Number(r.lastInsertRowid), waiting: !!waiting });
 });
 
@@ -836,6 +843,10 @@ app.put('/api/tax/more', (req, res) => { setSetting('tax_more', JSON.stringify(c
 const QUARTERS = [[`${TAX_YEAR}-04-15`, 'April 15'], [`${TAX_YEAR}-06-15`, 'June 15'], [`${TAX_YEAR}-09-15`, 'September 15'], [`${TAX_YEAR + 1}-01-15`, 'January 15']];
 
 function taxEstimate() {
+  // Asked for by the tax page, the month summary, savings goals and the forecast's tax hold: once per change, per minute.
+  return structuredClone(once('taxEstimate', taxEstimateNow, String(Math.floor(Date.now() / 60000))));
+}
+function taxEstimateNow() {
   const s = settings();
   const m = taxMore();
   const g = gig();
@@ -1497,4 +1508,13 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     try { db.close(); } catch { /* already closed */ }
     process.exit(0);
   });
+}
+
+// A Ledger run by the Mac app: if the app that started it goes away without stopping it (it crashed or was
+// killed), this server would live on holding the app's port, and the app's next opening would find that old
+// server answering in place of its own (seen in testing, 2026-12-02). Asked for by the Mac app alone; never on
+// an iPhone or iPad, where the engine runs inside the app itself, nor on any server.
+if (process.env.LEDGER_DIE_WITH_PARENT === '1' && HOST === '127.0.0.1') {
+  const parent = process.ppid;
+  setInterval(() => { if (process.ppid !== parent) process.kill(process.pid, 'SIGTERM'); }, 2000).unref();
 }

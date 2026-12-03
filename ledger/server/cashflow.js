@@ -1,6 +1,6 @@
 // Bank balance outlook: what's in checking today, what comes out and goes in
 // before the next paydays, and where the balance is headed.
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, once } from './db.js';
 import { getRecurrings, getRegularTransfers, nextDue, occurrences } from './recurring.js';
 import { expectedPayment } from './vipkid.js';
 import { WAITING_DAYS } from './waiting.js';
@@ -194,6 +194,12 @@ function taxHold() {
 // balance (server/billcalendar.js): monthly bills and card payments then repeat each month up to that day.
 // Called with nothing, as the dashboard does, it is exactly what it was.
 export function outlook(opts = {}) {
+  // Worked out once per change of the data, per minute, per reach: the dashboard's forecast, the recap, the
+  // alerts and the calendar all ask within the same moment. A copy is handed out, so a caller can't spoil it.
+  const until = opts.until || '';
+  return structuredClone(once(`outlook|${until}`, () => outlookNow(opts), String(Math.floor(Date.now() / 60000))));
+}
+function outlookNow(opts = {}) {
   const today = iso(new Date());
   const until = /^\d{4}-\d{2}-\d{2}$/.test(opts.until || '') && opts.until > today ? opts.until : null;
   const est = checkingEstimate();

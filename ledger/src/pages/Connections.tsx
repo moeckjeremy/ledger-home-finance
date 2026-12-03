@@ -1,5 +1,5 @@
 import { WeekTipSettings } from '../WeekTip';
-import { PhoneApp, inPhoneApp, inMacApp, tellApp, appTaps } from '../PhoneApp';
+import { PhoneApp, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord } from '../PhoneApp';
 import { GO, jump } from '../go';
 import { SettingsSearch } from '../SettingsSearch';
 import { CurrencySettings } from '../Currency';
@@ -15,7 +15,7 @@ import { AllowanceSwitch } from './Allowance';
 import { at } from '../base';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Fold, MoneyInput, NumField, Tuck, sure, Empty } from '../ui';
+import { Fold, Logo, MoneyInput, NumField, Tuck, sure, Empty } from '../ui';
 import { StatementReader } from './Statements';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { api, cents, forgetLoaded, money, useData, useGig } from '../lib';
@@ -283,6 +283,77 @@ function Rules() {
   );
 }
 
+/** "Updated 7:22 AM", "Updated yesterday", "Updated 3 days ago": when the bank last sent a figure for an account. */
+function updatedAgo(at?: number | null) {
+  if (!at) return '';
+  const then = new Date(at), now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(then.getFullYear(), then.getMonth(), then.getDate()).getTime()) / 86400000);
+  if (days <= 0) return `Updated ${then.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return days === 1 ? 'Updated yesterday' : `Updated ${days} days ago`;
+}
+
+/**
+ * Settings, "Synced accounts" (the owner with the designer, 2026-12-02): the accounts under their banks,
+ * each bank saying whether its connection is well. The status is the bank's, because the bank is what gets
+ * reconnected: a healthy bank has a green light and "Up to date"; one that needs something gets an amber
+ * edge, says what in plain words, and offers the way to fix it. Each account carries a light to match and
+ * when it was last updated. An account that is merely quiet under a healthy bank gets a hollow light and
+ * "No recent changes", so it reads as normal. Amber, never red: a dropped bank is a nuisance, not a danger.
+ */
+function SyncedAccounts({ accounts, banks, onChanged }: { accounts: any[]; banks: { institution: string; state: 'ok' | 'again' | 'failed' | 'quiet'; days: number }[]; onChanged: () => void }) {
+  const [checking, setChecking] = useState(false);
+  const [err, setErr] = useState('');
+  const says = (b: { state: string; days: number }) => (b.state === 'again' ? 'Needs you to sign in again' : b.state === 'failed' ? "Last update didn't go through" : b.state === 'quiet' ? `No new figures in ${b.days} days` : 'Up to date');
+  const again = async () => {
+    setChecking(true);
+    try { await api('/api/simplefin/sync', { method: 'POST' }); } catch { /* the heading will still say what is wrong */ }
+    setChecking(false); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh'));
+  };
+  const setType = async (a: any, type: string) => {
+    try { await api(`/api/accounts/${a.id}/type`, { method: 'PATCH', body: { type } }); setErr(''); onChanged(); } catch (e: any) { setErr(e.message || 'Could not save that.'); }
+  };
+  // A copy whose server has not sent bank states yet shows one plain group per bank.
+  const groups = (banks.length ? banks : [...new Set(accounts.map((a) => a.institution))].map((institution) => ({ institution, state: 'ok' as const, days: 0 })));
+  return (
+    <section className="card synced" data-go="synced">
+      <p className="sub first">How each bank's connection is doing, and each account's type. The type decides where an account appears and whether it counts as debt.</p>
+      {err && <p className="error">{err}</p>}
+      {groups.map((b) => {
+        const mine = accounts.filter((a) => a.institution === b.institution);
+        const off = b.state !== 'ok';
+        return (
+          <div key={b.institution} className={`sync-bank ${off ? 'off' : ''}`} data-go={off ? 'sync-bank-off' : undefined}>
+            <div className="sync-head">
+              <Logo name={b.institution} fallback={b.institution[0]} />
+              <b className="grow">{b.institution}</b>
+              <span className={`sync-state ${off ? 'off' : ''}`}><i className={`sync-light ${off ? 'off' : 'ok'}`} aria-hidden="true" />{says(b)}</span>
+            </div>
+            {off && (
+              <div className="sync-fix">
+                <span className="grow">Figures for these accounts may be out of date.<span className="sync-narrow"> Reconnect the bank at SimpleFIN.</span></span>
+                <a className="sync-btn" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Reconnect<span className="sync-wide"> at SimpleFIN</span> ↗</a>
+                {b.state !== 'again' && <button type="button" className="sync-btn" disabled={checking} onClick={again}>{checking ? 'Checking…' : 'Check again'}</button>}
+              </div>
+            )}
+            {mine.map((a) => (
+              <div key={a.id} className="row synced-row" data-sync-acct={a.id}>
+                <span className="grow sync-name">
+                  <i className={`sync-light ${off ? 'off' : a.alone ? 'still' : 'ok'}`} role="img" aria-label={off ? says(b) : a.alone ? 'No recent changes' : 'Up to date'} />
+                  <span>{a.name}<small>{a.alone && !off ? 'No recent changes' : updatedAgo(a.balance_at)}</small></span>
+                </span>
+                <select value={a.type} aria-label={`Type of ${a.name}`} onChange={(e) => setType(a, e.target.value)}>
+                  {TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                </select>
+                <span className="num acct-bal">{cents(a.balance)}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** Settings, "Alerts": short emails between summaries when checking runs low, a bill is due tomorrow, or a budget tips over. */
 function Alerts() {
   const { data: a, reload } = useData('/api/alerts');
@@ -295,7 +366,7 @@ function Alerts() {
   const put = async (body: object) => { try { await api('/api/alerts', { method: 'PUT', body }); setErr(''); reload(); } catch (e: any) { setErr(e.message); } };
   return (
     <section className="card">
-      <div className="card-head"><h2>Alerts</h2>{a.on && <span className="good">On</span>}</div>
+      <div className="card-head"><h2>Email alerts</h2>{a.on && <span className="good">On</span>}</div>
       <p className="sub first">A short email, once each, when checking is forecast to run low before payday, a bill comes out tomorrow, a category goes over its budget, or a bank's connection drops and needs signing in to again. They go to the same addresses as the summary email, between 7 in the morning and 9 at night.</p>
       {!a.canSend && <p className="sub">Set up the summary email first: alerts are sent through it.</p>}
       <label className="row check"><span className="grow">Send alerts</span><input type="checkbox" checked={a.on} disabled={!a.canSend} onChange={(e) => put({ on: e.target.checked })} /></label>
@@ -453,7 +524,7 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
 
   return (
     <section className="card">
-      <div className="card-head"><h2>Import a file</h2></div>
+      <div className="card-head"><h2>Import a file</h2><GuideLink id="head-start" /></div>
       <p className="sub first">
         For accounts the bank connection can't reach, such as Apple Card, and for your checking account's pending charges, which the connection doesn't list. Export the transactions as a CSV file and choose it here. Importing the same file twice won't create duplicates.
         {sampleData ? ' Your first import replaces the sample data.' : ''}
@@ -1378,6 +1449,7 @@ function AiRecap() {
           <select value={s.model} onChange={(e) => save({ model: e.target.value }, 'Model changed.')}>
             {s.models.map((m: any) => <option key={m.id} value={m.id}>{m.label}: {m.note}</option>)}
           </select>
+          <small>Haiku is plenty for everyday use: the recap, quick receipts and how-to questions. Sonnet is the one for statements, long itemized receipts, digging into your spending and questions about tax rules. Opus writes best and costs the most. You can change this whenever you like.</small>
         </label>
       )}
 
@@ -2208,6 +2280,9 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
             <p className="sub first">Home Assistant signs you in, so Ledger needs no password of its own here. Add one only if you also want to open Ledger outside Home Assistant, at its own address: that address stays closed until a password is set.</p>
             <PasswordForm mode="setup" onDone={refresh} />
           </>
+        ) : (window as any).ledgerApp?.icloud ? (
+          // A Ledger kept inside the iPhone, iPad or Mac app: nothing but the app can reach it, and the app's own lock guards it.
+          <p className="sub first">This Ledger is kept inside the app on this {deviceWord()}, and only the app can open it, so it needs no password of its own. The app's lock ({inMacApp() ? 'Touch ID or your Mac\'s password' : 'Face ID or your passcode'}) is what guards it: Settings, "App Preferences".</p>
         ) : auth.thisMac ? (
           <>
             <p className="sub first">
@@ -2216,7 +2291,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
                 : 'Only this computer can open Ledger right now. A password is needed before you open it to your phone.'}
             </p>
             <PasswordForm mode="setup" onDone={refresh} />
-            <small>There's no reset: if you forget it, the password has to be cleared on the computer that runs Ledger. Choose something you'll remember or save it in your password manager.</small>
+            <small>Ledger can't email you a reset: if you forget it, the password is cleared with one command on the computer that runs Ledger (the project's README has it, under "If you forget the password"). Save it in your password manager.</small>
           </>
         ) : (
           <p className="sub first">{auth.demo ? 'Passwords are switched off in the demo, so nobody can lock it. On your own copy this is where you set one, add a sign-in for each person, and add Face ID or a fingerprint.' : 'No password is set yet. Open Ledger on the computer that runs it, or on a device on the same home network, to create one.'}</p>
@@ -2293,24 +2368,14 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       </div>
       </Fold>
       {s.accounts.length > 0 && (
-        <Fold id="accounts" title="Synced accounts" note={`${s.accounts.length} account${s.accounts.length === 1 ? '' : 's'}: set each one's type`}>
-        <section className="card">
-          <div className="card-head"><h2>Synced accounts</h2></div>
-          <p className="sub first">Check each account's type. It decides where the account appears and whether it counts as debt.</p>
-          {s.accounts.map((a: any) => (
-            <div key={a.id} className="row synced-row">
-              <span className="grow">{a.name}<small>{a.institution}</small></span>
-              <select value={a.type} aria-label={`Type of ${a.name}`} onChange={(e) => run('', () => api(`/api/accounts/${a.id}/type`, { method: 'PATCH', body: { type: e.target.value } }))}>
-                {TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-              </select>
-              <span className="num acct-bal">{cents(a.balance)}</span>
-            </div>
-          ))}
-        </section>
+        <Fold id="accounts" title="Synced accounts" note={(s.banks || []).some((b: any) => b.state !== 'ok') ? 'A bank needs your attention' : `${s.accounts.length} account${s.accounts.length === 1 ? '' : 's'}, all up to date`}>
+        <SyncedAccounts accounts={s.accounts} banks={s.banks || []} onChanged={refresh} />
         </Fold>
       )}
 
       {needsPassword ? null : <Fold id="import" title="Import a file" note="For accounts the bank connection can't reach, such as Apple Card"><ImportFile sampleData={s.sampleData} onDone={refresh} /></Fold>}
+
+      <SharingRows />
 
       {needsPassword ? null : <h3 className="group-title">Income</h3>}
       {needsPassword ? null : <Fold id="paydays" title="Paydays" note="When each paycheck arrives and how much it is"><Paydays /></Fold>}
@@ -2331,7 +2396,8 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword ? null : <Fold id="rules" title="What Ledger has learned" note="Rules for filing purchases and claiming them for tax"><Rules /></Fold>}
 
       {needsPassword ? null : <h3 className="group-title">Notifications</h3>}
-      {needsPassword ? null : <Fold id="alerts" title="Alerts" note="Emails when checking runs low, a bill is due, a budget tips over or a bank connection drops, and the pay stub reminder" toggle={alertSt ? { on: !!alertSt.on, label: 'Alerts', disabled: !alertSt.canSend && !alertSt.on, why: 'Set up the summary email first', set: (on) => { flip('/api/alerts', { on }, reloadAlerts)(); } } : undefined}><Alerts /></Fold>}
+      {needsPassword ? null : <DeviceNotify />}
+      {needsPassword ? null : <Fold id="alerts" title="Email alerts" note="Emails when checking runs low, a bill is due, a budget tips over or a bank connection drops, and the pay stub reminder" toggle={alertSt ? { on: !!alertSt.on, label: 'Alerts', disabled: !alertSt.canSend && !alertSt.on, why: 'Set up the summary email first', set: (on) => { flip('/api/alerts', { on }, reloadAlerts)(); } } : undefined}><Alerts /></Fold>}
       {needsPassword ? null : <Fold id="email" title="Summary email" note={mailSt?.on ? `Sent ${mailSt.schedule}` : mailReady ? 'A short summary sent on the days you choose' : 'Not set up yet: open to add the sending address'} toggle={mailSt ? { on: !!mailSt.on, label: 'Summary email', disabled: !mailReady && !mailSt.on, why: 'Set it up first: open this row', set: (on) => { flip('/api/mail', { on }, reloadMail)(); } } : undefined}><WeeklyEmail /></Fold>}
       {needsPassword ? null : <Fold id="tips" title="Feature of the week" note="One suggestion a week in the side menu, on a computer" toggle={tipSt ? { on: tipSt.on !== false, label: 'Feature of the week', set: (on) => { flip('/api/highlight', { on }, reloadTips)(); } } : undefined}><WeekTipSettings /></Fold>}
 
@@ -2341,8 +2407,8 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword ? null : <h3 className="group-title">AI</h3>}
       {needsPassword ? null : <Fold id="ai" title="AI recap and logos" note="Claude writes the recap, reads screenshots and finds logos"><AiRecap /></Fold>}
 
-      {needsPassword || !(showPhoneApp || showApplePay || auth.ingress) ? null : <h3 className="group-title">{auth.ingress ? 'Apps and devices' : 'iPhone, Mac and Apple Pay'}</h3>}
-      {needsPassword || auth.demo || !(inPhoneApp() || phoneKeys?.keys?.length) ? null : <Fold id="phone-app" title={<span className="sf-title"><DevicesMark />App Preferences</span>} note={inMacApp() ? 'Auto-lock with Touch ID, and a figure in the menu bar' : 'Auto-lock with Face ID, and the home-screen widget'}><PhoneApp /></Fold>}
+      {needsPassword || !(showPhoneApp || showApplePay || auth.ingress) ? null : <h3 className="group-title">{auth.ingress ? 'Apps and devices' : 'This device'}</h3>}
+      {needsPassword || auth.demo || !(inPhoneApp() || phoneKeys?.keys?.length) ? null : <Fold id="phone-app" title={<span className="sf-title"><DevicesMark />App Preferences</span>} note={inMacApp() ? 'Touch ID lock, notifications and the menu bar figure' : 'Face ID lock, notifications and the home-screen widget'}><PhoneApp /></Fold>}
       {needsPassword || auth.canErase || auth.ingress ? null : <Fold id="applepay" title={<span className="sf-title"><TapMark />Apple Pay purchases</span>} note="An iPhone reports each purchase as you pay, including Apple Card"><ApplePay /></Fold>}
       {needsPassword || !auth.ingress ? null : <Fold id="ha-sensors" title="Home Assistant sensors" note="Optional: let automations react to bills, a low balance or budgets"><HaSensors /></Fold>}
 

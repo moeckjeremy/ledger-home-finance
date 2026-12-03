@@ -5,7 +5,7 @@
 // publishable key, never printed); then Google's public icon service, then DuckDuckGo's; neither of those needs a key. Your browser never contacts the icon
 // service itself, and only the domain name is ever sent, never a transaction.
 import fs from 'node:fs';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, forgetSettings } from './db.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS logos (domain TEXT PRIMARY KEY, image BLOB, type TEXT, fetched INTEGER NOT NULL)');
 
@@ -123,6 +123,7 @@ export function installLogos(app) {
   });
   app.delete('/api/logos/key', (_req, res) => {
     db.prepare("DELETE FROM settings WHERE key = 'logodev_key'").run();
+    forgetSettings();
     res.json(view());
   });
 

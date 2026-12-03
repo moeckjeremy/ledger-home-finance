@@ -3203,9 +3203,17 @@ html .about-guide-list button.link.guide-link span { color: var(--accent); margi
 html.view-only .fab-wrap { display: none; }
 
 /* The view-only line: slim, amber-edged, outside the notices. And what can't be done there is put away. */
-.view-only-note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 var(--s-3); padding: 8px 14px; border-radius: var(--r-m); border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--panel); font-size: var(--t-body); }
-.view-only-note .tuck { margin: 0; }
+.view-only-note { display: flex; align-items: center; gap: 6px; width: fit-content; margin: 0 0 var(--s-2); padding: 2px 4px 2px 10px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); font-size: var(--t-fine); color: var(--ink2); }
+.view-only-note b { color: var(--ink); font-weight: 600; }
+.view-only-note .view-only-refresh { width: 28px; height: 28px; min-height: 0; padding: 0; font-size: 15px; line-height: 1; border-radius: 50%; border: 0; background: transparent; color: var(--ink); }
 html[data-season] .view-only-note { background: var(--glass, var(--panel)); }
+.view-only-note { margin: 0; white-space: nowrap; }
+.main > .view-only-note { margin: calc(-1 * var(--s-2)) 0 var(--s-3); }
+.view-only-note .share-what { min-height: 28px; padding: 0 10px; margin-left: 2px; font-size: var(--t-fine); border-radius: var(--r-pill); border: 1px solid var(--line); background: transparent; color: var(--ink); }
+.share-note b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.view-only-refresh.busy { animation: view-only-spin 0.8s linear infinite; opacity: 1; }
+@keyframes view-only-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .view-only-refresh.busy { animation: none; opacity: 0.5; } }
 html.view-only .more-btn, html.view-only .grip, html.view-only .row-switch, html.view-only .outlook-pending, html.view-only .drop-hint { display: none !important; }
 html.view-only .row.tap { cursor: default; }
 
@@ -3213,3 +3221,85 @@ html.view-only .row.tap { cursor: default; }
 .bank-slim { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 var(--s-3); padding: 8px 14px; border-radius: var(--r-m); border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--panel); font-size: var(--t-body); }
 .bank-slim .muted { color: var(--ink2); }
 html[data-season] .bank-slim { background: var(--glass, var(--panel)); }
+
+/* Settings, Synced accounts: each bank with a light for its connection (2026-12-02, with the designer).
+   Green is the forecast's "All clear" green; amber is --warn; nothing here is ever red, and nothing moves. */
+.sync-light { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
+.sync-light.ok { background: var(--good); }
+.sync-light.off { background: var(--warn); }
+.sync-light.still { background: none; box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.synced .sync-bank { margin-top: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); padding: 4px 14px 2px; }
+.synced .sync-bank.off { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.sync-head { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.sync-head .logo { width: 24px; height: 24px; }
+.sync-state { display: inline-flex; align-items: center; gap: 7px; font-size: var(--t-fine); color: var(--ink2); white-space: nowrap; }
+.sync-state.off { color: var(--warn); font-weight: 600; }
+.sync-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 0 0 10px; font-size: var(--t-body); }
+.sync-name { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+.sync-name > .sync-light { transform: translateY(-1px); }
+.sync-name > span { min-width: 0; }
+.acct-light { background: none; border: 0; padding: 6px; margin: -6px 0 -6px 2px; line-height: 0; cursor: pointer; vertical-align: middle; }
+@media (max-width: 760px) {
+  .sync-head { flex-wrap: wrap; }
+  .sync-state { white-space: normal; }
+  .synced .sync-bank { padding: 4px 12px 2px; }
+}
+html[data-season] button.acct-light:not(.primary):not(.link) { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; height: auto; min-height: 0; padding: 6px; }
+html[data-season] .synced .sync-bank.off { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.acct-last { white-space: nowrap; }
+.sync-fix > .grow { flex: 1 1 220px; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; color: var(--ink2); }
+@media (max-width: 760px) { .sync-fix > .grow { flex-basis: 100%; } }
+/* The two actions in a bank's group are the same quiet bordered button in every look: with several amber groups, a filled one in each would read as several main buttons. */
+.sync-fix .sync-btn, html[data-season] .sync-fix button.sync-btn:not(.primary):not(.link) { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 34px; min-height: 0; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--line); background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.sync-fix .sync-btn:hover { background: var(--hover); }
+.sync-narrow { display: none; }
+@media (max-width: 760px) {
+  .sync-narrow { display: inline; }
+  .sync-wide { display: none; }
+  .sync-fix .sync-btn, html[data-season] .sync-fix button.sync-btn:not(.primary):not(.link) { flex: 1 1 0; height: 40px; box-sizing: border-box; }
+}
+html[data-season] .sync-fix a.sync-btn, .sync-fix a.sync-btn { color: var(--ink) !important; }
+
+/* The setup guide's backup screen: a drawn cloud and drive where the other choices carry a category icon. */
+.setup-way .backup-mark { flex: none; width: 2.1em; height: 2.1em; color: var(--accent); }
+.setup-way.on .backup-mark { color: var(--good); }
+
+/* The setup guide's backup screen (his idea, 2026-12-02): Onyx or Ivory at the foot, fading up into a sky, with a
+   band of open sky above the card where a few plain clouds drift across. Only in the plain looks (a scene, photo
+   or team keeps its own backdrop). Nothing but transforms move, and they hold still under reduce-motion. */
+html:not([data-season]) .setup.sky { position: relative; isolation: isolate; --cloud: 0.14; --band: clamp(96px, 15vh, 170px); --unit: 92px;
+  background: linear-gradient(to top, var(--bg) 0%, var(--bg) 36%, color-mix(in srgb, #4a93ea 26%, var(--bg)) 68%, color-mix(in srgb, #4a93ea 60%, var(--bg)) 100%); }
+html:not([data-season]) .setup.sky .setup-card { margin-top: var(--band); }
+.setup-sky { display: none; }
+/* The clouds keep to the band between the progress bar and the card (never behind the step line), and the lowest
+   ones tuck a little behind the card's top edge. */
+html:not([data-season]) .setup-sky { display: block; position: absolute; inset: 3.9em 0 auto 0; height: calc(var(--band) + 22px); overflow: hidden; pointer-events: none; z-index: -1; }
+.setup-sky svg { position: absolute; left: 0; width: calc(var(--unit) * var(--size, 1)); height: auto; fill: #fff; opacity: var(--cloud, 0.22); transform: translateX(var(--x, 20vw)); animation: sky-drift 120s linear infinite; }
+@keyframes sky-drift { from { transform: translateX(-180px); } to { transform: translateX(calc(100vw + 20px)); } }
+@media (max-width: 760px) { html:not([data-season]) .setup.sky { --band: 56px; --unit: 46px; } }
+@media (prefers-color-scheme: light) { html:not([data-season]):not([data-scheme="dark"]) .setup.sky { --cloud: 0.95; } }
+html[data-scheme="light"]:not([data-season]) .setup.sky { --cloud: 0.95; }
+@media (prefers-reduced-motion: reduce) { .setup-sky svg { animation: none; } }
+.setup-way b { display: flex; align-items: baseline; gap: 0.6em; }
+.setup-way .way-on { margin-left: auto; font-style: normal; font-weight: 600; font-size: 0.82em; color: var(--good); white-space: nowrap; }
+
+/* The backup screen's words sit on the app's own liquid glass (his ask, 2026-12-02): the same recipe as a card in
+   a holiday scene, so the sky and the clouds drifting behind show softly through it. Plain looks only. */
+html:not([data-season]) .setup.sky { --sky-glass: rgba(22, 25, 33, 0.46); --sky-glass-in: rgba(255, 255, 255, 0.06); --sky-line: rgba(255, 255, 255, 0.16); --sky-shine: rgba(255, 255, 255, 0.22); --sky-shadow: 0 12px 38px rgba(0, 0, 0, 0.4); }
+@media (prefers-color-scheme: light) { html:not([data-season]):not([data-scheme="dark"]) .setup.sky { --sky-glass: rgba(255, 255, 255, 0.5); --sky-glass-in: rgba(255, 255, 255, 0.55); --sky-line: rgba(255, 255, 255, 0.75); --sky-shine: rgba(255, 255, 255, 0.9); --sky-shadow: 0 10px 34px rgba(20, 50, 100, 0.14); } }
+html[data-scheme="light"]:not([data-season]) .setup.sky { --sky-glass: rgba(255, 255, 255, 0.5); --sky-glass-in: rgba(255, 255, 255, 0.55); --sky-line: rgba(255, 255, 255, 0.75); --sky-shine: rgba(255, 255, 255, 0.9); --sky-shadow: 0 10px 34px rgba(20, 50, 100, 0.14); }
+html:not([data-season]) .setup.sky .setup-card {
+  background: var(--sky-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid var(--sky-line);
+  box-shadow: inset 0 1px 0 var(--sky-shine), inset 0 -1px 0 rgba(0, 0, 0, 0.05), var(--sky-shadow);
+}
+html:not([data-season]) .setup.sky .setup-way { background: var(--sky-glass-in); border-color: var(--sky-line); }
+html:not([data-season]) .setup.sky .setup-way.on { border-color: var(--accent); }
+/* The sky reaches a little way down behind the glass, so a cloud or two passes under it. */
+html:not([data-season]) .setup.sky .setup-sky { height: calc(var(--band) + 190px); }
+@media (max-width: 760px) { html:not([data-season]) .setup.sky .setup-sky { height: calc(var(--band) + 150px); } }
+
+/* Settings rows that open something in the app itself (Sharing and backups): a fold row with an arrow pointing on. */
+.sf-title .row-on { margin-left: 8px; padding: 1px 8px; border-radius: var(--r-pill); font-style: normal; font-size: var(--t-fine); font-weight: 600; color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.app-row .fold-head small { white-space: normal; overflow: visible; text-overflow: clip; }

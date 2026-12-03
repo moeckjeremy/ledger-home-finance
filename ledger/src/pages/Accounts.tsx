@@ -21,7 +21,7 @@ const GROUPS = [
 ];
 
 // One account in the list. "Rename" swaps the name for a text box; Enter saves, Escape cancels.
-function AccountRow({ a, onChanged, first, last, drag }: { a: any; onChanged: () => void; first?: boolean; last?: boolean; drag?: ReturnType<typeof useDragOrder> }) {
+function AccountRow({ a, sync, onChanged, first, last, drag }: { a: any; sync?: string; onChanged: () => void; first?: boolean; last?: boolean; drag?: ReturnType<typeof useDragOrder> }) {
   const move = async (dir: 'up' | 'down') => { try { await api(`/api/accounts/${a.id}/move`, { method: 'POST', body: { dir } }); onChanged(); } catch { /* the row stays where it was */ } };
   const owners = useOwners();
   const setOwner = async (owner: string) => { try { await api(`/api/accounts/${a.id}/owner`, { method: 'PATCH', body: { owner } }); onChanged(); owners.reload(); dispatchEvent(new CustomEvent('ledger-refresh')); } catch { /* the row stays as it was */ } };
@@ -71,7 +71,7 @@ function AccountRow({ a, onChanged, first, last, drag }: { a: any; onChanged: ()
           {err && <small className="error">{err}</small>}
         </form>
       ) : (
-        <span className="grow">{a.name}
+        <span className="grow">{sync ? <>{a.name.split(' ').slice(0, -1).join(' ')} <span className="acct-last">{a.name.split(' ').slice(-1)[0]}<button type="button" className="acct-light" title={`${sync}. See it in Settings.`} aria-label={`${sync}. See it in Settings.`} onClick={() => goTo({ page: 'connections', fold: 'accounts', at: `.sync-bank:has([data-sync-acct="${a.id}"])` })}><i className="sync-light off" aria-hidden="true" /></button></span></> : a.name}
           <small>{a.institution}{a.bank_name ? ` · ${a.bank_name}` : ''}<span className="wide-only"> · <button className="link" onClick={() => { setName(a.name); setEditing(true); }}>Rename</button>
             {owners.list.length > 1 && <> · <select className="owner-pick" aria-label={`Whose account ${a.name} is`} value={a.owner || 'joint'} onChange={(e) => setOwner(e.target.value)}>{owners.list.map((w) => <option key={w} value={w}>{owners.possessive(w)}</option>)}</select></>}
             {byHand && <> · <button className="link" data-go="set-balance" onClick={() => { setBal(Math.abs(a.balance).toFixed(2)); setErr(''); setSetting(!setting); }}>{property ? 'Set value' : 'Set balance'}</button> · <button className="link" onClick={remove}>Remove</button></>}
@@ -264,6 +264,12 @@ function OwnersCard() {
 
 export default function Accounts() {
   const { data, error, reload } = useData('/api/accounts');
+  // Which connected accounts sit under a bank whose connection needs something (Settings, "Synced accounts"
+  // has the whole picture). Only the ones in trouble get a light here: this page is about money.
+  const { data: bank } = useData<any>('/api/simplefin');
+  const syncOf: Record<number, string> = {};
+  // One update that did not go through is not marked here (it usually cures itself by the next try, and would light every account at once).
+  for (const x of bank?.accounts || []) if (x.state === 'again' || x.state === 'quiet') syncOf[x.id] = x.state === 'again' ? 'Its bank needs you to sign in again' : 'No new figures from its bank in days';
   if (error) return <p className="error">{error}</p>;
   if (!data) return <Skeleton cards={2} rows={5} />;
   const { accounts, history } = data;
@@ -332,7 +338,7 @@ export default function Accounts() {
           return (
             <div key={g.title}>
               <div className="group-head"><span>{g.title}{'note' in g && g.note ? <small> · {g.note}</small> : null}</span><span className="num">{cents(items.reduce((a: number, x: any) => a + x.balance, 0))}</span></div>
-              <DragList ids={items.map((a: any) => a.id)} onDrop={async (_n, id, by) => { try { for (let k = 0; k < Math.abs(by); k++) await api(`/api/accounts/${id}/move`, { method: 'POST', body: { dir: by < 0 ? 'up' : 'down' } }); } catch { /* the row stays where it was */ } reload(); }}>{(drag) => items.map((a: any, i: number) => <AccountRow key={a.id} a={a} onChanged={reload} first={i === 0} last={i === items.length - 1} drag={drag} />)}</DragList>
+              <DragList ids={items.map((a: any) => a.id)} onDrop={async (_n, id, by) => { try { for (let k = 0; k < Math.abs(by); k++) await api(`/api/accounts/${id}/move`, { method: 'POST', body: { dir: by < 0 ? 'up' : 'down' } }); } catch { /* the row stays where it was */ } reload(); }}>{(drag) => items.map((a: any, i: number) => <AccountRow key={a.id} a={a} sync={syncOf[a.id]} onChanged={reload} first={i === 0} last={i === items.length - 1} drag={drag} />)}</DragList>
             </div>
           );
         })}

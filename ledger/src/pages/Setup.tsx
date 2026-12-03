@@ -3,7 +3,8 @@
 // and can be opened again from Settings. Every step saves as you go and can be skipped; nothing
 // here is the only place to set something, since each step reuses a section of Settings or Taxes.
 import { CurrencyPick } from '../Currency';
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { deviceWord, tellApp } from '../PhoneApp';
 import { api, cents, forgetLoaded, money, setTaxes, useData, useTaxes } from '../lib';
 import { MoneyInput, NumField, Tuck } from '../ui';
 import { CatIcon } from '../icons';
@@ -15,7 +16,7 @@ import { TaxMore } from './TaxMore';
 import { ZeroGuide } from './ZeroGuide';
 import { GuideLink } from '../GuideLink';
 
-const STEPS = ['Welcome', 'Your household', 'Your accounts', 'Paydays', 'Side income', 'Taxes', 'Budgets', 'Your CFO', 'All set'] as const;
+const STEPS = ['Welcome', 'Your household', 'Your accounts', 'Paydays', 'Side income', 'Taxes', 'Budgets', 'Your CFO', 'Backups', 'All set'] as const;
 const KIND: Record<string, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card' };
 // Shown in the list of what has been added; a home or vehicle is added in its own part of the step.
 const KIND_SHOWN: Record<string, string> = { ...KIND, property: 'Home or other property', investment: 'Investment or retirement', hsa: 'Health savings' };
@@ -399,8 +400,37 @@ const SCREENS: { step: (typeof STEPS)[number]; title: string; skip?: boolean }[]
   { step: 'Budgets', title: 'How do you want to budget?' },
   { step: 'Budgets', title: 'What does each kind of spending get?', skip: true },
   { step: 'Your CFO', title: 'Ask about your money in plain words', skip: true },
+  { step: 'Backups', title: 'Choose your cloud…', skip: true },
   { step: 'All set', title: "You're set" },
 ];
+
+/** Only inside the apps, for a Ledger kept on the device itself: where to keep a safety copy. Each choice opens the
+ *  app's own Backups window at that part, where it is switched on; nothing is switched on from this screen. */
+function BackupStep() {
+  const app = () => (window as any).ledgerApp || {};
+  const [on, setOn] = useState<{ icloud?: boolean; folder?: boolean }>(() => app().backup || {});
+  useEffect(() => { const again = () => setOn({ ...(app().backup || {}) }); addEventListener('ledger-app-changed', again); return () => removeEventListener('ledger-app-changed', again); }, []);
+  const device = deviceWord();
+  const open = (part: 'icloud' | 'folder') => tellApp({ type: 'icloud', part });
+  const mark = (path: ReactNode) => <svg className="backup-mark" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>;
+  return (
+    <>
+      <p className="sub first">Your Ledger is kept on this {device} and nowhere else. A backup means a lost or broken {device} doesn't take your figures with it.</p>
+      <div className="setup-ways">
+        <button type="button" className={`setup-way ${on.icloud ? 'on' : ''}`} onClick={() => open('icloud')}>
+          {mark(<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z" />)}
+          <span><b>In my iCloud{on.icloud && <i className="way-on">✓ On</i>}</b><small>Use your Ledger on all your Apple devices, with a locked copy kept in your own iCloud.</small></span>
+        </button>
+        <button type="button" className={`setup-way ${on.folder ? 'on' : ''}`} onClick={() => open('folder')}>
+          {mark(<><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M5.5 13 7.6 5.6A2 2 0 0 1 9.5 4h5a2 2 0 0 1 1.9 1.6L18.5 13" /><path d="M7 16.5h.01M10.5 16.5h6" /></>)}
+          <span><b>In a folder I choose{on.folder && <i className="way-on">✓ On</i>}</b><small>An extra safety copy on a home server or a drive of your own. A backup only: it doesn't share your Ledger with your other devices.</small></span>
+        </button>
+      </div>
+      <p className="sub">Choose one or both: iCloud to use it everywhere, a folder for a copy you hold yourself. You can change this later in Settings, where a shared folder on a home server can also take iCloud's place for sharing between devices.</p>
+      <Tuck q="Where each copy goes">Each choice opens Backups, where you switch it on; nothing is backed up until you do. iCloud is Apple's computers, not yours: the copy is locked on this {device} before it leaves, with a key only your own devices hold. A folder backup goes only to the folder you pick. Neither one is sent to us or to anyone else.</Tuck>
+    </>
+  );
+}
 
 /** The last screen's one result: what is left before payday, from what was just entered, when there is anything to go on. */
 function FirstAnswer() {
@@ -433,13 +463,27 @@ export default function Setup({ first, onDone }: { first: boolean; onDone: () =>
   // and the count is one shorter.
   const taxesOn = useTaxes();
   // The household screen that asks filing status and children is passed over too: both are only for the tax estimate.
-  const skipped = (n: number) => !taxesOn && (SCREENS[n]?.step === 'Taxes' || SCREENS[n]?.title === 'Who is in your household?');
+  // The backup screen is only for a Ledger kept inside one of the apps, with no server: a Ledger on a server
+  // (a home server, Docker, Home Assistant, a copy someone hosts) is backed up there, not from this screen.
+  const onDevice = !!(window as any).ledgerApp?.icloud;
+  const [backedUp, setBackedUp] = useState(false);
+  useEffect(() => { const read = () => { const b = (window as any).ledgerApp?.backup; setBackedUp(!!(b?.icloud || b?.folder)); }; read(); addEventListener('ledger-app-changed', read); return () => removeEventListener('ledger-app-changed', read); }, []);
+  const skipped = (n: number) => (!taxesOn && (SCREENS[n]?.step === 'Taxes' || SCREENS[n]?.title === 'Who is in your household?')) || (!onDevice && SCREENS[n]?.step === 'Backups');
   const go = (by: 1 | -1) => { let n = at + by; while (n > 0 && n < last && skipped(n)) n += by; setAt(Math.max(0, Math.min(last, n))); window.scrollTo(0, 0); };
   const screen = SCREENS[at];
   const counted = [...new Set(SCREENS.filter((x, i) => i > 0 && i < last && !skipped(i)).map((x) => x.step))];
   const finish = async () => { await api('/api/setup/done', { method: 'POST' }); forgetLoaded(); onDone(); };
   return (
-    <div className="setup">
+    <div className={`setup${screen.step === 'Backups' ? ' sky' : ''}`}>
+      {/* The backup screen's own backdrop (his idea, 2026-12-02): the page fades up into a sky with a few plain clouds
+          drifting by. Three small drawings moved by transform alone, still under reduce-motion; plain looks only. */}
+      {screen.step === 'Backups' && (
+        <div className="setup-sky" aria-hidden="true">
+          {[[1, 6, 95, -20, 10], [1.5, 16, 130, -75, 56], [0.75, 1, 110, -48, 80], [1.15, 40, 150, -110, 30], [1.3, 62, 170, -60, 68]].map(([size, top, secs, delay, x]) => (
+            <svg key={top} viewBox="2 3 20 16" style={{ top: `${top}%`, animationDuration: `${secs}s`, animationDelay: `${delay}s`, ['--size' as any]: size, ['--x' as any]: `${x}vw` }}><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z" /></svg>
+          ))}
+        </div>
+      )}
       <div className="setup-inner">
         <div className="setup-top">
           <span className="setup-count">{at === 0 || at === last ? 'Ledger' : `Step ${counted.indexOf(screen.step) + 1} of ${counted.length} · ${screen.step}`}</span>
@@ -470,6 +514,7 @@ export default function Setup({ first, onDone }: { first: boolean; onDone: () =>
           {at === 9 && <Budgets part="way" />}
           {at === 10 && <Budgets part="amounts" />}
           {at === 11 && <AiStep />}
+          {at === 12 && <BackupStep />}
           {at === last && (
             <>
               <FirstAnswer />
@@ -482,7 +527,7 @@ export default function Setup({ first, onDone }: { first: boolean; onDone: () =>
           {at > 0 && <button onClick={() => go(-1)}>Back</button>}
           <span className="grow" />
           {/* "Skip for now" passes over this one screen; it moves on exactly as Continue does. */}
-          {screen.skip && <button className="link setup-skip" onClick={() => go(1)}>Skip for now</button>}
+          {screen.skip && !(screen.step === 'Backups' && backedUp) && <button className="link setup-skip" onClick={() => go(1)}>Skip for now</button>}
           {at < last ? <button className="primary" onClick={() => go(1)}>{at === 0 ? "Let's start" : 'Continue'}</button> : <button className="primary" onClick={finish}>Open Ledger</button>}
         </div>
       </div>

@@ -22,9 +22,17 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 
 export const UPDATES: [date: string, items: string[]][] = [
   ['2026-12-02', [
+    'A forgotten password on a self-hosted copy can be cleared with one command on the machine that runs Ledger; the README says how.',
+    'Settings says which AI model suits what, beside the model menu.',
+    'In the iPhone, iPad and Mac apps, one Ledger can be used on several devices through a shared folder on a home server or network drive, with no iCloud: Settings, Your other devices.',
+    'The first time a device adds a purchase, the form starts on the account your household used last, not on Cash.',
+    'About, under bills, now says how to give Ledger a head start on forecasting your bills: upload past bank activity or statements in Settings, "Import a file". A new guide, "Give your forecast a head start", shows it done.',
+    'Pages draw faster: the checking forecast is worked out once after each change, not again for every card that shows it.',
     'When a bank stops updating, a line at the top of every page says so, not only the Dashboard.',
     'With Alerts on, Ledger emails you when a bank needs signing in to again or has sent nothing new for days.',
     'A bank with checking or a card is flagged after three quiet days, and hiding the notice never hides the next break.',
+    'Alert emails are laid out like the summary email, not plain text.',
+    'Settings, Synced accounts shows each bank\'s connection at a glance: a green light when it is up to date, amber with what to do when it is not, and when each account was last updated.',
   ]],
   ['2026-12-01', [
     'A guide opened from "Show me how" in About has "Take me there": it opens the right page and rings the button to start with.',

@@ -10,7 +10,7 @@
 //   - the month's incentive (counted over the calendar month, Beijing time) arrives with the
 //     pay week that holds the month's last day
 // Short-notice and other bonuses aren't on the calendar, so they aren't counted.
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, once } from './db.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS vk_classes (uid TEXT PRIMARY KEY, start TEXT NOT NULL, minutes INTEGER NOT NULL, summary TEXT NOT NULL DEFAULT \'\')');
 // What the calendar can't say about a class, read from a pasted copy of the teacher's own schedule
@@ -167,7 +167,8 @@ function taughtBefore(ym) {
   try { const o = JSON.parse(getSetting('vk_taught_before', 'null')); return o && o.month === ym ? Math.max(0, Math.round(o.count) || 0) : 0; } catch { return 0; }
 }
 
-const allClasses = () => db.prepare('SELECT c.uid, c.start, c.minutes, m.trial, m.short, m.no_show, m.absent, m.paid FROM vk_classes c LEFT JOIN vk_marks m ON m.start = c.start ORDER BY c.start').all()
+const allClasses = () => once('vipkid.allClasses', readClasses);
+const readClasses = () => db.prepare('SELECT c.uid, c.start, c.minutes, m.trial, m.short, m.no_show, m.absent, m.paid FROM vk_classes c LEFT JOIN vk_marks m ON m.start = c.start ORDER BY c.start').all()
   .map((c) => ({ ms: Date.parse(c.start), minutes: c.minutes, trial: !!c.trial, short: !!c.short, // Only a TRIAL whose student doesn't come is cut and loses its incentive credit. A regular class
     // with a student no-show is paid in full (his November payment page: three of them at $7 and $14).
     noShow: !!c.no_show && !!c.trial, absent: !!c.absent, paid: c.paid == null ? null : Number(c.paid), pasted: String(c.uid).startsWith('paste|') }));

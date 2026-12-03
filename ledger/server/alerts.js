@@ -15,7 +15,7 @@ import { db, iso, getSetting, setSetting } from './db.js';
 import { periodOf, periodBounds } from './period.js';
 import { outlook } from './cashflow.js';
 import { carryInto } from './rollover.js';
-import { canSendMail, sendNote } from './mail.js';
+import { canSendMail, sendNote, letterHtml } from './mail.js';
 import { status as bankStatus } from './simplefin.js';
 
 const money = cents;
@@ -32,7 +32,7 @@ export function findAlerts(now = new Date()) {
   if (o && o.accounts.length) {
     const figure = o.nextPayday ? o.beforePayday : o.lowest.balance;
     const when = o.nextPayday ? o.nextPayday.date : o.lowest.date;
-    if (figure < low) out.push({ key: `low:${when}`, subject: 'checking is running low', text: o.nextPayday
+    if (figure < low) out.push({ key: `low:${when}`, warn: true, subject: 'checking is running low', text: o.nextPayday
       ? `Checking is forecast to be down to ${money(figure)} before the next payday on ${day(when)}. It is ${money(o.balance)} now.`
       : `Checking is forecast to reach ${money(figure)} on ${day(when)}. It is ${money(o.balance)} now.` });
     for (const e of o.events) {
@@ -51,7 +51,7 @@ export function findAlerts(now = new Date()) {
 }
 
 const names = (list) => (list.length <= 3 ? list.join(', ') : `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`);
-const FIX = 'Sign in at SimpleFIN (bridge.simplefin.org), reconnect it there, then choose "Check again" on the notice at the top of Ledger. Nothing is lost: the missing days fill in once it is connected.';
+const FIX = 'Sign in at SimpleFIN and reconnect the bank there, then choose "Check again" on the notice at the top of Ledger. Nothing is lost: the missing days fill in once it is connected.';
 
 /**
  * A bank connection that has dropped. Kept apart from findAlerts, which the Home Assistant sensors and
@@ -66,15 +66,32 @@ export function bankAlerts(now = Date.now()) {
   if (!a?.failed && since) setSetting('bank_failed_since', '');
   if (!a) return [];
   const out = [];
-  if (a.again.length) out.push({ key: `bank-again:${[...a.again].sort().join('|')}`, subject: a.again.length === 1 ? `${a.again[0]} needs signing in to again` : 'banks need signing in to again',
-    text: `${a.again.length === 1 ? `Your connection to ${a.again[0]} needs` : `Your connections to ${names(a.again)} need`} signing in to again, so no new figures are arriving from ${a.again.length === 1 ? 'it' : 'them'}. ${FIX}` });
-  else if (a.failed && since && now - since >= 12 * 3600000) out.push({ key: 'bank-failed', subject: 'bank updates are not getting through',
-    text: `Ledger has not been able to update from your banks since ${new Date(since).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. It keeps trying. If this goes on, check your SimpleFIN account at bridge.simplefin.org.` });
-  else if (a.stale.length) out.push({ key: `bank-stale:${[...a.stale].sort().join('|')}`, subject: 'no new figures from a bank',
+  if (a.again.length) out.push({ key: `bank-again:${[...a.again].sort().join('|')}`, warn: true, subject: a.again.length === 1 ? `${a.again[0]} needs you to sign in again` : `${a.again.length} banks need you to sign in again`,
+    text: `${a.again.length === 1 ? `${a.again[0]} needs` : `${names(a.again)} need`} you to sign in again, so no new figures are arriving from ${a.again.length === 1 ? 'it' : 'them'}. ${FIX}` });
+  else if (a.failed && since && now - since >= 12 * 3600000) out.push({ key: 'bank-failed', warn: true, subject: 'bank updates are not getting through',
+    text: `Ledger has not been able to update from your banks since ${new Date(since).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. It keeps trying. If this goes on, sign in at SimpleFIN and check your account there.` });
+  else if (a.stale.length) out.push({ key: `bank-stale:${[...a.stale].sort().join('|')}`, warn: true, subject: 'no new figures from a bank',
     text: `No new figures have arrived in ${a.days} days for ${names(a.stale)}. The bank's connection has probably dropped. ${FIX}` });
   return out;
 }
 const everything = () => [...bankAlerts(), ...findAlerts()];
+
+const FOOT = 'Change these alerts or switch them off in Ledger, under Settings, Email alerts.';
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/**
+ * The email for a batch of alerts: the same dark card as the summary and welcome emails (the owner,
+ * 2026-12-02: the plain-text alert looked bare beside them), with the plain words sent alongside.
+ * One alert is the card's headline; several are each a short titled section.
+ */
+export function alertLetter(list) {
+  const one = list.length === 1;
+  const subject = one ? `Ledger: ${list[0].subject}` : `Ledger: ${list.length} things to know`;
+  const text = `${list.map((a) => `- ${a.text}`).join('\n')}\n\n${FOOT}`;
+  // What warrants the amber edge: a dropped bank and a low balance. Over budget and a bill due stay plain, as in the app.
+  const parts = one ? [{ sum: list[0].text }] : list.map((a) => ({ alert: { title: cap(a.subject), text: a.text, warn: !!a.warn } }));
+  const html = letterHtml({ title: one ? 'An alert' : 'Alerts', greeting: one ? cap(list[0].subject) : `${list.length} things to know`, parts, foot: FOOT, edge: one && !!list[0].warn });
+  return { subject, text, html };
+}
 
 async function tick() {
   const s = state();
@@ -92,8 +109,8 @@ async function tick() {
   const fresh = all.filter((a) => !sent[a.key]);
   if (!fresh.length) return;
   try {
-    await sendNote(getSetting('mail_to'), fresh.length === 1 ? `Ledger: ${fresh[0].subject}` : `Ledger: ${fresh.length} things to know`,
-      `${fresh.map((a) => `- ${a.text}`).join('\n')}\n\nThese are alerts from Ledger, sent once each. Change or switch them off in Settings, Summary email.`);
+    const { subject, text, html } = alertLetter(fresh);
+    await sendNote(getSetting('mail_to'), subject, text, html);
     for (const a of fresh) sent[a.key] = Date.now();
     setSetting('alerts_sent', JSON.stringify(sent));
     setSetting('alerts_error', '');

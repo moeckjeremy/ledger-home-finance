@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cents, useData } from './lib';
-import { Tuck } from './ui';
+import { Fold, Tuck } from './ui';
 
 /**
  * Settings, "App Preferences" (was "iPhone app" / "Mac app" until 2026-11-29): the lock and the home-screen widget's switch.
@@ -28,6 +28,96 @@ export const inPhoneApp = () => !!bridge() && !!(window as any).webkit?.messageH
 /** Inside the Mac app, which opens outside links in the browser and has a menu bar where the phone has a widget. */
 export const inMacApp = () => inPhoneApp() && !!bridge()?.mac;
 
+/** What this device is called on screen: "Mac", "iPad" or "iPhone". An iPad's web view can call itself a Mac, so touch and width decide. */
+export const deviceWord = () => (bridge()?.mac ? 'Mac' : (/iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) >= 700)) ? 'iPad' : 'iPhone');
+
+/**
+ * This device's own notifications, for every place that shows or changes them (2026-12-02: the owner found
+ * them "a little hidden" as a checkbox in App Preferences). One piece of state: the app says whether they
+ * are on, and they only count as on while the server still lists this device's key. Switching on makes
+ * the key first if there is none, then asks the app, which asks iOS for permission.
+ */
+export function useDeviceNotify() {
+  const { data, reload } = useData('/api/glance/keys');
+  const [, bump] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    const changed = () => { setAsking(false); bump((n) => n + 1); };
+    addEventListener('ledger-app-changed', changed);
+    return () => removeEventListener('ledger-app-changed', changed);
+  }, []);
+  const b = bridge(), n = b?.notify ?? null, mine = b?.widgetKeyId ?? null;
+  const hasKey = !!data && mine != null && data.keys.some((k: any) => k.id === mine);
+  const set = async (want: boolean) => {
+    setErr(''); setAsking(true);
+    try {
+      if (want && !hasKey) {
+        const r = await api('/api/glance/keys', { method: 'POST', body: { name: deviceWord() } });
+        tell({ type: 'widget-on', key: r.key, id: r.id, server: location.origin });
+        if (b) b.widgetKeyId = r.id;
+        reload(); dispatchEvent(new CustomEvent('ledger-app-changed')); setAsking(true);
+      }
+      tell({ type: 'notify', on: want });
+      // The app answers by changing ledgerApp.notify and saying so; if it never does, stop waiting.
+      setTimeout(() => setAsking(false), 8000);
+    } catch (x: any) { setErr(x.message); setAsking(false); }
+  };
+  return { there: inPhoneApp() && !!n, ready: !!data, on: !!n?.on && hasKey, allowed: n?.allowed !== false, asking, err, set };
+}
+
+const NOTICES = 'A bill coming out tomorrow, a bank that stops updating, checking forecast to run low, or a category going over budget.';
+
+/** Settings, "Notifications", first row, inside the apps only: this device's notices, with their own switch like the email rows have. */
+export function DeviceNotify() {
+  const d = useDeviceNotify();
+  if (!d.there) return null;
+  const mac = inMacApp();
+  return (
+    <Fold id="device-notify" go="device-notify-row" title={`Notifications on this ${deviceWord()}`}
+      note={d.on ? 'On: bills due tomorrow, a dropped bank, checking running low, a category over budget' : !d.allowed ? `Off. Allow notifications for Ledger in the ${deviceWord()}'s Settings` : 'Off. Switch on to be told on this device, without email'}
+      toggle={{ on: d.on, label: `Notifications on this ${deviceWord()}`, disabled: d.asking || !d.ready, set: d.set }}>
+      <div className="device-notify">
+        <p className="sub first">{NOTICES} They show names and dates, never amounts, since a notification can be read on a locked screen. A tap on one opens the page it is about.</p>
+        <p className="sub">The {deviceWord()} makes them itself from a short list it asks your own Ledger for. Nothing is pushed from anywhere, and nothing goes to Apple or anyone else. {mac ? 'The Mac app checks every half hour while it is running.' : 'Bills are set ahead of time; the others arrive the next time the app is opened or iOS lets it check.'}</p>
+        {!d.allowed && <p className="sub over">Notifications for Ledger are switched off in this device's own settings. Allow them there, then switch this on again.</p>}
+        {d.err && <p className="error">{d.err}</p>}
+      </div>
+    </Fold>
+  );
+}
+
+/**
+ * Offered once per device on the dashboard, inside the apps, to someone whose notifications are off. iOS
+ * never asks by itself: an app has to, and people expect to be asked when they first open one (the owner,
+ * 2026-12-02: "pretty much all apps ask ... when an app is downloaded"). So it shows on the FIRST dashboard
+ * the device sees, in Ledger's own words, and iOS's question follows only after a yes. The one thing it
+ * waits for is the guided tour, when a brand-new household is in the middle of it: it appears the moment
+ * the tour ends. "Not now" puts it away for good; Settings still has the switch.
+ */
+export function NotifyOffer() {
+  const d = useDeviceNotify();
+  const [, redraw] = useState(0);
+  let state = '', touring = false;
+  try { state = localStorage.getItem('ledger-notify-offer') || ''; touring = localStorage.getItem('ledger-tour-due') === '1' || !!document.querySelector('.tour-layer'); } catch { /* private window */ }
+  const waiting = d.there && d.ready && !d.on && state !== 'done' && touring;
+  // While the tour is in the way, look again every couple of seconds so the offer appears when it ends.
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => redraw((n) => n + 1), 2000);
+    return () => clearInterval(t);
+  }, [waiting]);
+  if (!d.there || !d.ready || d.on || state === 'done' || touring) return null;
+  const put = () => { try { localStorage.setItem('ledger-notify-offer', 'done'); } catch { /* private window */ } redraw((n) => n + 1); };
+  return (
+    <div className="bank-attention news-notice" role="status" data-go="notify-offer">
+      <span className="grow"><b>Get notifications on this {deviceWord()}?</b> A bill due tomorrow, a bank that stops updating, checking running low. Names and dates only, never amounts.</span>
+      <button type="button" className="primary" disabled={d.asking} onClick={async () => { await d.set(true); put(); }}>Turn on</button>
+      <button type="button" className="link" onClick={put}>Not now</button>
+    </div>
+  );
+}
+
 export function PhoneApp() {
   const { data, reload } = useData('/api/glance/keys');
   const [mine, setMine] = useState<number | null>(bridge()?.widgetKeyId ?? null);
@@ -38,7 +128,7 @@ export function PhoneApp() {
   const [notify, setNotify] = useState(bridge()?.notify ?? null);
   const [asking, setAsking] = useState(false);
   useEffect(() => {
-    const changed = () => { setLock(bridge()?.lock ? { ...bridge()!.lock! } : null); setNotify(bridge()?.notify ? { ...bridge()!.notify! } : null); setAsking(false); };
+    const changed = () => { setLock(bridge()?.lock ? { ...bridge()!.lock! } : null); setNotify(bridge()?.notify ? { ...bridge()!.notify! } : null); setMine(bridge()?.widgetKeyId ?? null); reload(); setAsking(false); };
     addEventListener('ledger-app-changed', changed);
     return () => removeEventListener('ledger-app-changed', changed);
   }, []);
@@ -48,7 +138,7 @@ export function PhoneApp() {
   // The key this phone holds may have been removed from another device.
   const on = here && mine != null && data.keys.some((k: any) => k.id === mine);
   const connect = async () => {
-    const name = mac ? 'Mac' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone';
+    const name = deviceWord();   // an iPad's web view can call itself a Mac, so the user agent alone named its key "iPhone"
     const r = await api('/api/glance/keys', { method: 'POST', body: { name } });
     tell({ type: 'widget-on', key: r.key, id: r.id, server: location.origin });
     const b = bridge(); if (b) b.widgetKeyId = r.id;
@@ -98,20 +188,12 @@ export function PhoneApp() {
             They show names and dates, never amounts, since a notification can be read on a locked screen. A tap on one opens the page it is about.
           </p>
           <Tuck q="How they are made, and what they need">
-            The device makes them itself: nothing is pushed from anywhere, and nothing about you goes to Apple or to us.
+            The device makes them itself: nothing is pushed from anywhere, and nothing about you goes to Apple or anyone else.
             The app asks your own Ledger now and then, using this device's key, which then also opens that short list of names and dates beside the widget's three figures.
             Bills are set ahead of time, so they show even on a day the device can't reach your Ledger. {mac ? 'On a Mac the app checks every half hour while it is running, so the others are not instant, and a new bill is only picked up while the app is open.' : 'The others arrive the next time the app is opened or iOS lets it check in the background, so they are not instant.'}
             Removing this device below takes the key away, which switches these off as well.
           </Tuck>
           {!notify.allowed && <p className="sub over">Notifications for Ledger are switched off in this device's own settings. Allow them there, then check this box again.</p>}
-        </div>
-      )}
-      {here && bridge()?.icloud && (
-        <div className="phone-lock" data-go="phone-icloud">
-          <div className="add-actions"><button type="button" onClick={() => tell({ type: 'icloud' })}>iCloud Backup…</button></div>
-          <p className="sub">
-            This Ledger is kept on this {mac ? 'Mac' : 'device'} alone, so a backup is its safety net. It can keep a copy in your own iCloud: off until you switch it on, locked on this {mac ? 'Mac' : 'device'} before it leaves, and iCloud is Apple's computers, not yours.
-          </p>
         </div>
       )}
       {mac ? (
@@ -150,5 +232,48 @@ export function PhoneApp() {
         </div>
       )}
     </div>
+  );
+}
+
+
+/** Settings, "Sharing and backups": only inside the apps, for a Ledger kept on the device itself. Three rows that say
+ *  what is inside before they are opened (his ask after sharing with his wife, 2026-12-02: the rest of Settings is
+ *  "very well described… without guessing too much"). Each opens the app's Backups window at that part; what each
+ *  row says is on comes from the app (`ledgerApp.backup`). */
+export function SharingRows() {
+  const read = () => ({ ...((window as any).ledgerApp?.backup || {}) }) as { icloud?: boolean; folder?: boolean; sharing?: boolean; guest?: boolean; following?: boolean; people?: { name: string; canChange: boolean; joined: boolean }[]; last?: number; folderLast?: number; folderName?: string; from?: string };
+  const [b, setB] = useState(read);
+  useEffect(() => { const again = () => setB(read()); addEventListener('ledger-app-changed', again); return () => removeEventListener('ledger-app-changed', again); }, []);
+  if (!bridge()?.icloud) return null;
+  const device = deviceWord();
+  const others = device === 'Mac' ? 'iPhone and iPad' : device === 'iPad' ? 'iPhone and Mac' : 'iPad and Mac';
+  const when = (ms?: number) => { if (!ms) return ''; const d = new Date(ms); const today = d.toDateString() === new Date().toDateString(); return d.toLocaleString('en-US', today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  const people = b.people || [];
+  const shareNote = b.guest ? `Shared with you${b.from ? ` by ${b.from}` : ''}. ${b.following ? 'You can view it.' : 'You can change things.'}`
+    : people.length ? people.map((p) => `${p.name} · ${p.canChange ? 'can change things' : 'can only view'}${p.joined ? '' : ' · invited'}`).join('; ')
+    : (b as any).via === 'folder' ? 'Anyone with the shared folder and its password can use this Ledger'
+    : b.sharing ? 'Let a partner use this Ledger from their own Apple Account, through iCloud'
+    : 'Let a partner use this Ledger from their own Apple Account, through iCloud. Needs "Your other devices" switched on first.';
+  const devicesNote = b.guest ? 'Use this shared Ledger on your other devices too' : (b as any).via === 'folder' ? `On · through ${(b as any).shareFolder || 'a shared folder'}` : b.sharing ? `On · changes reach your ${others} within seconds` : `Use and change this Ledger on your ${others}, through iCloud or a shared folder`;
+  const backups = b.icloud && b.folder ? 'iCloud and a folder' : b.icloud ? 'iCloud' : b.folder ? 'A folder you chose' : '';
+  const lastCopy = Math.max(b.last || 0, b.folderLast || 0);
+  const backupNote = backups ? `${backups}${lastCopy ? ` · last copy ${when(lastCopy)}` : ''}` : 'A locked copy in iCloud or a folder you choose';
+  const mark = (path: React.ReactNode) => <svg className="own-mark" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>;
+  const row = (go: string, part: string, title: string, note: string, icon: React.ReactNode) => (
+    <div className="fold app-row" data-go={go}>
+      <button className="fold-head" onClick={() => tell({ type: 'icloud', part })}>
+        <span className="grow"><span className="sf-title">{icon}{title}</span><small>{note}</small></span>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+      </button>
+    </div>
+  );
+  return (
+    <>
+      <h3 className="group-title" data-go="share-rows">Sharing and backups</h3>
+      {/* In the order they depend on each other: a copy in iCloud, then your own devices, then another person. */}
+      {row('share-backups', 'backups', 'Backups', backupNote, mark(<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.6 9.2 4.7 4.7 0 0 0 7 18.5z" />))}
+      {row('share-devices', 'icloud', 'Your other devices', devicesNote, mark(<><rect x="3" y="5" width="13" height="9.5" rx="1.5" /><path d="M1.5 18h16" /><rect x="17" y="8.5" width="5.5" height="11" rx="1.4" /><path d="M19 17.5h1.5" /></>))}
+      {row('share-someone', 'share', 'Share with someone', shareNote, mark(<><circle cx="9" cy="8" r="3.2" /><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><circle cx="16.5" cy="9" r="2.6" /><path d="M16 14.2c2.9.1 5 2 5 5.3" /></>))}
+    </>
   );
 }

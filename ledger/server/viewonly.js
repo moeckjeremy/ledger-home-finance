@@ -14,7 +14,7 @@
 //
 // It only applies to a Ledger kept inside one of the apps (listening on this device alone, opened by
 // the app's secret). Any other copy ignores LEDGER_VIEW_ONLY.
-import { db } from './db.js';
+import { db, forgetSettings } from './db.js';
 
 export const viewOnly = () => process.env.LEDGER_VIEW_ONLY === '1' && process.env.HOST === '127.0.0.1' && (process.env.LEDGER_LOCAL_SECRET || '').length >= 32;
 export const viewOnlyInfo = () => (viewOnly() ? { from: String(process.env.LEDGER_VIEW_FROM || '').slice(0, 60), at: Number(process.env.LEDGER_VIEW_AT) || 0 } : undefined);
@@ -23,7 +23,9 @@ const GONE = ['simplefin_access', 'anthropic_api_key', 'mail_password', 'logodev
   'github_token', 'fly_token', 'cf_token', 'join_key', 'password_hash', 'reset_hash'];
 const OFF = ['mail_on', 'alerts_on', 'logo_finder', 'prices_on', 'update_check', 'ai_via'];
 
-if (viewOnly()) {
+/** Take out of THIS copy what would let it act for the household. Run at start-up, and again whenever the app
+ *  puts a newer copy in place while Ledger is running (an iPhone's engine can't be restarted for it). */
+function strip() {
   try {
     const del = db.prepare('DELETE FROM settings WHERE key = ?');
     for (const k of GONE) del.run(k);
@@ -34,6 +36,12 @@ if (viewOnly()) {
       try { db.exec(sql); } catch { /* a table this copy doesn't have yet */ }
     }
   } catch (e) { console.warn('A view-only copy could not be made ready:', e.message); }
+  forgetSettings();
+}
+
+if (viewOnly()) {
+  strip();
+  process.on('ledger-data-replaced', strip);
   globalThis.fetch = () => Promise.reject(new Error('This copy only shows: it does not reach the internet.'));
   console.log('This Ledger is a view-only copy.');
 }

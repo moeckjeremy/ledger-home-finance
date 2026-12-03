@@ -183,9 +183,48 @@ if (!hasColumn('accounts', 'apr')) {
 }
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-export const getSetting = (key, fallback = '') => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? fallback;
-export const setSetting = (key, value) =>
+// ---- Working something out once per change (2026-12-02) -------------------------------------------
+// Inside the iPhone and iPad apps Ledger runs on a slow, interpreter-only engine, and the dashboard asks
+// for the checking forecast four times over (the forecast, the recap, the alerts, the calendar), each of
+// which read the whole class list several times. `once(name, fn)` keeps an answer until the data changes.
+// `dataStamp()` is SQLite's own count of rows changed on this connection, with a number that moves when
+// the phone's engine reopens or replaces its data (the count starts again from nothing then).
+let reopened = 0;
+process.on('ledger-data-reopened', () => { reopened++; });
+process.on('ledger-data-replaced', () => { reopened++; });
+export const dataStamp = () => `${reopened}:${db.prepare('SELECT total_changes() AS c').get().c}`;
+const kept = new Map();
+/** The answer `fn` gave for this name since the data last changed; worked out afresh otherwise.
+ *  Only for answers that depend on the data alone, or on the data and a `key` the caller gives
+ *  (today's date, say). Callers must not change what they are handed. */
+export function once(name, fn, key = '') {
+  const stamp = `${dataStamp()}|${key}`;
+  const have = kept.get(name);
+  if (have && have.stamp === stamp) return have.value;
+  const value = fn();
+  // Working it out may itself have changed something (a tidy-up): keep it under the stamp as it is now.
+  kept.set(name, { stamp: `${dataStamp()}|${key}`, value });
+  return value;
+}
+
+// A setting read once is remembered for the rest of the same turn of work (one request, in practice): the month
+// summary alone asked for the same handful several hundred times. Forgotten as soon as that turn ends, whenever
+// a setting is written, and when the phone's engine replaces its data.
+const settingsNow = new Map();
+let settingsTimer = null;
+export const forgetSettings = () => { settingsNow.clear(); };
+process.on('ledger-data-replaced', forgetSettings);
+export const getSetting = (key, fallback = '') => {
+  if (settingsNow.has(key)) return settingsNow.get(key) ?? fallback;
+  const value = db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value;
+  settingsNow.set(key, value);
+  if (!settingsTimer) settingsTimer = setImmediate(() => { settingsTimer = null; settingsNow.clear(); });
+  return value ?? fallback;
+};
+export const setSetting = (key, value) => {
+  settingsNow.clear();
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, String(value));
+};
 
 // Which clock this copy runs by. A container started with no TZ runs on UTC, so "today" turns over in the
 // early evening in the Americas and purchases land on the wrong day. Where whoever started Ledger gave a

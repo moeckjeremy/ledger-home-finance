@@ -8,7 +8,7 @@ const Guide = lazy(() => import('./Guides'));
 export const GUIDE_IDS: [string, string][] = [
   // In the order people meet things.
   ['bank', 'Connect your bank'], ['paydays', 'Tell Ledger when you’re paid'], ['add', 'Add a purchase or deposit'], ['receipt', 'Read a receipt'],
-  ['catch-up', 'Catch up from your bank'], ['split', 'Split a purchase'], ['leave-out', 'Leave out, refund or income'], ['plan', 'Plan next month'], ['bill', 'Change a bill'],
+  ['catch-up', 'Catch up from your bank'], ['head-start', 'Give your forecast a head start'], ['split', 'Split a purchase'], ['leave-out', 'Leave out, refund or income'], ['plan', 'Plan next month'], ['bill', 'Change a bill'],
   ['arrange', 'Arrange your dashboard'], ['account', 'Add an account by hand'], ['cfo', 'Ask your CFO'], ['ai', 'Switch on AI'],
 ];
 

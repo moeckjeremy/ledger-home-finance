@@ -1,6 +1,6 @@
 // Recurring bills: ones you add by hand, plus ones found by looking for
 // charges from the same merchant, about a month apart, for a similar amount.
-import { db, iso } from './db.js';
+import { db, iso, once } from './db.js';
 import { keepForUndo } from './undo.js';
 import { changesOf, billRef } from './changes.js';
 
@@ -277,6 +277,10 @@ export function movePayLink(from, to) {
 }
 
 export function getRecurrings() {
+  // Finding bills in the transactions is the slow part and depends only on the data and the day: once per change.
+  return structuredClone(once('recurrings', findRecurrings, iso(new Date())));
+}
+function findRecurrings() {
   const today = iso(new Date());
   const manual = db.prepare('SELECT * FROM recurrings').all().map((r) => {
     if (!r.every_unit) return { ...r, source: 'manual', monthly: perMonth(r) };

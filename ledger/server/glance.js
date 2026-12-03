@@ -82,6 +82,10 @@ export function phoneAlerts(now = new Date()) {
       if (out.ahead.length >= 40) break;
     }
   } catch { /* no accounts yet */ }
+  // A try-out (2026-12-02): setting `notify_test_at` ("2026-12-02T09:55", the copy's own clock) adds one made-up
+  // notice at that minute, so the whole chain can be seen on a device without waiting for a bill. Gone once the minute has passed.
+  const test = getSetting('notify_test_at');
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(test) && new Date(test).getTime() > now.getTime()) out.ahead.push({ key: `test:${test}`, at: test, title: 'Test notice from Ledger', go: 'dashboard', body: 'If you can read this, notices are working on this device.' });
   return out;
 }
 

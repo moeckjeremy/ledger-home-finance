@@ -138,20 +138,65 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(pr
   document.addEventListener('pointerleave', clear);
 }
 
+// The choices inside the phone's Menu dial and the + menu act when the finger lifts (2026-12-02, the owner on
+// his phone: after the Menu button itself was cured, its choices still "sometimes stick" the same way). An
+// iPhone can register a touch that lands and lifts on a link and still withhold the click that should follow.
+// So a touch that lifts quickly where it landed on one of these links sends the click for it at once, and
+// the phone's own click, if it does arrive, is dropped so nothing happens twice. Only these two menus: the
+// rest of the app keeps the phone's own click (he reported the sticking "just in the menu"), and "Read a
+// receipt" is a label, not a link, because the camera needs the phone's own click.
+{
+  const CHOICE = '.pmenu-sheet a, .fab-menu a';
+  let down: { el: Element; x: number; y: number; t: number } | null = null;
+  let sent: { el: Element; t: number } | null = null;
+  const choice = (t: EventTarget | null) => (t instanceof Element ? t.closest(CHOICE) : null);
+  addEventListener('pointerdown', (e) => { const el = e.pointerType === 'touch' ? choice(e.target) : null; down = el ? { el, x: e.clientX, y: e.clientY, t: Date.now() } : null; }, { capture: true, passive: true });
+  addEventListener('pointercancel', () => { down = null; }, { capture: true, passive: true });
+  addEventListener('pointerup', (e) => {
+    const d = down; down = null;
+    if (!d || e.pointerType !== 'touch' || Date.now() - d.t > 800 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 16 || !d.el.isConnected) return;
+    sent = { el: d.el, t: Date.now() };
+    (d.el as HTMLElement).click();
+  }, { capture: true, passive: true });
+  addEventListener('click', (e) => {
+    if (!e.isTrusted || !sent || Date.now() - sent.t > 800) return;
+    // The phone's own click for a press already acted on. The menu has usually closed by now, so the click
+    // may land on whatever was underneath: it is dropped wherever it lands, once.
+    e.stopImmediatePropagation(); e.preventDefault(); sent = null;
+  }, { capture: true });
+}
+
 // On a phone, the Menu pill and the + button step aside while something is being typed: with the
 // keyboard up they would otherwise float in the middle of the screen, over what is being typed into.
+// They step aside only while the keyboard is really up (2026-12-02): a box that takes the focus by
+// itself as a page opens, such as the password box on Settings where no password is set, brings up
+// no keyboard, and used to leave the page with neither button until something else was touched.
 {
   const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'file', 'range', 'color'].includes(el.type)));
-  addEventListener('focusin', (e) => { if (innerWidth <= 760 && typing(e.target)) document.documentElement.classList.add('typing'); });
+  const vv = (window as any).visualViewport as { height: number; addEventListener: (t: string, f: () => void) => void } | undefined;
+  const keyboardUp = () => !!vv && innerHeight - vv.height > 80;
+  let touched = 0;
+  addEventListener('pointerdown', () => { touched = Date.now(); }, { passive: true, capture: true });
+  const settle = () => {
+    const on = innerWidth <= 760 && typing(document.activeElement) && (vv ? keyboardUp() : Date.now() - touched < 1500);
+    if (on) document.documentElement.classList.add('typing');
+    return on;
+  };
+  // The keyboard takes a moment to rise after a tap, so look a few times; and whenever the visible area changes.
+  addEventListener('focusin', (e) => { if (innerWidth <= 760 && typing(e.target)) for (const ms of [0, 150, 350, 700]) setTimeout(settle, ms); });
+  vv?.addEventListener('resize', () => { if (!settle() && !keyboardUp() && document.documentElement.classList.contains('typing')) { document.documentElement.classList.remove('typing'); try { scrollBy(0, 1); scrollBy(0, -1); } catch { /* nothing to nudge */ } } });
   // The buttons come back only once the keyboard has finished going away (the visible area is back to the
   // window's height, or 0.9 seconds at most). Shown sooner, an iPhone leaves them stranded partway up the
   // screen until the next scroll; a one-dot scroll nudge then makes it place them afresh.
   addEventListener('focusout', () => {
     const t0 = Date.now();
     const back = () => {
-      if (typing(document.activeElement)) return;
-      const vv = (window as any).visualViewport;
-      if (vv && innerHeight - vv.height > 80 && Date.now() - t0 < 900) { setTimeout(back, 80); return; }
+      if (typing(document.activeElement) && keyboardUp()) return;
+      // Nothing to put back unless the buttons had stepped aside. Without this, leaving a box that never had the
+      // keyboard up (one that took the focus by itself) nudged the page mid-touch, and an iPhone drops the press
+      // of whatever was being touched: the Menu button buzzed but did not open (the owner's phone, 2026-12-02).
+      if (!document.documentElement.classList.contains('typing')) return;
+      if (keyboardUp() && Date.now() - t0 < 900) { setTimeout(back, 80); return; }
       document.documentElement.classList.remove('typing');
       if (innerWidth <= 760) { try { scrollBy(0, 1); scrollBy(0, -1); } catch { /* nothing to nudge */ } }
     };

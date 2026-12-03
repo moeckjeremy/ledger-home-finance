@@ -150,6 +150,20 @@ Set a password in Settings before the port is reachable by anyone you would not 
 to. Ledger has no TLS of its own: put it behind a reverse proxy, a VPN such as Tailscale, or a
 tunnel with its own sign-in if you want to reach it from outside your home.
 
+### If you forget the password
+
+Ledger has no "email me a reset link", because it has no account with anyone. Whoever runs the server can
+clear the password instead. On the machine that hosts Ledger:
+
+```
+docker exec -it ledger node server/reset-password.js --yes
+```
+
+That removes the password and signs every device out. Your figures, your bank connection and any other
+adult's own sign-in are untouched. Then open Ledger from a device on your home network straight away and
+set a new password in Settings: until you do, anyone on that network could. A passkey (Settings,
+"Passkeys") is a good spare way in for next time.
+
 ### Home Assistant app
 
 [![Show Ledger in my Home Assistant](https://my.home-assistant.io/badges/supervisor_addon.svg)](https://my.home-assistant.io/redirect/supervisor_addon/?addon=8b82984f_ledger&repository_url=https%3A%2F%2Fgithub.com%2Fmoeckjeremy%2Fledger-home-finance)

@@ -428,6 +428,31 @@ export function Fold({ id, title, note, about, startOpen = false, plain = false,
   );
 }
 
+/**
+ * A press that does not depend on the click (2026-12-02, the owner on his phone: the Menu button buzzed, so the
+ * finger going down was heard, yet now and then the dial did not open until a second press). An iPhone can
+ * hear a touch begin and end and still withhold the click that should follow: if the page shifted under the
+ * finger, if a box lost the cursor at that moment, or by its own guess that the first touch was only a hover.
+ * So a touch that lifts quickly where it landed counts as the press, and the click that may follow is ignored.
+ * A mouse and a keyboard still press through the click. (A touch on a page that is still coasting from a
+ * flick reaches the page as nothing at all; no page can help that one.)
+ */
+export function useTap(fn: () => void) {
+  const st = useRef({ x: 0, y: 0, t: 0, done: 0 });
+  return {
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === 'touch') { st.current.x = e.clientX; st.current.y = e.clientY; st.current.t = Date.now(); } },
+    onPointerUp: (e: React.PointerEvent) => {
+      const s = st.current;
+      if (e.pointerType !== 'touch' || !s.t) return;
+      const pressed = Date.now() - s.t < 800 && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 16;
+      s.t = 0;
+      if (pressed) { s.done = Date.now(); fn(); }
+    },
+    onPointerCancel: () => { st.current.t = 0; },
+    onClick: () => { if (Date.now() - st.current.done < 800) return; fn(); },
+  };
+}
+
 /** On a phone, a fold; on a computer, just what's inside it. */
 export function PhoneFold(p: { id: string; title: string; note?: string; children: React.ReactNode }) {
   return isPhone() ? <Fold {...p} /> : <>{p.children}</>;

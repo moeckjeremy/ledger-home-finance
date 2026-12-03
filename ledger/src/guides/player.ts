@@ -9,7 +9,7 @@
 //   root   a shadow root already holding the markup from guideMarkup()
 //   owls   { reading, plain }: the app's own owl, as markup
 //   scale  how much the phone is shrunk to fit, so the finger still lands where it should
-export const GUIDE_LIST = [['receipt', 'Read a receipt'], ['bank', 'Connect your bank'], ['paydays', 'Tell Ledger when you’re paid'], ['split', 'Split a purchase'], ['plan', 'Plan next month'], ['bill', 'Change a bill'], ['arrange', 'Arrange your dashboard'], ['cfo', 'Ask your CFO'], ['account', 'Add an account by hand'], ['add', 'Add a purchase or deposit'], ['leave-out', 'Leave out, refund or income'], ['ai', 'Switch on AI'], ['catch-up', 'Catch up from your bank']];
+export const GUIDE_LIST = [['receipt', 'Read a receipt'], ['bank', 'Connect your bank'], ['paydays', 'Tell Ledger when you’re paid'], ['split', 'Split a purchase'], ['plan', 'Plan next month'], ['bill', 'Change a bill'], ['arrange', 'Arrange your dashboard'], ['cfo', 'Ask your CFO'], ['account', 'Add an account by hand'], ['add', 'Add a purchase or deposit'], ['leave-out', 'Leave out, refund or income'], ['ai', 'Switch on AI'], ['head-start', 'Give your forecast a head start'], ['catch-up', 'Catch up from your bank']];
 
 export const guideMarkup = () => `<div class="stage"><div class="phone" id="phone"><div class="notch"></div><div id="screens"></div><div class="finger" id="finger"></div></div></div>`;
 
@@ -408,6 +408,41 @@ export function mountGuide(root, id, { owls = {}, scale = 1, onStep = () => {} }
       { cap: 'Get a key from Anthropic', sub: 'Four steps, about five minutes, once', go: async () => { await h.point('#open'); await wait(1500); } },
       { cap: 'Paste it and save', sub: 'Ledger checks it with Anthropic first', go: async () => { await h.tap('#key'); await h.type('#key', 'sk-ant-••••••••••••', 40); await h.tap('#ksave'); h.text('#ksave', 'Checking…'); await wait(1100); h.text('#ksave', 'Saved'); el('#ksave').style.background = 'var(--good)'; h.text('#kst', '<span style="color:var(--good)">✓ The recap, receipts and your CFO are on.</span>'); await wait(900); } },
       { cap: 'You always know what’s sent', sub: 'Names are hidden, and every request is listed', go: async () => { h.hide(); el('#sent').style.display = ''; el('#sent').classList.add('newrow', 'ring'); await wait(2800); } },
+    ],
+  },
+  {
+    id: 'head-start',
+    name: 'Give your forecast a head start',
+    html: () => `
+    <div class="screen" data-id="set"><div class="top"><h1>Settings</h1></div>
+     <div class="day">BANKS AND ACCOUNTS</div>
+     <div class="card" style="padding:4px 8px">
+      <div class="row" style="border-bottom:1px solid var(--line);background:none"><div class="ic money" style="border-radius:50%;background:#2f7de1;color:#fff;font-weight:700">S</div><div class="nm"><b>SimpleFIN Sync</b><small>Reaches back about three months</small></div><div class="more">›</div></div>
+      <div class="row" style="background:none;border-bottom:1px solid var(--line)"><div class="nm"><b>Synced accounts</b><small>2 accounts</small></div><div class="more">›</div></div>
+      <div class="row" id="imrow" style="background:none;border:0"><div class="nm"><b>Import a file</b><small>Past activity from your bank</small></div><div class="more">›</div></div>
+     </div></div>
+    <div class="screen" data-id="im"><div class="back">‹ Settings</div><div class="top" style="padding-top:8px"><h1>Import a file</h1></div>
+     <p class="hint" style="font-size:14px">Bring in past activity, so Ledger has more to learn your bills from.</p>
+     <div class="field" style="margin:0 16px 8px"><label>CSV file</label><div class="box" id="csv" style="color:var(--sub)">📄 Choose a file from your bank</div></div>
+     <p class="hint" style="font-size:14px">No CSV to be had? <b id="pdf" style="text-decoration:underline">Read a PDF or photo of a statement</b> (needs AI switched on).</p>
+     <div id="fcard" class="card" style="display:none">
+      <div style="display:flex;gap:10px;align-items:center"><div class="ic money">📄</div><div class="nm"><b>checking-2025-2026.csv</b><small>612 transactions, Dec 2025 to Nov 2026</small></div></div>
+      <div class="field" style="margin:10px 0 0"><label>Import into</label><div class="box" id="acct" style="color:var(--sub)">A new account</div></div>
+      <div class="btn blue" id="addem" style="display:flex;margin-top:12px">Import 612 transactions</div>
+      <p class="hint" id="done" style="padding:10px 0 0;font-size:14px"></p></div>
+     <div class="sheet" id="pick"><div class="grab"></div><div class="title">Choose a file</div><div class="opt">📁 Recents</div><div class="opt" id="file">📄 checking-2025-2026.csv</div></div></div>
+    <div class="screen" data-id="r"><div class="top"><h1>Recurring</h1><span class="month">Dec 2026</span></div><div class="day">Bills Ledger found</div><div class="list" id="bills"></div>
+     <p class="hint" id="note" style="display:none;font-size:13px;padding:8px 16px">Found in a year of payments. The forecast now counts them.</p></div>`,
+    steps: [
+      { cap: 'Settings, Import a file', sub: 'Under Banks and accounts', go: async () => { await h.show('set'); await h.tap('#imrow'); await h.show('im'); } },
+      { cap: 'Two ways in', sub: 'A file from your bank’s website, or your statement PDFs', go: async () => { await h.point('#csv'); await wait(700); await h.point('#pdf'); await wait(900); } },
+      { cap: 'Choose a year of past activity', sub: 'Download it from your bank’s website first', go: async () => { await h.tap('#csv'); h.on('#pick'); await wait(500); await h.tap('#file'); h.on('#file', 'hit'); await wait(200); h.on('#pick', 'on', false); el('#fcard').style.display = ''; el('#fcard').classList.add('newrow'); await wait(500); } },
+      { cap: 'Pick its account, then import', sub: 'Anything Ledger already has is skipped', go: async () => { await h.tap('#acct'); el('#acct').style.color = ''; h.text('#acct', 'Joint checking'); await wait(300); await h.tap('#addem'); h.text('#addem', 'Imported'); el('#addem').style.background = 'var(--good)'; h.text('#done', '<span style="color:var(--good)">✓ 547 transactions imported, 65 already there and skipped.</span>'); await wait(1400); } },
+      { cap: 'Ledger finds your regular bills', sub: 'The forecast uses up to 13 months of them', go: async () => {
+        h.hide(); await h.show('r');
+        const b = [['sofa', 'home', 'Water', 'Every month · about the 12th', '$48.20'], ['sofa', 'home', 'Electric', 'Every month · about the 18th', '$95.00'], ['pay', 'money', 'Internet', 'Every month · the 3rd', '$65.00']];
+        for (const x of b) { el('#bills').insertAdjacentHTML('beforeend', row(...x).replace('class="row"', 'class="row newrow"')); await wait(400); }
+        el('#note').style.display = ''; await wait(2200); } },
     ],
   },
   {

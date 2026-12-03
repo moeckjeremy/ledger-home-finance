@@ -39,9 +39,12 @@ const PLACES: Place[] = [
   { id: 'taxes-on', title: 'Tax section', why: 'Switch the US tax estimate on or off', words: 'tax taxes irs off hide country outside united states', go: fold('taxes-on') },
   { id: 'allowance', title: 'Allowances', why: 'A notebook of what you hold for each child', words: 'kids children child allowance pocket money chores jars', go: fold('allowance') },
   { id: 'email', title: 'Summary email', why: 'A short summary sent on the days you choose', words: 'email mail gmail summary weekly daily send inbox recipients', go: fold('email') },
-  { id: 'alerts', title: 'Alerts', why: 'Emails when checking runs low, a bill is due or a budget tips over', words: 'alert alerts notification notifications notify warn warning low balance reminder reminders pay stub statement', go: fold('alerts') },
+  { id: 'alerts', title: 'Email alerts', why: 'Emails when checking runs low, a bill is due or a budget tips over', words: 'alert alerts notification notifications notify warn warning low balance reminder reminders pay stub statement', go: fold('alerts') },
   { id: 'tips', title: 'Feature of the week', why: 'The weekly suggestion in the side menu: switch it off, or bring back the ones you ignored', words: 'tips suggestions highlight feature week hints ignore', go: fold('tips') },
   { id: 'phone-app', title: 'App Preferences', why: 'The iPhone or Mac app\'s auto-lock, notifications, and the widget or menu bar figure', words: 'notifications notify remind reminder bill due banner preferences auto-lock iphone ipad mac menu bar app widget home screen phone ios glance lock face id touch id unlock passcode', go: fold('phone-app') },
+  { id: 'share-someone', title: 'Share with someone', why: 'Let a partner use this Ledger from their own Apple Account', words: 'icloud cloud share sharing partner spouse wife husband family invite invitation someone person apple account together', go: { page: 'connections', at: '[data-go="share-someone"]' } },
+  { id: 'share-devices', title: 'Your other devices', why: 'Use and change this Ledger on your other devices, through iCloud or a shared folder', words: 'icloud cloud apple devices ipad iphone mac sync other device folder server nas shared drive self host', go: { page: 'connections', at: '[data-go="share-devices"]' } },
+  { id: 'share-backups', title: 'Backups', why: 'A locked copy in your own iCloud, or in a folder on a drive of your own', words: 'icloud cloud backup backups back up restore copy folder drive server nas external password file', go: { page: 'connections', at: '[data-go="share-backups"]' } },
   { id: 'ha-sensors', title: 'Home Assistant sensors', why: 'Let automations react to bills, a low balance or budgets', words: 'home assistant sensor sensors automation automations ha', go: fold('ha-sensors') },
   { id: 'ai', title: 'AI recap and logos', why: 'Your Anthropic key, what AI costs, and what has been sent', words: 'ai claude anthropic key api cfo recap logo logos model cost privacy private receipts', go: fold('ai') },
   { id: 'sharper-logos', title: 'Sharper logos', why: 'In AI recap and logos: proper company logos with your own free Logo.dev key', words: 'logo logos icon icons picture brand company logodev sharper better clean', go: { ...fold('ai'), at: '[data-go="sharper-logos"]' } },
@@ -55,6 +58,7 @@ const STARTERS = ['Bank', 'Password', 'Colors', 'Paycheck', 'Email', 'Backup'];
 const there = (p: Place) => {
   const f = p.go.fold ? (Array.isArray(p.go.fold) ? p.go.fold[0] : p.go.fold) : '';
   // An inner section of Appearance or AI is there whenever its parent is.
+  // iCloud backup is only for a Ledger kept inside one of the apps.
   if (p.id.startsWith('look-')) return !!document.querySelector('[data-go="appearance"]');
   return !!document.querySelector(f ? `[data-fold="${f}"]` : p.go.at || 'x-none');
 };

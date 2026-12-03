@@ -4,6 +4,7 @@ import { loanFor, paymentName, nameLoanPayments } from './loans.js';
 import { applyNames } from './names.js';
 import { db, iso, getSetting, setSetting } from './db.js';
 import { saveHoldings } from './holdings.js';
+import { markChanged } from './localmark.js';
 import { findWaiting, settle } from './waiting.js';
 import { gigCategoryFor } from './gig.js';
 import { depositCategoryId, looksLikePay } from './deposits.js';
@@ -152,6 +153,28 @@ export function makeCategorizer() {
 
 const cleanName = (s) => String(s || 'Unknown').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Unknown';
 
+// Which connected accounts each update lists (2026-12-02, the owner: accounts he had removed at SimpleFIN
+// stayed in Ledger for good, and a bank that came back under new ids made twins). STEP ONE ONLY: this
+// records, and nothing acts on it yet. An account the feed lists has `feed_seen` set and its count of
+// misses cleared; one it does not list has `feed_missed` raised and `feed_missed_since` kept from the
+// first miss. A bank that only needs signing in to again is still LISTED (with old figures and a "may need
+// attention" message), so it never counts as missed; and to be safe a miss is not counted for a bank
+// that any message names, nor at all when the update listed no accounts.
+for (const [c, t] of [['feed_seen', 'INTEGER'], ['feed_missed', 'INTEGER NOT NULL DEFAULT 0'], ['feed_missed_since', 'INTEGER']]) {
+  if (!db.prepare('PRAGMA table_info(accounts)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE accounts ADD COLUMN ${c} ${t}`);
+}
+function noteFeed(seen, messages) {
+  if (!seen.size) return;
+  const at = Date.now();
+  const squeeze = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const said = [...messages].map(squeeze).join(' ');
+  for (const a of db.prepare('SELECT id, sfin_id, institution FROM accounts WHERE sfin_id IS NOT NULL').all()) {
+    if (seen.has(a.sfin_id)) db.prepare('UPDATE accounts SET feed_seen = ?, feed_missed = 0, feed_missed_since = NULL WHERE id = ?').run(at, a.id);
+    else if (squeeze(a.institution) && said.includes(squeeze(a.institution))) continue;
+    else db.prepare('UPDATE accounts SET feed_missed = feed_missed + 1, feed_missed_since = COALESCE(feed_missed_since, ?) WHERE id = ?').run(at, a.id);
+  }
+}
+
 /** Remove the sample data the app shipped with, once real accounts arrive. */
 export function removeSampleData() {
   if (getSetting('sample_removed') === '1') return;
@@ -218,6 +241,8 @@ export async function sync() {
       db.prepare('INSERT INTO balance_history (account_id, date, balance) VALUES (?,?,?) ON CONFLICT(account_id, date) DO UPDATE SET balance = excluded.balance')
         .run(row.id, iso(new Date()), balance);
     }
+
+    noteFeed(seenAccounts, messages);
 
     const pending = [];
     const pendingIds = new Set();
@@ -322,6 +347,7 @@ export async function sync() {
 
   const result = { at: Date.now(), added, updated, matched, accounts: seenAccounts.size, newAccounts, messages: [...messages] };
   setSetting('simplefin_last_sync', now);
+  markChanged('auto');   // a Ledger kept in one of the apps: worth saving to iCloud, never worth asking about
   setSetting('simplefin_last_result', JSON.stringify(result));
   return result;
 }
@@ -348,11 +374,30 @@ export function status() {
   // How long the quietest of them has gone, in whole days, for the notice's wording.
   const days = quiet.length ? Math.max(1, Math.floor((now - Math.max(...quiet.map((a) => a.newest))) / DAY)) : 0;
   const failed = getSetting('simplefin_last_error');
+  // The same story bank by bank, for Settings, "Synced accounts" (2026-12-02): each bank is `ok`, wants
+  // signing in to `again`, `failed` (the last update did not go through, which is every bank's), or has
+  // gone `quiet`. An account that is quiet while its bank is fine is `alone`: normal, not a fault.
+  const accounts = db.prepare('SELECT id, name, institution, type, balance, balance_at, feed_seen, feed_missed, feed_missed_since FROM accounts WHERE sfin_id IS NOT NULL ORDER BY institution, name').all();
+  const squeeze = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const banks = [...new Set(accounts.map((x) => x.institution))].map((institution) => {
+    const mine = accounts.filter((x) => x.institution === institution);
+    const newest = Math.max(0, ...mine.map((x) => x.balance_at || 0));
+    const daily = mine.some((x) => x.type === 'checking' || x.type === 'credit');
+    const wants = again.some((n) => { const x = squeeze(n), y = squeeze(institution); return x && y && (x.includes(y) || y.includes(x)); });
+    const gone = newest && mine.some((x) => x.type !== 'insurance') && newest < now - (daily ? 3 : 5) * DAY;
+    return { institution, state: wants ? 'again' : failed ? 'failed' : gone ? 'quiet' : 'ok', days: newest ? Math.floor((now - newest) / DAY) : 0 };
+  });
+  for (const x of accounts) {
+    const bank = banks.find((b) => b.institution === x.institution);
+    x.state = bank.state;
+    x.alone = bank.state === 'ok' && !!x.balance_at && x.balance_at < now - 5 * DAY;
+  }
   return {
+    banks,
     attention: connected() && (again.length || stale.length || failed) ? { again, stale, failed, days } : null,
     connected: connected(), lastResult, lastError: getSetting('simplefin_last_error'),
     sampleData: getSetting('sample_removed') !== '1',
-    accounts: db.prepare('SELECT id, name, institution, type, balance FROM accounts WHERE sfin_id IS NOT NULL ORDER BY institution, name').all(),
+    accounts,
   };
 }
 

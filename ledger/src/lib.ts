@@ -39,7 +39,10 @@ export function useData<T = any>(url: string) {
     let live = true;
     // A different address (another month, say) that has been seen before shows at once too.
     if (keep(url) && seen.has(url)) setData(seen.get(url) as T);
-    api<T>(url).then((d) => { if (keep(url)) seen.set(url, d); if (live) { setData(d); setError(''); } }).catch((e) => live && setError(e.message));
+    // A request that fails outright is asked once more after a moment: a Ledger kept inside one of the apps can be
+    // busy for a second or two (saving itself for iCloud), and without this the page kept showing the old figures.
+    const got = (d: T) => { if (keep(url)) seen.set(url, d); if (live) { setData(d); setError(''); } };
+    api<T>(url).then(got).catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => api<T>(url)).then(got).catch((e) => live && setError(e.message)));
     return () => { live = false; };
   }, [url, tick]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
@@ -90,6 +93,10 @@ export const dayShort = (d: string) => parse(d).toLocaleDateString('en-US', { mo
 export const dayLong = (d: string) => parse(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 // The budget month (server/period.js): the calendar month unless the household moved its start day.
 // A month is still named "2026-11" and means the one that starts in November.
+// The account the household last typed a purchase onto, on any device (0 when it never has).
+let addAccount = 0;
+export function setAddAccount(id?: number) { addAccount = id && id > 0 ? Math.round(id) : 0; }
+export const householdAddAccount = () => addAccount;
 let budgetDay = 1;
 export function setBudgetDay(d?: number) { budgetDay = d && d >= 1 && d <= 28 ? Math.round(d) : 1; }
 export const budgetStartDay = () => budgetDay;

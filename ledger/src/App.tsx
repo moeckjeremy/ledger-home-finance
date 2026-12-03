@@ -1,4 +1,5 @@
 import { WeekTip } from './WeekTip';
+import { NotifyOffer, inPhoneApp, tellApp } from './PhoneApp';
 import { setPage as goPage } from './base';
 import { PayAsk } from './PayAsk';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
@@ -6,11 +7,11 @@ import { teamLogo, teamArt, activeTeam } from './team';
 import { OwedNotice } from './pages/GigPay';
 import { useCallback, useEffect, useRef, useState, useId } from 'react';
 import { flushSync } from 'react-dom';
-import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, periodLong, periodShort } from './lib';
+import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, setAddAccount, periodLong, periodShort } from './lib';
 import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession } from './lib';
 import { HolidayGreeting } from './Greeting';
 import { applyLook, holidays, setHolidays } from './appearance';
-import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck } from './ui';
+import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck, useTap, sure } from './ui';
 import { setFoundLogos, setLogoVersion } from './logos';
 import Dashboard from './pages/Dashboard';
 import Cfo, { CfoSeal } from './pages/Cfo';
@@ -134,6 +135,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
     addEventListener('hashchange', close); addEventListener('keydown', key);
     return () => { removeEventListener('hashchange', close); removeEventListener('keydown', key); };
   }, [open]);
+  const press = useTap(() => setOpen((o) => !o));
   const here = tabs.find((t) => t.id === page);
   const unseen = useUnseenNews().length;
   return (
@@ -153,7 +155,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
           <a href="#cfo" className="pmenu-mid" aria-label="Ask your CFO, your Claude Financial Officer" onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your</span><CfoSeal size={92} /></a>
         </nav>
       )}
-      <button className={`pmenu-btn ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close the menu' : `Menu. You are on ${here?.short || page}`}>
+      <button className={`pmenu-btn ${open ? 'open' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close the menu' : `Menu. You are on ${here?.short || page}`}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
         <span>{open ? 'Close' : 'Menu'}</span>
       </button>
@@ -165,6 +167,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
 function AddButton({ onTransactions }: { onTransactions: boolean }) {
   const team = useTeam();
   const [open, setOpen] = useState(false);
+  const press = useTap(() => setOpen((o) => !o));
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.('.fab-wrap')) setOpen(false); };
@@ -263,7 +266,7 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
         </div>
       )}
       {/* In a team's look the phone's + is the team's logo, with a small + on it (the owner, 2026-11-28). A computer keeps the plain +. */}
-      <button className={`fab ${open ? 'open' : ''} ${team ? 'team' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close' : 'Add a transaction'}>
+      <button className={`fab ${open ? 'open' : ''} ${team ? 'team' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close' : 'Add a transaction'}>
         {team && <img className="fab-team" src={teamLogo()} alt="" />}
         <span>+</span>
       </button>
@@ -430,7 +433,7 @@ export default function App() {
 function Gate() {
   const { data: auth, reload: reloadAuth } = useData('/api/auth/status');
   if (auth) setLogoVersion((auth as any).logoV);
-  if (auth) { setBudgetDay((auth as any).budgetDay); setDashBase((auth as any).dash); }
+  if (auth) { setBudgetDay((auth as any).budgetDay); setDashBase((auth as any).dash); setAddAccount((auth as any).addAccount); }
   // The holidays this household checked: kept for the next start, and the look redrawn if they differ from last time.
   if (auth && typeof (auth as any).holidays === 'string' && (auth as any).holidays !== holidays()) { setHolidays((auth as any).holidays); applyLook(); }   // which day a budget month starts, before any month is named
   if (auth) setCurrency((auth as any).currency);   // before the pages below draw a single amount
@@ -736,6 +739,7 @@ const pageKey = (page: string, view: string) => `${page}/${INSIGHTS.includes(vie
 function ViewOnlyBanner() {
   const { data } = useData('/api/auth/status');
   const v = data?.viewOnly;
+  const [busy, setBusy] = useState(false);
   useEffect(() => { document.documentElement.classList.toggle('view-only', !!v); }, [!!v]);
   useEffect(() => {
     const refused = () => { const el = document.querySelector('.view-only-note'); if (el) { el.scrollIntoView({ block: 'center' }); spot(el); } };
@@ -743,12 +747,67 @@ function ViewOnlyBanner() {
     return () => removeEventListener('ledger-view-only', refused);
   }, []);
   if (!v) return null;
-  const when = v.at ? new Date(v.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const at = v.at ? new Date(v.at) : null;
+  const today = !!at && at.toDateString() === new Date().toDateString();
+  const when = at ? at.toLocaleString('en-US', today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const from = v.from || 'your other device';
+  // The app fetches the newest copy and reloads the page, which ends the spin; the timer is for when it can't.
+  const refresh = () => { setBusy(true); setTimeout(() => setBusy(false), 8000); tellApp({ type: 'catch-up' }); };
   return (
-    <div className="view-only-note" data-go="view-only">
-      <b>View only</b><span> · {from}{when ? `, as of ${when}` : ''}</span>
-      <Tuck q="What this means">A copy to look at. This is the Ledger kept on {from}. Changes are made there; this copy refreshes each time the app is opened here, from the latest backup {from} has made.</Tuck>
+    <div className="view-only-note" data-go="view-only" title={`A copy to look at. This is the Ledger kept on ${from}. Changes are made there.`}>
+      <span><b>Viewing</b>{when ? ` · as of ${when}` : ''}</span>
+      {inPhoneApp() && <button type="button" className={`view-only-refresh${busy ? ' busy' : ''}`} aria-label="Refresh from iCloud" title="Refresh" disabled={busy} onClick={refresh}>↻</button>}
+    </div>
+  );
+}
+
+/** On a device that shares its Ledger with the household's other devices through iCloud: a small marker, only when
+ *  this device may not be up to date (iCloud couldn't be reached, or a change here hasn't gone up yet). The app
+ *  says which; nothing shows when all is well. */
+function ShareNote() {
+  const read = () => (window as any).ledgerApp?.share as { state: string; at: number } | undefined;
+  // "A change wasn't kept" stays until the person has read what to do: the app's next look would otherwise clear it.
+  const kept = () => { try { return sessionStorage.getItem('ledger-share-dropped') != null; } catch { return false; } };
+  // What wasn't kept, in words, when Ledger could tell ("the $42.10 purchase at Kroger you added at 3:12 PM").
+  const names = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem('ledger-share-dropped') || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []; } catch { return []; } };
+  const [s, setS] = useState(read);
+  const [dropped, setDropped] = useState(kept);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const on = () => {
+      const now = read();
+      if (now?.state === 'dropped') { try { sessionStorage.setItem('ledger-share-dropped', JSON.stringify([...names(), ...(Array.isArray((now as any).what) ? (now as any).what : [])])); } catch { /* shown for now anyway */ } setDropped(true); }
+      setS(now); setBusy(false);
+    };
+    addEventListener('ledger-share', on); return () => removeEventListener('ledger-share', on);
+  }, []);
+  if (!inPhoneApp()) return null;
+  if (dropped) {
+    const explain = async () => {
+      const what = [...new Set(names())];
+      const why = "Another of your devices saved first, and Ledger couldn't add this on top of it.";
+      await sure(what.length === 1 ? `One change you made on this device wasn't kept: ${what[0]}. ${why} Please enter it again.`
+        : what.length > 1 ? `${what.length} changes you made on this device weren't kept: ${what.join('; ')}. ${why} Please enter them again.`
+        : `One change you made on this device wasn't kept. ${why} Look over your latest entries and enter it again.`, { yes: 'Got it' });
+      try { sessionStorage.removeItem('ledger-share-dropped'); } catch { /* nothing kept */ }
+      setDropped(false);
+    };
+    return (
+      <div className="view-only-note share-note">
+        <span><b>{new Set(names()).size > 1 ? `${new Set(names()).size} changes weren't kept` : "One change wasn't kept"}</b></span>
+        <button type="button" className="share-what" onClick={explain}>What to do</button>
+      </div>
+    );
+  }
+  if (!s || s.state === 'ok' || s.state === 'dropped') return null;
+  const at = s.at ? new Date(s.at) : null;
+  const today = !!at && at.toDateString() === new Date().toDateString();
+  const when = at ? at.toLocaleString('en-US', today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const refresh = () => { setBusy(true); setTimeout(() => setBusy(false), 8000); tellApp({ type: 'catch-up' }); };
+  return (
+    <div className="view-only-note share-note" title={s.state === 'offline' ? "This device couldn't reach iCloud, so another device may have changes it hasn't seen." : "A change made here hasn't been saved to iCloud yet."}>
+      <span><b>{s.state === 'offline' ? 'Not up to date' : 'Not saved yet'}</b>{when ? ` · as of ${when}` : ''}</span>
+      <button type="button" className={`view-only-refresh${busy ? ' busy' : ''}`} aria-label="Try iCloud again" title="Try again" disabled={busy} onClick={refresh}>↻</button>
     </div>
   );
 }
@@ -907,12 +966,12 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       </nav>
 
       <main className="main" data-page={page}>
-        <ViewOnlyBanner />
         <DemoBanner />
         {page !== 'dashboard' && <BankAttention a={bank?.attention} slim />}
         {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
         <NoticeStack>
           {page === 'dashboard' && <BankAttention a={bank?.attention} />}
+          {page === 'dashboard' && <NotifyOffer />}
           {page === 'dashboard' && <StubReminder r={stubs?.remind} />}
           {page === 'dashboard' && <StatementReminder due={stmts?.due} />}
           {page === 'dashboard' && <OwedNotice />}
@@ -931,6 +990,8 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
           </h1>
           {page === 'dashboard' && !narrow && <TeamName />}
           <div className="topbar-right">
+            {!narrow && <ViewOnlyBanner />}
+            {!narrow && <ShareNote />}
             {usesMonth && months && months.length > 0 && (
               <select className="month" value={active} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
                 {months.map((m) => (
@@ -944,6 +1005,8 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             )}
           </div>
         </header>
+        {narrow && <ViewOnlyBanner />}
+        {narrow && <ShareNote />}
         <div className="page" key={pageKey(page, view)}>
         {page === 'cfo' ? (
           <Cfo />

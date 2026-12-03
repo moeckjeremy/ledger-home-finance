@@ -78,6 +78,7 @@ export const GUIDE_PLACES: Record<string, Go> = {
   account: { page: 'accounts', at: '[data-go="add-by-hand"]' },
   cfo: { open: 'cfo', at: '.cfo-ask, .cfo-panel .empty, .cfo-panel-head' },
   ai: GO.ai,
+  'head-start': GO.importFile,
   'apple-pay': { page: 'connections', fold: 'applepay' },
 };
 

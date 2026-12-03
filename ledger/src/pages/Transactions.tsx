@@ -6,7 +6,7 @@ import { EmojiPick } from '../icons';
 import { CatIcon } from '../icons';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff, budgetStartDay, periodLong } from '../lib';
+import { api, cents, dayLong, dayShort, useData, useGig, useOwners, handoff, budgetStartDay, periodLong, householdAddAccount } from '../lib';
 import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck, sure, More, Empty, openIn } from '../ui';
 import type { SheetItem } from '../ui';
 import { GuideLink, showGuide } from '../GuideLink';
@@ -41,7 +41,8 @@ function AddForm({ cats, accounts, onAdded, onClose, onNewCategory, start = 'out
   // Start on the account used last time, so a debit card purchase is two fields and a tap.
   let last = '';
   try { last = localStorage.getItem(LAST_ACCOUNT) ?? ''; } catch { /* private window */ }
-  const cash = accounts.find((a) => String(a.id) === last) ?? accounts.find((a) => a.type === 'cash') ?? accounts[0];
+  // This device's own last account first; on a device that has never added one, the household's; then Cash.
+  const cash = accounts.find((a) => String(a.id) === last) ?? accounts.find((a) => a.id === householdAddAccount()) ?? accounts.find((a) => a.type === 'cash') ?? accounts[0];
   const [dup, setDup] = useState(false);
   const [f, setF] = useState({ date: todayIso(), merchant: '', amount: '', category_id: start === 'in' ? firstIn() : firstOf('expense'), account_id: String(cash?.id ?? ''), notes: '' });
   const [err, setErr] = useState('');

@@ -89,7 +89,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const C = { bg: '#12151b', card: '#1b2029', line: '#2a313d', ink: '#eef1f5', ink2: '#a7b0bd', ink3: '#8d97a5', accent: '#4a93ea', good: '#3ecf8e', bad: '#f0736a', warn: '#e8b34b' };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-const card = (inner) => `<tr><td style="padding:0 0 10px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:14px;"><tr><td style="padding:14px 16px;font-family:${FONT};font-size:14px;line-height:1.5;color:${C.ink};">${inner}</td></tr></table></td></tr>`;
+const WARN = '#E0A13A';
+const card = (inner, edge = false) => `<tr><td style="padding:0 0 10px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:14px;${edge ? `border-left:3px solid ${WARN};` : ''}"><tr><td style="padding:14px 16px;font-family:${FONT};font-size:14px;line-height:1.5;color:${C.ink};">${inner}</td></tr></table></td></tr>`;
 const heading = (text) => `<div style="font-weight:600;margin:0 0 6px 0;">${esc(text)}</div>`;
 const line = (left, right, { last = false, color = C.ink } = {}) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:5px 0;${last ? '' : `border-bottom:1px solid ${C.line};`}font-family:${FONT};font-size:14px;color:${C.ink};">${left}</td><td align="right" style="padding:5px 0;${last ? '' : `border-bottom:1px solid ${C.line};`}font-family:${FONT};font-size:14px;color:${color};white-space:nowrap;">${right}</td></tr></table>`;
@@ -221,13 +222,20 @@ const GOOGLE_G = new URL('./google-g.png', import.meta.url).pathname;
  *   { button: { label, url } }                 { code: 'ABCD-EFGH', label: 'Your setup code' }
  *   { note: 'small gray print' }                 { heading: 'A section title' }
  *   { or: true }   a line with OR in the middle, between two options
+ *   { alert: { title, text, warn } }   one alert: an optional title, its sentence with money figures in bold, and an amber left edge when `warn`
+ * `edge: true` puts that amber edge on the whole card (a single alert that warrants it).
  *   { option: { title, logo, tag, intro, steps: [...] } }   (logo: 'google' puts Google's G after the title)   a boxed choice with its own numbered steps (tag is a small badge)
  * Text is escaped here, so callers pass plain words. The plain-text version is still sent alongside.
  */
-export function letterHtml({ title, greeting, parts = [], foot = '' }) {
+export function letterHtml({ title, greeting, parts = [], foot = '', edge = false }) {
   const p = (t, color = C.ink) => `<div style="margin:0 0 10px 0;color:${color};">${esc(t).replace(/\n/g, '<br>')}</div>`;
   const block = (b) => {
     if (b.p) return p(b.p);
+    if (b.alert) {
+      const money = esc(b.alert.text).replace(/(-?[$€£¥₹₩₪]\s?\d[\d.,]*\d|-?[$€£¥₹₩₪]\s?\d|\d[\d.,]*\s?[€£¥₹₩₪])/g, '<b>$1</b>');
+      return `<div style="margin:14px 0 4px 0;padding:12px 0 0 0;border-top:1px solid ${C.line};"><div style="${b.alert.warn ? `border-left:3px solid ${WARN};padding-left:11px;` : ''}">${b.alert.title ? `<div style="margin:0 0 5px 0;font-size:15px;font-weight:600;color:${C.ink};">${esc(b.alert.title)}</div>` : ''}<div style="color:${C.ink};">${money}</div></div></div>`;
+    }
+    if (b.sum) return `<div style="margin:0 0 6px 0;color:${C.ink};">${esc(b.sum).replace(/(-?[$€£¥₹₩₪]\s?\d[\d.,]*\d|-?[$€£¥₹₩₪]\s?\d|\d[\d.,]*\s?[€£¥₹₩₪])/g, '<b>$1</b>')}</div>`;
     if (b.note) return `<div style="margin:0 0 10px 0;color:${C.ink3};font-size:12.5px;">${esc(b.note)}</div>`;
     if (b.or) return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px 0;"><tr><td style="border-bottom:1px solid ${C.line};font-size:0;line-height:0;" height="9">&nbsp;</td><td width="54" rowspan="2" align="center" style="font-family:${FONT};font-size:13px;font-weight:700;letter-spacing:1.5px;color:${C.ink2};">OR</td><td style="border-bottom:1px solid ${C.line};font-size:0;line-height:0;" height="9">&nbsp;</td></tr><tr><td height="9" style="font-size:0;line-height:0;">&nbsp;</td><td height="9" style="font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
     if (b.heading) return `<div style="margin:16px 0 10px 0;padding-top:14px;border-top:1px solid ${C.line};font-size:15px;font-weight:600;color:${C.ink};">${esc(b.heading)}</div>`;
@@ -251,7 +259,7 @@ ${o.intro ? `<div style="margin:0 0 9px 0;font-size:13px;line-height:1.45;color:
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};"><tr><td align="center" style="padding:22px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:500px;">
 <tr><td style="padding:0 0 16px 0;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td>${mark()}</td><td style="padding-left:10px;font-family:${FONT};"><div style="font-size:16px;font-weight:600;color:${C.ink};">Ledger</div><div style="font-size:12px;color:${C.ink3};">${esc(title)}</div></td></tr></table></td></tr>
-${card(`${greeting ? `<div style="font-size:17px;font-weight:600;margin:0 0 10px 0;">${esc(greeting)}</div>` : ''}${parts.map(block).join('')}`)}
+${card(`${greeting ? `<div style="font-size:17px;font-weight:600;margin:0 0 10px 0;">${esc(greeting)}</div>` : ''}${parts.map(block).join('')}`, edge)}
 ${foot ? `<tr><td align="center" style="padding:8px 0 0 0;font-family:${FONT};font-size:12px;color:${C.ink3};">${esc(foot)}</td></tr>` : ''}
 </table></td></tr></table></body></html>`;
 }

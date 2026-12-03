@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.5
+
+- If you forget the password on a self-hosted copy: `docker exec -it ledger node server/reset-password.js --yes` on the machine that runs it clears the password and signs every device out, touching nothing else. Then set a new one in Settings.
+- Settings, AI: a line beside the model menu on which model suits what.
+
+- The apps' Settings rows and guide wording know about sharing one Ledger through a shared folder (an app feature; nothing changes for a Ledger on a server).
+
+- The first time a device adds a purchase, the form starts on the account the household used last, on any device, where it used to start on Cash.
+- In the iPhone, iPad and Mac apps the backup screen is now "Backups", and a change that could not be kept when two devices saved at once says what to do.
+- Faster pages: the checking forecast, recurring bills and the tax estimate are worked out once after each change, not again for every card that needs them.
+- A Ledger kept inside one of the apps notes when a person changed it and when a bank update did, so the app can save it to the household's own iCloud for their other devices. Nothing changes on any other kind of copy.
+- Inside the iPhone, iPad and Mac apps, searching Settings for "iCloud" finds iCloud Backup. A device that only shows another device's Ledger takes a newer copy in without the app being closed.
+- On a phone, the Menu and + buttons and the choices inside them act when the finger lifts, so they respond on the first press even when the phone withholds the click.
+- On a phone, the Menu and + buttons no longer vanish on a page whose first box takes the focus by itself (Settings, where no password is set). They step aside only while the keyboard is really up.
+- Inside the iPhone, iPad and Mac app, this device's own notices are easier to find: Settings, "Notifications" starts with "Notifications on this iPhone" (or iPad, or Mac) with its own switch, and the dashboard offers them once. The email rows beneath are now named for what they are ("Email alerts").
+- Settings, "Synced accounts" shows how each bank's connection is doing. Accounts sit under their bank, with a green light and "Up to date", or an amber edge saying what is wrong (needs you to sign in again, the last update didn't go through, no new figures in days) with "Reconnect at SimpleFIN". Each account shows when it was last updated. On the Accounts page an affected account carries a small amber light that leads there.
+- Alert emails (a bill due tomorrow, checking running low, a category over budget, a dropped bank) are laid out like the summary email, in the same dark card with the Ledger mark, in place of plain text. The plain words are still sent alongside for mail programs that want them.
+
 ## 0.2.4
 
 - A bank connection that has dropped is said louder. The notice now shows as one slim line at the top of every page, not only on the Dashboard, so figures that have quietly stopped are never mistaken for current ones.
