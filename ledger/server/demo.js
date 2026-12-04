@@ -48,7 +48,7 @@ const ALLOWED = [
 // Reading these would reach another site or hand over something the demo shouldn't.
 // Each ends at a slash or the end, so "/repo" does not also catch "/reports" (it did for a day: the demo's
 // Reports page was refused).
-const NO_READ = [/^\/team\/site(\/|$)/, /^\/gig\/pay(\/|$)/, /^\/repo(\/|$)/, /^\/fly(\/|$)/, /^\/tax\/docs(\/|$)/];
+const NO_READ = [/^\/team\/site(\/|$)/, /^\/gig\/pay(\/|$)/, /^\/repo(\/|$)/, /^\/fly(\/|$)/, /^\/tax\/docs(\/|$)/, /^\/export\/ledger(\/|$)/];
 
 let changes = 0, firstChange = 0;
 // Visits, for whoever runs the demo (2026-11-27). A visit is the page itself being opened from an address

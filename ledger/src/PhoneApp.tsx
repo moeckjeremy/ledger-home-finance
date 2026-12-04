@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cents, useData } from './lib';
-import { Fold, Tuck } from './ui';
+import { Fold, Tuck, sure, Modal } from './ui';
+import { setPage, at } from './base';
 
 /**
  * Settings, "App Preferences" (was "iPhone app" / "Mac app" until 2026-11-29): the lock and the home-screen widget's switch.
@@ -15,8 +16,13 @@ import { Fold, Tuck } from './ui';
  * switch asks the app to change it (`{ type: 'lock', on }`; switching off asks for Face ID first), and
  * the app answers with `ledger-app-changed`. Nothing about the lock is kept by Ledger itself.
  */
-type Bridge = { tap?: { on: boolean; pending: number; last?: string }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
+type Bridge = { move?: boolean; tap?: { on: boolean; pending: number; last?: string }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
 const bridge = (): Bridge | null => (window as any).ledgerApp || null;
+/** Signing in with Face ID, inside the apps, to a Ledger that has a password: what the app says about this device. */
+export const appSignIn = (): { can: boolean; kept: boolean; method: string } | null => (bridge() as any)?.signIn ?? null;
+// The password just typed at sign-in, held in memory only until the offer to keep it is answered. Never stored by the page.
+let typed = '';
+export const justTyped = (set?: string) => { if (set !== undefined) typed = set; return typed; };
 /** Say something to the app these pages are shown in (nothing happens in a browser). */
 export const tellApp = (message: Record<string, unknown>) => tell(message);
 /** What the iPhone app says about purchases it is holding for Ledger. */
@@ -66,6 +72,7 @@ export function useDeviceNotify() {
   return { there: inPhoneApp() && !!n, ready: !!data, on: !!n?.on && hasKey, allowed: n?.allowed !== false, asking, err, set };
 }
 
+const KINDS: [string, string][] = [['bill', 'A bill coming out tomorrow'], ['bank', 'A bank that stops updating'], ['low', 'Checking forecast to run low'], ['over', 'A category going over budget']];
 const NOTICES = 'A bill coming out tomorrow, a bank that stops updating, checking forecast to run low, or a category going over budget.';
 
 /** Settings, "Notifications", first row, inside the apps only: this device's notices, with their own switch like the email rows have. */
@@ -73,13 +80,28 @@ export function DeviceNotify() {
   const d = useDeviceNotify();
   if (!d.there) return null;
   const mac = inMacApp();
+  const n = bridge()?.notify as { off?: string[]; hour?: number } | null | undefined;
   return (
     <Fold id="device-notify" go="device-notify-row" title={`Notifications on this ${deviceWord()}`}
       note={d.on ? 'On: bills due tomorrow, a dropped bank, checking running low, a category over budget' : !d.allowed ? `Off. Allow notifications for Ledger in the ${deviceWord()}'s Settings` : 'Off. Switch on to be told on this device, without email'}
       toggle={{ on: d.on, label: `Notifications on this ${deviceWord()}`, disabled: d.asking || !d.ready, set: d.set }}>
       <div className="device-notify">
-        <p className="sub first">{NOTICES} They show names and dates, never amounts, since a notification can be read on a locked screen. A tap on one opens the page it is about.</p>
-        <p className="sub">The {deviceWord()} makes them itself from a short list it asks your own Ledger for. Nothing is pushed from anywhere, and nothing goes to Apple or anyone else. {mac ? 'The Mac app checks every half hour while it is running.' : 'Bills are set ahead of time; the others arrive the next time the app is opened or iOS lets it check.'}</p>
+        {d.on && n?.off && (
+          <div className="notify-kinds" data-go="notify-kinds">
+            <span className="label">Tell me about</span>
+            {KINDS.map(([id, label]) => (
+              <label className="check" key={id}><input type="checkbox" checked={!n.off!.includes(id)} onChange={(e) => tell({ type: 'notify-set', kind: id, on: e.target.checked })} /> <span>{label}</span></label>
+            ))}
+            <label className="check"><input type="checkbox" checked={(n as any).badge !== false} onChange={(e) => tell({ type: 'notify-set', badge: e.target.checked })} /> <span>Show a number on the app's icon when something needs fixing</span></label>
+            <label className="field notify-hour"><span>Tell me about a bill the day before, at</span>
+              <select value={n.hour ?? 9} onChange={(e) => tell({ type: 'notify-set', hour: Number(e.target.value) })}>
+                {[6, 7, 8, 9, 10, 12, 15, 17, 18, 19, 20].map((h) => <option key={h} value={h}>{h === 12 ? '12 noon' : h < 12 ? `${h} in the morning` : `${h - 12} in the ${h < 17 ? 'afternoon' : 'evening'}`}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+        <p className="sub first">{NOTICES} They show names and dates, never amounts, and nothing goes to Apple or anyone else.</p>
+        <Tuck q="How they are made">The {deviceWord()} makes them itself from a short list it asks your own Ledger for; nothing is pushed from anywhere. {mac ? 'The Mac app checks every half hour while it is running.' : 'Bills are set ahead of time; the others arrive the next time the app is opened or iOS lets it check.'} Amounts are left out because a notification can be read on a locked screen. A tap on one opens the page it is about.</Tuck>
         {!d.allowed && <p className="sub over">Notifications for Ledger are switched off in this device's own settings. Allow them there, then switch this on again.</p>}
         {d.err && <p className="error">{d.err}</p>}
       </div>
@@ -231,6 +253,32 @@ export function PhoneApp() {
           ))}
         </div>
       )}
+      {here && appSignIn()?.kept && (
+        <div className="phone-lock" data-go="kept-password">
+          <label className="check"><input type="checkbox" checked onChange={async () => { if (await sure(`Forget the password on this ${deviceWord()}? You'll type it the next time you sign in.`)) tell({ type: 'forget-password' }); }} /> <span><b>Sign in with {appSignIn()!.method}</b></span></label>
+          <p className="sub">Your password is kept on this {deviceWord()} only, behind {appSignIn()!.method}.</p>
+        </div>
+      )}
+      {here && (bridge() as any)?.access && (bridge() as any).access.state !== 'checking' && (() => {
+        const a = (bridge() as any).access as { state: string; days?: number };
+        return (
+          <div className="phone-access" data-go="phone-access">
+            <b>{a.state === 'unlocked' ? 'Ledger is unlocked' : a.state === 'fresh' ? 'Your free trial hasn\'t started' : a.state === 'expired' ? 'Your free trial has ended' : `Free trial: ${(a.days ?? 0) <= 0 ? 'ends today' : `${a.days} ${a.days === 1 ? 'day' : 'days'} left`}`}</b>
+            <p className="sub">{a.state === 'unlocked'
+              ? 'Bought once, for every device on your Apple Account. Thank you.'
+              : a.state === 'expired'
+                ? 'Your Ledger is safe, and still here to see and download. Unlock it to keep adding and changing things.'
+                : 'Everything works during the trial. Unlocking is a one-time purchase, with no subscription.'}</p>
+            {a.state !== 'unlocked' && (
+              <div className="add-actions">
+                <button type="button" className={a.state === 'expired' || a.state === 'fresh' ? 'primary' : undefined} onClick={() => tellApp({ type: 'unlock' })}>{a.state === 'fresh' ? 'Start free trial' : 'Unlock Ledger'}</button>
+                <button type="button" onClick={() => tellApp({ type: 'unlock', restore: true })}>Restore a purchase</button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+      {here && (bridge() as any)?.version && <AboutApp />}
     </div>
   );
 }
@@ -240,6 +288,51 @@ export function PhoneApp() {
  *  what is inside before they are opened (his ask after sharing with his wife, 2026-12-02: the rest of Settings is
  *  "very well described… without guessing too much"). Each opens the app's Backups window at that part; what each
  *  row says is on comes from the app (`ledgerApp.backup`). */
+/**
+ * Inside the apps, for a Ledger on a server: move it onto this device with one button. The page asks its server
+ * for the whole Ledger, locked with a one-time password made here and never shown, and hands it to the app.
+ * Only when the app says it is safely in place is this copy marked as moved, and the app opens its own.
+ */
+export const canMoveHere = () => !!bridge()?.move;
+export function MoveHere({ hosted }: { hosted: boolean }) {
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const device = deviceWord();
+  if (!canMoveHere()) return null;
+  const go = async () => {
+    setErr('');
+    if (!(await sure(`Move this Ledger onto this ${device}? The server copy stays but stops updating from the bank. Everything comes with it, including your bank connection.`))) return;
+    try {
+      setBusy('Fetching your Ledger…');
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const password = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      const made = await api('/api/export/ledger', { method: 'POST', body: { password, connections: true, forApp: true } });
+      const file = new Uint8Array(await (await fetch(at(`/api/export/ledger?token=${made.token}`))).arrayBuffer());
+      let text = '';
+      for (let i = 0; i < file.length; i += 0x8000) text += String.fromCharCode(...file.subarray(i, i + 0x8000));
+      setBusy(`Saving it on this ${device}…`);
+      const placed = await new Promise<{ ok: boolean; problem: string }>((done) => {
+        const heard = (e: Event) => { removeEventListener('ledger-move-placed', heard); done((e as CustomEvent).detail); };
+        addEventListener('ledger-move-placed', heard);
+        setTimeout(() => { removeEventListener('ledger-move-placed', heard); done({ ok: false, problem: `This ${device} didn't answer. Nothing was changed.` }); }, 60000);
+        tellApp({ type: 'move-here', data: btoa(text), password });
+      });
+      if (!placed.ok) throw new Error(placed.problem);
+      await api('/api/moved', { method: 'POST', body: { on: true } });
+      setBusy('Opening it…');
+      tellApp({ type: 'move-open' });
+    } catch (e: any) { setBusy(''); setErr(e.message || 'That didn\'t work. Nothing was changed.'); }
+  };
+  return (
+    <div className="move-here" data-go="move-here">
+      <p className="sub first">Your Ledger will live on this {device}. It works anywhere, can back up to your own iCloud, and can be used on your other Apple devices.</p>
+      <p className="sub">{hosted ? `Two things don't come along: AI paid for by your host (you can add your own key), and Ledger's emails. Notifications on this ${device} replace the emails.` : `One thing doesn't come along: Ledger's emails. Notifications on this ${device} replace them.`}</p>
+      <div className="add-actions"><button type="button" className="primary" disabled={!!busy} onClick={go}>{busy || `Move it to this ${device}`}</button></div>
+      {err && <p className="error" role="alert">{err}</p>}
+    </div>
+  );
+}
+
 export function SharingRows() {
   const read = () => ({ ...((window as any).ledgerApp?.backup || {}) }) as { icloud?: boolean; folder?: boolean; sharing?: boolean; guest?: boolean; following?: boolean; people?: { name: string; canChange: boolean; joined: boolean }[]; last?: number; folderLast?: number; folderName?: string; from?: string };
   const [b, setB] = useState(read);
@@ -275,5 +368,35 @@ export function SharingRows() {
       {row('share-devices', 'icloud', 'Your other devices', devicesNote, mark(<><rect x="3" y="5" width="13" height="9.5" rx="1.5" /><path d="M1.5 18h16" /><rect x="17" y="8.5" width="5.5" height="11" rx="1.4" /><path d="M19 17.5h1.5" /></>))}
       {row('share-someone', 'share', 'Share with someone', shareNote, mark(<><circle cx="9" cy="8" r="3.2" /><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><circle cx="16.5" cy="9" r="2.6" /><path d="M16 14.2c2.9.1 5 2 5 5.3" /></>))}
     </>
+  );
+}
+
+/** What any app is expected to say about itself: its version, where privacy is explained, how to report a
+ *  problem, and what it is built with. Shown inside the apps, at the foot of App Preferences. */
+const BUILT_WITH: [string, string][] = [
+  ['React and React DOM', 'MIT'], ['Recharts', 'MIT'], ['Express', 'MIT'], ['Nodemailer', 'MIT-0'], ['pdf-lib', 'MIT'], ['PDFKit', 'MIT'],
+  ['SimpleWebAuthn', 'MIT'], ['Anthropic SDK', 'Apache 2.0'], ['Node.js', 'MIT'], ['nodejs-mobile (the engine on iPhone and iPad)', 'MIT'], ['sql.js and SQLite', 'MIT, public domain'],
+  ['Holiday lettering: Berkshire Swash, Fredoka, Creepster, Limelight, Lobster, Bungee, Suez One, Yatra One, Righteous, Bowlby One, Amiri, Pacifico, Ma Shan Zheng', 'SIL Open Font License'],
+  ['Holiday lettering: Irish Grover, Chewy', 'Apache 2.0'], ['State outlines from the U.S. Census Bureau, by way of us-atlas', 'public domain, ISC'],
+];
+function AboutApp() {
+  const app = bridge() as any;
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="about-app" data-go="app-version">
+      <small className="app-version">Ledger app {app.version}{app.build ? ` (build ${app.build})` : ''}</small>
+      <div className="about-app-links">
+        <button type="button" className="link" onClick={() => setPage('#about/privacy')}>Privacy</button>
+        <button type="button" className="link" onClick={() => setPage('#about/ask')}>Report a problem</button>
+        <button type="button" className="link" onClick={() => setOpen(true)}>Licenses</button>
+      </div>
+      {open && (
+        <Modal title="Licenses" onClose={() => setOpen(false)}>
+          <p className="sub first">Ledger's own code is open, under the Apache License 2.0. It is built with the work of others, each under its own license.</p>
+          <ul className="about-app-list">{BUILT_WITH.map(([name, license]) => <li key={name}><span>{name}</span><small>{license}</small></li>)}</ul>
+          <div className="add-actions"><button className="primary" onClick={() => setOpen(false)}>Done</button></div>
+        </Modal>
+      )}
+    </div>
   );
 }

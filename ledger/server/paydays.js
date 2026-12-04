@@ -115,7 +115,7 @@ async function readCalendar(mediaType, data) {
   let response;
   try {
     response = await client.messages.create({
-      model: model(), max_tokens: 8000, system: SYSTEM, tools: [TOOL],
+      model: model('paydays'), max_tokens: 8000, system: SYSTEM, tools: [TOOL],
       messages: [{ role: 'user', content: [file, { type: 'text', text: `Today is ${iso(new Date())}. Record the pay dates on this payroll calendar.` }] }],
     });
   } catch (e) {

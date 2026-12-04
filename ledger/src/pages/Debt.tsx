@@ -140,7 +140,7 @@ function Forgiveness({ d, save }: { d: any; save: (id: number, key: string) => (
         </div>
       </div>
       <label className="hint-every"><input type="checkbox" checked={!!d.min_only} onChange={(e) => save(d.id, 'min_only')(e.target.checked as any)} /> I'm working toward forgiveness: pay only the regular payment on this loan and leave it out of the payoff order</label>
-      <small>With this on, the payoff plan never sends spare money here, since paying down a balance that will be forgiven is money wasted. Leave it off if you plan to pay the loan off yourself.</small>
+      <small>On: spare money goes to your other debts first. Leave it off if you plan to pay this loan off yourself.</small>
     </div>
   );
 }
@@ -382,7 +382,7 @@ export default function Debt() {
                         <>
                           <b>{d.planMonths ? `${monthsFromNow(d.planMonths)} · ${duration(d.planMonths)}` : 'Payment too low to finish'}</b>
                           {d.planMonths && d.minMonths && d.planMonths < (d.standing?.months ?? d.minMonths) && (
-                            <small>That is with the payoff plan: when its turn comes, any extra money and what you were paying on the debts cleared before it go here too. If that money goes elsewhere, use the dates below.</small>
+                            <small>With the payoff plan. If spare money goes elsewhere, see the dates below.</small>
                           )}
                           <small>{d.minMonths ? `${d.type === 'mortgage' ? 'Regular payment only' : 'Minimums only'}: ${monthsFromNow(d.minMonths)}` : "Minimums only: never, the payment doesn't cover the interest"}</small>
                           {d.standing && d.standing.months != null && (

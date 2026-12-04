@@ -71,7 +71,7 @@ async function ask(names) {
   let response;
   try {
     response = await client.messages.create({
-      model: model(),
+      model: model('logos'),
       max_tokens: 8000,
       system: SYSTEM.replace('{WHERE}', homeState()),
       tools: [TOOL],
@@ -186,7 +186,7 @@ export function installLogoFinder(app) {
     let response;
     try {
       response = await new Anthropic({ apiKey: apiKey(), timeout: 90_000, maxRetries: 1 }).messages.create({
-        model: model(), max_tokens: 6000, system: DRAW_SYSTEM, tools: [DRAW_TOOL],
+        model: model('icon'), max_tokens: 6000, system: DRAW_SYSTEM, tools: [DRAW_TOOL],
         messages: [{ role: 'user', content: `The transaction is named: ${merchant || '(not given)'}\nWhat the icon should show: ${want}\nDraw the icon.` }],
       });
     } catch (e) {

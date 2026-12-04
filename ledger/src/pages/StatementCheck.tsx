@@ -12,7 +12,7 @@ const WHY: Record<string, string> = {
   extra: 'In Ledger, and exactly the difference. Is it on the statement?',
   outside: 'Dated just outside these days in Ledger. If the statement lists it, that is the difference, and nothing is wrong.',
   waiting: 'Still waiting for the bank in Ledger, so it was not counted. If the statement lists it, that is the difference.',
-  flipped: 'Typed the wrong way round? Money in entered as money out, or the reverse, leaves a difference of twice the amount.',
+  flipped: 'Typed the wrong way around? Money in entered as money out, or the reverse, leaves a difference of twice the amount.',
   swapped: 'The difference divides evenly by 9, which is what two swapped digits leave (54.00 typed for 45.00). These are the amounts you typed yourself:',
 };
 

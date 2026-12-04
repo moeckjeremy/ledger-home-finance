@@ -15,7 +15,7 @@ import { db, iso, getSetting, setSetting, tzGiven, validZone, once } from './db.
 import { WAITING_DAYS } from './waiting.js';
 import { estimateTax, TAX_YEAR } from './tax.js';
 import { stateChosen, stateList, stateOf, STATES } from './states.js';
-import { installAuth, passwordSet, claimed } from './auth.js';
+import { installAuth, passwordSet, claimed, sessionOf } from './auth.js';
 import * as simplefin from './simplefin.js';
 import * as importer from './importer.js';
 import { cleanPayLink, getRecurrings, installRecurring, nextDue, inMonth } from './recurring.js';
@@ -35,6 +35,8 @@ import { installVipkid } from './vipkid.js';
 import { gig, extraGigs, installGig } from './gig.js';
 import { installDeposits } from './deposits.js';
 import { installRules } from './rules.js';
+import { installWholeLedger } from './wholeledger.js';
+import { installMadeUp } from './madeup.js';
 import { installTaxPack } from './taxpack.js';
 import { installReceipts, dropReceipt } from './receipts.js';
 import { installAlerts } from './alerts.js';
@@ -1327,6 +1329,8 @@ installVipkid(app);
 installGig(app);
 installGigPay(app);
 installRules(app);
+installMadeUp(app);   // a look around with made-up figures, inside the apps only
+installWholeLedger(app, { firstSignIn: (req) => (sessionOf(req)?.person || 0) === 0 });   // the whole Ledger as one file, and bringing one in
 installDeposits(app);
 installReceipts(app);
 installAlerts(app);
@@ -1470,7 +1474,10 @@ if (process.env.NODE_ENV === 'production') {
   // It says nothing about the household, so it needs no sign-in.
   const page = path.join(root, 'dist', 'index.html');
   const build = crypto.createHash('sha1').update(fs.readFileSync(page)).digest('hex').slice(0, 12);
-  app.get('/version.json', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build }); });
+  // `app` says how far this Ledger goes for the iPhone, iPad and Mac apps (1: the widget's figures; 2: device
+  // notifications and held Apple Pay purchases). Raise it when the apps come to need something new from a server.
+  const appLevel = Number.isInteger(Number(process.env.LEDGER_APP_LEVEL)) && process.env.LEDGER_APP_LEVEL !== undefined ? Number(process.env.LEDGER_APP_LEVEL) : 2;
+  app.get('/version.json', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build, app: appLevel }); });
   // The page itself is always checked with the server, so a reload really gets the new one;
   // its scripts and styles have the build in their names and can be kept.
   const fresh = (res) => res.setHeader('Cache-Control', 'no-cache');

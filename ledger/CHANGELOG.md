@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.6
+
+- One search for everything: the magnifier beside the month (or "Search" above the phone's Menu, or the "/" key) finds a page, a setting, a purchase or a page of the guide. Everything is looked up on your own Ledger.
+- Wording made shorter in the guided tour and at the top of Ask your CFO.
+- Your whole Ledger as one file: Settings, "Download your data" now has "Download my whole Ledger". It holds everything you've entered and is locked with a password unless you choose otherwise. Sign-ins are never included, and the bank connection and saved keys only if you ask, and only in a locked file. A new section, "Bring in a Ledger", replaces what is here with such a file once you type the words to confirm. Sign-ins on the copy stay as they are, what was there is set aside first and "Undo the last bring-in" puts it back, a file from a newer Ledger is refused, and a file from a different Ledger never brings its bank connection.
+- Settings is calmer throughout: each section opens with one sentence, the detail sits behind a "?", and the busier ones (AI and logos, Summary email) are laid out as boxes with their state at a glance.
+- For the iPhone, iPad and Mac apps: a Ledger now says how far it goes for the apps (`app` in `/version.json`), so an app can say plainly when the Ledger it opens needs updating.
+- A bank removed at SimpleFIN no longer leaves its accounts looking connected. After a couple of days of healthy updates without them, an account that held nothing is removed and any other is kept by hand at its last balance with all its history; Settings, "Synced accounts" lists which. If the bank is connected again under new ids, the account carries on in place, with no twin and no doubled transactions.
+- Settings, AI: "Which model does what". With your own Anthropic key, each AI skill now runs on the model that gets the most out of your credit: Haiku for everyday jobs (the recap, receipts, category and budget suggestions, logos), Sonnet for documents and Ask your CFO. Each skill shows what it has cost this month and about what one request costs on either model, and can be moved to the other model. Opus is no longer used; a copy that was set to Haiku for everything stays that way.
+
 ## 0.2.5
 
 - If you forget the password on a self-hosted copy: `docker exec -it ledger node server/reset-password.js --yes` on the machine that runs it clears the password and signs every device out, touching nothing else. Then set a new one in Settings.

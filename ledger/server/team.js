@@ -184,7 +184,7 @@ export function installTeam(app) {
     let response;
     try {
       response = await new Anthropic({ apiKey: apiKey(), timeout: 60_000, maxRetries: 1 }).messages.create({
-        model: model(), max_tokens: 60,
+        model: model('team'), max_tokens: 60,
         system: 'You are shown a sports team or school logo. Reply with only the team or school name written in it, in ordinary capitalization (for example "Southside Soccer"). If it shows a single letter or no words, reply with the one word NONE. No other words.',
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: 'What name is written in this logo?' }] }],
       });

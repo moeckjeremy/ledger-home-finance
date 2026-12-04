@@ -1,5 +1,7 @@
+import { WholeLedger, BringInLedger } from '../WholeLedger';
+import { AiModels } from '../AiModels';
 import { WeekTipSettings } from '../WeekTip';
-import { PhoneApp, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord } from '../PhoneApp';
+import { PhoneApp, MoveHere, canMoveHere, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord, appSignIn, justTyped } from '../PhoneApp';
 import { GO, jump } from '../go';
 import { SettingsSearch } from '../SettingsSearch';
 import { CurrencySettings } from '../Currency';
@@ -15,13 +17,13 @@ import { AllowanceSwitch } from './Allowance';
 import { at } from '../base';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Fold, Logo, MoneyInput, NumField, Tuck, sure, Empty } from '../ui';
+import { Fold, Logo, MoneyInput, NumField, Tuck, sure, Empty, AiBox, Reveal, Few } from '../ui';
 import { StatementReader } from './Statements';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { api, cents, forgetLoaded, money, useData, useGig } from '../lib';
 import { choosePhoto, photoUrl, readPhotoMeta, removePhoto, savePhotoMeta, type PhotoMeta, framing, photoTone } from '../photo';
 import { ACCENTS, COLORWAYS, STANDARD_LOOK, FONTS, INKS, readLook, saveLook, type Look, SIZES, readSize, saveSize, HOLIDAY_NAMES, holidays, setHolidays, applyLook } from '../appearance';
-import { GuideLink } from '../GuideLink';
+import { GuideLink, showGuide } from '../GuideLink';
 
 const TYPES = [
   ['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card'], ['investment', 'Investment or retirement'], ['hsa', 'Health savings account'], ['property', 'Home, vehicle or other property'],
@@ -42,6 +44,30 @@ export function PasswordForm({ mode, onDone, withCode = false }: { mode: 'setup'
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [err, setErr] = useState('');
+  // Inside the apps, with the password kept on this device: Face ID signs in. The app hands the password to this
+  // page only after the person has passed Face ID, Touch ID or the passcode.
+  const kept = mode === 'login' && !!appSignIn()?.kept;
+  const [waiting, setWaiting] = useState(false);
+  const asked = useRef(false);
+  const rekeep = useRef(false);   // the kept password was refused: the next one typed takes its place without asking
+  const useKept = () => { setErr(''); setWaiting(true); tellApp({ type: 'use-password' }); };
+  useEffect(() => {
+    if (!kept) return;
+    const got = async (e: Event) => {
+      const pw = (e as CustomEvent).detail?.password;
+      setWaiting(false);
+      if (!pw) { (document.querySelector('.pw-form input[name="password"]') as HTMLInputElement | null)?.focus(); return; }   // cancelled or failed: straight to the password box, no error
+      try { await api('/api/auth/login', { method: 'POST', body: { password: pw } }); onDone(); }
+      catch (x: any) {
+        // Refused: the password was changed since it was kept. Forget it, and ask for it once more.
+        if (/password/i.test(x.message || '')) { tellApp({ type: 'forget-password' }); rekeep.current = true; setErr(`Your password changed. Type the new one, and ${appSignIn()?.method || 'Face ID'} will use it next time.`); }
+        else setErr(x.message);
+      }
+    };
+    addEventListener('ledger-kept-password', got);
+    if (!asked.current) { asked.current = true; setTimeout(useKept, 400); }   // asked once, as the screen appears
+    return () => removeEventListener('ledger-kept-password', got);
+  }, [kept]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'setup' && password.length < 8) return setErr('Use at least 8 characters.');
@@ -52,6 +78,9 @@ export function PasswordForm({ mode, onDone, withCode = false }: { mode: 'setup'
       await api(`/api/auth/${mode}`, { method: 'POST', body: withCode ? { password, code } : { password } });
       // Signed in by typing the password: the app may offer this device a quicker way next time (SignInTip).
       if (mode === 'login') { try { if (!localStorage.getItem('ledger-signin-tip')) localStorage.setItem('ledger-signin-tip', 'due'); } catch { /* private window */ } }
+      // Inside the apps: the dashboard may offer to keep this password behind Face ID (SignInTip). Held in memory only.
+      if (mode === 'login' && rekeep.current) { rekeep.current = false; tellApp({ type: 'keep-password', password }); }
+      else if (mode === 'login' && appSignIn()?.can && !appSignIn()?.kept) justTyped(password);
       setPassword('');
       setAgain('');
       onDone();
@@ -61,6 +90,8 @@ export function PasswordForm({ mode, onDone, withCode = false }: { mode: 'setup'
   };
   return (
     <form onSubmit={submit} noValidate className="pw-form">
+      {kept && <button type="button" className="primary" disabled={waiting} onClick={useKept} data-go="kept-sign-in">{waiting ? 'Waiting…' : `Sign in with ${appSignIn()!.method}`}</button>}
+      {kept && <small className="pw-or">or type your password</small>}
       {withCode && (
         <label className="field"><span>Setup code</span>
           <input type="text" value={code} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => { setCode(e.target.value); setErr(''); }} />
@@ -77,7 +108,7 @@ export function PasswordForm({ mode, onDone, withCode = false }: { mode: 'setup'
           <input type="password" value={again} autoComplete="new-password" onChange={(e) => { setAgain(e.target.value); setErr(''); }} />
         </label>
       )}
-      <button type="submit" className="primary">{mode === 'setup' ? 'Set password' : 'Sign in'}</button>
+      <button type="submit" className={kept ? '' : 'primary'}>{mode === 'setup' ? 'Set password' : 'Sign in'}</button>
       {err && <p className="error" role="alert">{err}</p>}
     </form>
   );
@@ -199,7 +230,8 @@ function People() {
       ))}
       {d.canManage && (!open ? <button onClick={() => { setOpen(true); setNote(''); }} style={{ marginTop: 10 }}>Add a person</button> : (
         <form onSubmit={add} noValidate className="pw-form">
-          <p className="sub">Give another adult in your household a password of their own. They see the same Ledger as you. Either of you can then change your own password without the other needing to know it, and you can take their sign-in away without changing yours.</p>
+          <p className="sub">Give another adult in your household a password of their own. They see the same Ledger as you.</p>
+          <Tuck q="What this changes">Either of you can then change your own password without the other needing to know it, and you can take their sign-in away without changing yours.</Tuck>
           <label className="field"><span>Their name</span><input type="text" value={f.name} autoFocus autoComplete="off" maxLength={40} onChange={(e) => { setF({ ...f, name: e.target.value }); setErr(''); }} /></label>
           <label className="field"><span>A password to start them off</span><input type="password" value={f.password} autoComplete="new-password" placeholder="At least 8 characters, different from yours" onChange={(e) => { setF({ ...f, password: e.target.value }); setErr(''); }} /></label>
           <button type="submit" className="primary">Add them</button>
@@ -269,10 +301,10 @@ function Rules() {
       <div className="card-head"><h2>What Ledger has learned</h2></div>
       <p className="sub first">These rules were made as you used the app. Taking one off changes nothing already filed; it only stops applying to what comes next.</p>
       <div className="group-head"><span>Always filed in a category</span><span className="num">{r.filing.length}</span></div>
-      {r.filing.length === 0 && <p className="sub">None yet. They are made when you change a purchase's category and choose "every purchase from this merchant".</p>}
+      {r.filing.length === 0 && <p className="sub">None yet. They are made when you change a purchase's category and choose "every purchase from this shop".</p>}
       {r.filing.map((x: any) => <div key={x.merchant} className="row"><span className="grow wrap">{x.merchant}<small>goes in {x.icon} {x.category}</small></span><button className="link" onClick={() => forget('filing', x.merchant)}>Remove</button></div>)}
       <div className="group-head"><span>Always claimed for tax</span><span className="num">{r.claims.length}</span></div>
-      {r.claims.length === 0 && <p className="sub">None yet. They are made when you claim a purchase and choose to do the same for that merchant every time.</p>}
+      {r.claims.length === 0 && <p className="sub">None yet. They are made when you claim a purchase and choose to do the same for that shop every time.</p>}
       {r.claims.map((x: any) => <div key={x.merchant} className="row"><span className="grow wrap">{tidy(x.merchant)}<small>{Math.round(x.pct)}% claimed as {x.kind === 'teaching' ? 'a classroom expense' : 'a business expense'}</small></span><button className="link" onClick={() => forget('claims', x.merchant)}>Remove</button></div>)}
       {r.names.length > 0 && <>
         <div className="group-head"><span>Bills you renamed</span><span className="num">{r.names.length}</span></div>
@@ -300,7 +332,7 @@ function updatedAgo(at?: number | null) {
  * when it was last updated. An account that is merely quiet under a healthy bank gets a hollow light and
  * "No recent changes", so it reads as normal. Amber, never red: a dropped bank is a nuisance, not a danger.
  */
-function SyncedAccounts({ accounts, banks, onChanged }: { accounts: any[]; banks: { institution: string; state: 'ok' | 'again' | 'failed' | 'quiet'; days: number }[]; onChanged: () => void }) {
+function SyncedAccounts({ accounts, banks, left = [], onChanged }: { accounts: any[]; banks: { institution: string; state: 'ok' | 'again' | 'failed' | 'quiet'; days: number }[]; left?: { name: string; institution: string; at: number; how: 'removed' | 'hand' }[]; onChanged: () => void }) {
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState('');
   const says = (b: { state: string; days: number }) => (b.state === 'again' ? 'Needs you to sign in again' : b.state === 'failed' ? "Last update didn't go through" : b.state === 'quiet' ? `No new figures in ${b.days} days` : 'Up to date');
@@ -318,6 +350,19 @@ function SyncedAccounts({ accounts, banks, onChanged }: { accounts: any[]; banks
     <section className="card synced" data-go="synced">
       <p className="sub first">How each bank's connection is doing, and each account's type. The type decides where an account appears and whether it counts as debt.</p>
       {err && <p className="error">{err}</p>}
+      {left.length > 0 && (
+        <div className="sync-left" data-go="sync-left">
+          <b>No longer listed by your bank connection</b>
+          <ul>
+            {left.map((n, i) => (
+              <li key={i}>{n.name}{n.institution ? ` (${n.institution})` : ''}: {n.how === 'removed'
+                ? 'removed, since it held nothing.'
+                : 'still in Ledger with everything it held, now kept by hand at its last balance. Change its balance on the Accounts page; if you connect it again at SimpleFIN, it carries on by itself.'}
+                {' '}<small>{new Date(n.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></li>
+            ))}
+          </ul>
+        </div>
+      )}
       {groups.map((b) => {
         const mine = accounts.filter((a) => a.institution === b.institution);
         const off = b.state !== 'ok';
@@ -367,7 +412,8 @@ function Alerts() {
   return (
     <section className="card">
       <div className="card-head"><h2>Email alerts</h2>{a.on && <span className="good">On</span>}</div>
-      <p className="sub first">A short email, once each, when checking is forecast to run low before payday, a bill comes out tomorrow, a category goes over its budget, or a bank's connection drops and needs signing in to again. They go to the same addresses as the summary email, between 7 in the morning and 9 at night.</p>
+      <p className="sub first">A short email when something needs you: checking running low, a bill due tomorrow, a category over budget, or a bank that needs signing in to again.</p>
+      <Tuck q="When they are sent, and to whom">Once each, between 7 in the morning and 9 at night, to the same addresses as the summary email. Several things found at the same check arrive as one email.</Tuck>
       {!a.canSend && <p className="sub">Set up the summary email first: alerts are sent through it.</p>}
       <label className="row check"><span className="grow">Send alerts</span><input type="checkbox" checked={a.on} disabled={!a.canSend} onChange={(e) => put({ on: e.target.checked })} /></label>
       <div className="add-grid"><NumField label="Tell me when checking will drop below" value={a.low} step={50} hint="Dollars, before the next payday" onSave={(v) => put({ low: Number(v) })} /></div>
@@ -525,10 +571,8 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
   return (
     <section className="card">
       <div className="card-head"><h2>Import a file</h2><GuideLink id="head-start" /></div>
-      <p className="sub first">
-        For accounts the bank connection can't reach, such as Apple Card, and for your checking account's pending charges, which the connection doesn't list. Export the transactions as a CSV file and choose it here. Importing the same file twice won't create duplicates.
-        {sampleData ? ' Your first import replaces the sample data.' : ''}
-      </p>
+      <p className="sub first">Bring in transactions from a file your bank lets you download (a CSV). The same file twice won't create duplicates.{sampleData ? ' Your first import replaces the sample data.' : ''}</p>
+      <Tuck q="When to use this">For accounts the bank connection can't reach, such as Apple Card; for your checking account's pending charges, which the connection doesn't list; and for bringing in past years so the bill forecast has more to go on.</Tuck>
       <label className="field file"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={pick} /></label>
       <p className="sub">No CSV to be had? <button type="button" className="link" onClick={() => setReading(true)}>Read a PDF or photo of a statement</button> and Ledger lists its transactions for you to check.</p>
       {reading && <StatementReader forImport onClose={() => setReading(false)} onSaved={() => { reload(); onDone(); }} />}
@@ -729,7 +773,7 @@ function RepoStats() {
         </>
       ) : null}
       {r.trafficError ? <p className="error" role="alert">{r.trafficError}</p> : null}
-      <p className="sub">Stars, forks and issues are public. A download is counted each time a machine fetches the code, which installing or updating the Home Assistant app does, so <b>your own installs are in the count</b>. "Different sources" is the nearer guess at how many people. GitHub runs about a day behind and never says who.</p>
+      <Tuck q="How to read these figures">Stars, forks and issues are public. A download is counted each time a machine fetches the code, which installing or updating the Home Assistant app does, so your own installs are in the count. "Different sources" is the nearer guess at how many people. GitHub runs about a day behind and never says who.</Tuck>
       {!r.hasToken ? (
         <div className="key-guide">
           <small>Downloads and page views are only shown to the repository's owner, so GitHub wants a token for them. One that can only read is enough:</small>
@@ -1234,14 +1278,12 @@ export function SideGig() {
   return (
     <section className="card">
       <div className="card-head"><h2>Side gig</h2>{gig.on && <span className="good">On</span>}</div>
-      <p className="sub first">
-        For income with no tax taken out: tutoring, deliveries, freelance work, selling things you make. Its pay gets its own category,
-        the Taxes page works out the extra tax and how much of each payment to set aside, and you can claim purchases as its business expenses.
-      </p>
+      <p className="sub first">For income with no tax taken out: tutoring, deliveries, freelance work, selling things you make.</p>
+      <Tuck q="What switching it on does">Its pay gets its own category, the Taxes page works out the extra tax and how much of each payment to set aside, and you can claim purchases as its business expenses.</Tuck>
       <form onSubmit={save} noValidate className="add-grid" style={{ marginTop: 12 }}>
         <label>What you call it<input type="text" value={name ?? (gig.on ? gig.name : '')} maxLength={40} placeholder="Tutoring" onChange={(e) => { setName(e.target.value); setErr(''); }} /></label>
         <label>Words in its deposits<input type="text" value={match ?? gig.match} placeholder="doordash, dd payment" onChange={(e) => { setMatch(e.target.value); setErr(''); }} />
-          <small>Ledger watches the money coming in for these words and files any deposit that has one as this gig's pay, by itself. Type how the payer shows up at your bank, separated by commas.</small></label>
+          <small>How the payer shows up at your bank, separated by commas. Ledger files any deposit with one of these words as this gig's pay.</small></label>
         <div style={{ alignSelf: 'end' }} className="add-actions">
           <button type="submit" className="primary">{gig.on ? 'Save' : 'Switch on'}</button>
           {gig.on && <button type="button" onClick={() => put({ on: false }, () => 'Switched off. Its past payments stay in their category.')}>Switch off</button>}
@@ -1374,6 +1416,9 @@ function AiRecap() {
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
   const [checking, setChecking] = useState(false);
+  const { data: logoSrc } = useData<any>('/api/logos/source');
+  const { data: stt } = useData<any>('/api/settings');
+  const logosNote = `${stt?.logos_off === '1' ? 'Not fetched' : 'From the internet'} · sharper logos ${logoSrc?.hasKey || logoSrc?.fromHost ? 'on' : 'off'}`;
   if (!s) return null;
   const save = async (body: object, done: string) => {
     setErr('');
@@ -1392,17 +1437,20 @@ function AiRecap() {
   const usd = (n: number) => '$' + n.toFixed(2);
   const monthLabel = (ym: string) => new Date(ym + '-15T12:00:00').toLocaleDateString('en-US', { month: 'long' });
   const setIncluded = async (on: boolean) => { setErr(''); try { await api('/api/ai/included', { method: 'PUT', body: { on } }); setNote(on ? 'Included AI is on.' : 'Included AI is off.'); reload(); reloadAi(); } catch (e: any) { setErr(e.message); } };
+  // The section is a short lead and plain folds, each with its state as the note, like Look (2026-12-03: he
+  // found it busy on his iPhone; the layout is the designer's).
+  const aiOn = !!s.hasKey || !!s.viaHa;
+  const jobs: any[] = ai?.models?.jobs || [];
+  const canChoose = (own || !inc) && !!s.hasKey && !!ai?.models && !ai.models.fixed;
   return (
-    <section className="card">
-      <div className="card-head"><h2>AI recap</h2>{(s.hasKey || s.viaHa) && <span className="good">On</span>}</div>
-      <p className="sub first">
-        With AI on, Claude writes the dashboard recap, reads screenshots of purchases and looks up merchant logos. Without it, the recap is an automatic summary and the other two are off.
-        Ledger sends Anthropic only what each job needs: that day's totals and bills, the picture you chose, or a list of merchant names. No account numbers.
-      </p>
+    <section className="card ai-card">
+      <p className="sub first">AI writes your recap, reads receipts and answers your CFO questions. Nothing is sent until you add a key.</p>
+      <div className="look-folds">
+        <Fold plain id="ai-key" go="ai-key-fold" startOpen={!aiOn} title={s.viaHa ? 'Which AI Ledger uses' : 'Your Anthropic key'}
+          note={s.viaHa ? "Home Assistant's AI" : own ? 'Saved' : inc?.on ? 'Included with this copy' : 'Not set up yet'}>
       <AiRoute onChange={() => { reload(); reloadAi(); }} />
-
       {inc && (
-        <div className="ai-choice">
+        <div className="ai-choice ai-box">
           <div className="row">
             <span className="grow">Included AI<small>
               Provided with this copy of Ledger, up to {usd(inc.limit)} a month. {own ? 'Not in use while your own key is saved.' : inc.usedUp ? "This month's amount is used up; it starts again on the 1st." : inc.on ? usd(inc.used) + ' used so far this month.' : 'Switched off.'}
@@ -1413,21 +1461,21 @@ function AiRecap() {
         </div>
       )}
 
-      <div className="ai-choice" data-go="ai-key">
-        <span className="label">{inc ? 'Or use your own Anthropic key' : 'Your Anthropic key'}</span>
+      <div className="ai-choice ai-box" data-go="ai-key">
+        {inc && <span className="label">Or use your own Anthropic key</span>}
         <p className="guide-line"><GuideLink id="ai" /></p>
         {ai?.bringOwn ? (
           <div className="key-guide">
             <small>The AI features on this copy run on a key of your own. You pay Anthropic directly, for what you use; for a household that is usually well under a dollar a month. It takes about five minutes, once.</small>
             <ol>
               <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> and sign up with your email. This is separate from a Claude subscription, if you have one.</li>
-              <li><b>Add credit.</b> There, open <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and buy credit. $5 is the least you can buy and lasts a long time. Leave auto-reload off if you'd like it to simply stop when the credit runs out.</li>
+              <li><b>Add credit.</b> There, open <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and add credit. $5 is the least you can buy and lasts a long time. Leave auto-reload off if you'd like it to simply stop when the credit runs out.</li>
               <li><b>Make a key.</b> Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it. It starts with sk-ant- and is shown only once.</li>
               <li><b>Paste it below.</b> Ledger checks it with Anthropic before saving, and tells you if anything is missing.</li>
             </ol>
           </div>
         ) : (
-          <small>{inc && !s.modelFixed ? 'No monthly limit and your choice of model. ' : inc ? 'No monthly limit. ' : ''}Anthropic bills API use to you, separately from a Claude subscription. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Get a key from Anthropic</a>, then paste it here.</small>
+          !own && <small>{inc && !s.modelFixed ? 'No monthly limit, and you choose which model does what. ' : inc ? 'No monthly limit. ' : ''}Anthropic bills API use to you, separately from a Claude subscription. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Get a key from Anthropic</a>, then paste it here.</small>
         )}
         {own ? (
           <div className="add-actions">
@@ -1444,37 +1492,42 @@ function AiRecap() {
         )}
       </div>
 
-      {(own || !inc) && !s.modelFixed && (
-        <label className="field" style={{ maxWidth: 420, marginTop: 12 }}><span>Model</span>
-          <select value={s.model} onChange={(e) => save({ model: e.target.value }, 'Model changed.')}>
-            {s.models.map((m: any) => <option key={m.id} value={m.id}>{m.label}: {m.note}</option>)}
-          </select>
-          <small>Haiku is plenty for everyday use: the recap, quick receipts and how-to questions. Sonnet is the one for statements, long itemized receipts, digging into your spending and questions about tax rules. Opus writes best and costs the most. You can change this whenever you like.</small>
-        </label>
-      )}
-
-      {ai && (ai.usage.requests > 0 || ai.usage.last) && (
-        <div className="ai-usage">
-          <span className="label">AI use in {monthLabel(ai.usage.month)}: about {usd(ai.usage.cost)}</span>
-          <small>
-            {ai.usage.by.length ? ai.usage.by.map((b: any) => b.feature + ' ' + usd(b.cost) + ' (' + b.requests + ')').join(' · ') : 'Nothing yet this month.'}
-            {ai.usage.last ? ' · ' + monthLabel(ai.usage.last.month) + ' came to ' + usd(ai.usage.last.cost) + '.' : ''}
-            {' '}Worked out from Anthropic's list prices, so their bill may differ slightly.
-          </small>
-        </div>
-      )}
-      {ai && <AiSent />}
-      {note && <p className="good" role="status">{note}</p>}
-      {err && <p className="error" role="alert">{err}</p>}
-      <LogoFetch />
-      <SharperLogos />
-      {s.hasKey && <LogoFinder />}
+          {note && <p className="good" role="status">{note}</p>}
+          {err && <p className="error" role="alert">{err}</p>}
+        </Fold>
+        {ai?.models && !ai.models.fixed && (own || !inc) && (
+          <Fold plain id="ai-models" go="ai-models-fold" title="Which model does what"
+            note={`${jobs.filter((j) => j.on === 'haiku').length} on Haiku · ${jobs.filter((j) => j.on === 'sonnet').length} on Sonnet`}>
+            {!canChoose && <p className="sub first">Add a key first.</p>}
+            <div className={canChoose ? '' : 'needs-key'} {...(canChoose ? {} : { inert: '' as any })}>
+              <AiModels models={ai.models} onChange={reloadAi} />
+            </div>
+            {ai.usage.requests > 0 && <small className="ai-month">About {usd(ai.usage.cost)} this month{ai.usage.last ? `; ${monthLabel(ai.usage.last.month)} came to ${usd(ai.usage.last.cost)}` : ''}. Worked out from Anthropic's list prices, so their bill may differ slightly.</small>}
+          </Fold>
+        )}
+        {ai && (!ai.models || ai.models.fixed || !(own || !inc)) && (ai.usage.requests > 0 || ai.usage.last) && (
+          <div className="ai-usage">
+            <span className="label">AI use in {monthLabel(ai.usage.month)}: about {usd(ai.usage.cost)}{ai.usage.last ? ' · ' + monthLabel(ai.usage.last.month) + ' came to ' + usd(ai.usage.last.cost) : ''}</span>
+            <small>{ai.usage.by.length ? ai.usage.by.map((b: any) => b.feature + ' ' + usd(b.cost) + ' (' + b.requests + ')').join(' · ') + '. ' : ''}Worked out from Anthropic's list prices, so their bill may differ slightly.</small>
+          </div>
+        )}
+        {ai && <AiSent disabled={!aiOn} />}
+        <Fold plain id="ai-logos" go="ai-logos-fold" title="Logos" note={logosNote}>
+          <div className="ai-sent">
+            <AiBox title="Shops' logos" state={stt?.logos_off === '1' ? 'Off' : 'On'} go="logo-fetch">
+              <LogoFetch short />
+            </AiBox>
+            <SharperLogos />
+            {s.hasKey && <LogoFinder />}
+          </div>
+        </Fold>
+      </div>
     </section>
   );
 }
 
 /** What each request to Claude carried, in plain words, and categories the household keeps away from it (server/ai.js). */
-function AiSent() {
+function AiSent({ disabled = false }: { disabled?: boolean }) {
   const { data, reload } = useData<any>('/api/ai/sent');
   const { data: names, reload: reloadNames } = useData<any>('/api/ai/names');
   if (!data) return null;
@@ -1485,35 +1538,35 @@ function AiSent() {
   };
   const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return (
-    <div className="ai-sent">
-      <Fold plain id="ai-sent" title="What has been sent to Claude" note={data.log.length ? `the last ${data.log.length}` : 'nothing yet'}>
-        <p className="sub first">Each time an AI feature runs, Ledger notes here what the request carried. It is a description, not a copy: the content itself isn't kept. Only this copy of Ledger can see this list.</p>
-        {data.log.length === 0 && <p className="sub">Nothing has been sent yet.</p>}
-        {data.log.map((r: any, i: number) => (
-          <div key={i} className="row"><span className="grow wrap">{r.feature}<small>{r.sent || 'Sent before Ledger began noting what a request carried.'}</small></span><small>{when(r.at)}</small></div>
-        ))}
-      </Fold>
-      <Fold plain id="ai-private" title="Keep some categories away from Claude" note={hidden.length ? `${hidden.length} kept private` : 'none'}>
-        <p className="sub first">Tick a category and its purchases, shops and bills are left out of what Claude is shown: the recap, Ask your CFO, logo searches and budget suggestions. Month totals still include them, so the sums stay right, and the category's name can still appear in a list of your categories. A receipt or statement you choose to upload is sent whole.</p>
-        <div className="ai-private">
-          {data.categories.map((c: any) => (
-            <label key={c.id} className="hint-every"><input type="checkbox" checked={hidden.includes(c.id)} onChange={() => toggle(c.id)} /> {c.icon} {c.name}</label>
-          ))}
-        </div>
-      </Fold>
-      {names && (
-        <Fold plain id="ai-names" title="Names are hidden from the AI" note="always">
-          <p className="sub first" data-go="ai-names">The recap and Ask your CFO are always sent plain labels in place of your household's names: the adults, employers, side gigs, accounts and banks. The answer has your own names put back before you read it, so nothing looks different to you. Amounts and dates still go, since the AI can't answer without them.</p>
-          {names.swaps.length > 0 && (
-            <>
-              <p className="sub">What is swapped:</p>
-              {names.swaps.slice(0, 40).map((s: any) => <div key={s.label} className="row"><span className="grow wrap">{s.names.join(', ')}</span><small>{s.label}</small></div>)}
-            </>
-          )}
-          <p className="sub">Not covered: the names of shops and bills, categories and savings goals; a photo of a receipt, a statement or a pay stub, which is sent whole; and a name spelled differently from how it is saved in Ledger. It is a word swap, not a guarantee.</p>
-        </Fold>
-      )}
-    </div>
+    <Fold plain id="ai-privacy" go="ai-privacy-fold" title="Privacy" note={`Names hidden${hidden.length ? ` · ${hidden.length} ${hidden.length === 1 ? 'category' : 'categories'} kept away` : ''}`}>
+      {disabled && <p className="sub first">Add a key first.</p>}
+      <div className={'ai-sent' + (disabled ? ' needs-key' : '')} {...(disabled ? { inert: '' as any } : {})}>
+        <AiBox title="Names are hidden" state="Always" go="ai-names-part">
+          <p className="sub first" data-go="ai-names">The AI is sent plain labels in place of your household's names, and your own names are put back before you read the answer.</p>
+          <Tuck q="What is swapped, and what isn't">
+            <p className="sub first">Swapped: the adults, employers, side gigs, accounts and banks, in the recap and Ask your CFO. Amounts and dates still go, since the AI can't answer without them.</p>
+            {(names?.swaps?.length ?? 0) > 0 && <Few items={names!.swaps as any[]} word="names">{(x: any) => <div key={x.label} className="row"><span className="grow wrap">{x.names.join(', ')}</span><small>{x.label}</small></div>}</Few>}
+            <p className="sub">Not covered: the names of shops and bills, categories and savings goals; a photo of a receipt, a statement or a pay stub, which is sent whole; and a name spelled differently from how it is saved in Ledger. It is a word swap, not a guarantee.</p>
+          </Tuck>
+        </AiBox>
+        <AiBox title="Categories kept away" state={hidden.length ? `${hidden.length} kept away` : 'None'} go="ai-private">
+          <p className="sub first">Check a category to leave its purchases, shops and bills out of what the AI is shown.</p>
+          {hidden.length > 0 && <small className="ai-box-note">Kept away: {data.categories.filter((c: any) => hidden.includes(c.id)).map((c: any) => c.name).join(', ')}.</small>}
+          <Reveal label={`Choose from your ${data.categories.length} categories`}>
+            <div className="ai-private">
+              {data.categories.map((c: any) => (
+                <label key={c.id} className="hint-every"><input type="checkbox" checked={hidden.includes(c.id)} onChange={() => toggle(c.id)} /> {c.icon} {c.name}</label>
+              ))}
+            </div>
+          </Reveal>
+          <Tuck q="What this covers">This applies to the recap, Ask your CFO, logo searches and budget suggestions. Month totals still include these categories, so the sums stay right, and a category's name can still appear in a list of your categories. A receipt or statement you upload is sent whole, whatever it holds.</Tuck>
+        </AiBox>
+        <AiBox title="What has been sent" state={data.log.length ? `The last ${data.log.length}` : 'Nothing yet'} go="ai-sent">
+          <p className="sub first">A plain description of each request. The content itself isn't kept, and only this Ledger can see the list.</p>
+          <Few items={data.log as any[]} word="requests">{(r: any, i: number) => <div key={i} className="row"><span className="grow wrap">{r.feature}<small>{r.sent || 'Sent before Ledger began noting what a request carried.'}</small></span><small>{when(r.at)}</small></div>}</Few>
+        </AiBox>
+      </div>
+    </Fold>
   );
 }
 
@@ -1536,9 +1589,9 @@ function HaSensors() {
   return (
     <section className="card ha-sensors">
       <div className="card-head"><h2>Home Assistant sensors</h2>{anyOn && <span className="good">On</span>}</div>
-      <p className="sub first">For automations and dashboards in Home Assistant: a phone notification the day before a bill, a light that turns amber when checking runs low, a line on a wall display. Everything here is <b>off until you switch it on</b>, one sensor at a time, and Ledger writes nothing to Home Assistant otherwise.</p>
-      <p className="sub">Worth knowing first: whatever you switch on can be seen by everyone who uses your Home Assistant, can be put on its dashboards, and is kept in its history. The first three only say yes or no. The ones marked "shows a figure" put a number from your finances there.</p>
-      <p className="sub"><b>"Everyone" means every Home Assistant login, not only administrators:</b> ordinary users, guest logins and wall displays can all read these, even though only administrators can open Ledger itself.</p>
+      <p className="sub first">Let Home Assistant's automations and dashboards react to your Ledger. Everything here is <b>off until you switch it on</b>, one sensor at a time.</p>
+      <p className="sub">Whatever you switch on can be seen by <b>every Home Assistant login, not only administrators</b>, can be put on its dashboards, and is kept in its history.</p>
+      <Tuck q="Examples, and what each kind shows">A phone notification the day before a bill, a light that turns amber when checking runs low, a line on a wall display. The first three sensors only say yes or no; the ones marked "shows a figure" put a number from your finances there. Ordinary users, guest logins and wall displays can all read them, even though only administrators can open Ledger itself. Ledger writes nothing else to Home Assistant.</Tuck>
       <h3 className="setup-sub">Yes or no</h3>
       {v.sensors.filter((s: any) => !s.figure && s.entity.startsWith('binary_')).map(row)}
       <label className="field ha-low"><span>"Running low" means checking forecast below</span>
@@ -1591,8 +1644,7 @@ function SharperLogos() {
   };
   const credit = <small>Logos provided by <a href="https://logo.dev" target="_blank" rel="noopener noreferrer">Logo.dev</a>.</small>;
   return (
-    <div className="sharper-logos" data-go="sharper-logos">
-      <b>Sharper logos</b>
+    <AiBox title="Sharper logos" state={d.fromHost || d.hasKey ? 'On' : 'Off'} go="sharper-logos">
       {d.fromHost ? (
         <p className="sub">Already on for this copy: whoever hosts it has set it up, so shops' logos come from Logo.dev's database of company logos. {credit}</p>
       ) : d.hasKey ? (
@@ -1605,6 +1657,7 @@ function SharperLogos() {
       ) : (
         <>
           <p className="sub">Optional. Without it, a shop's logo is the small icon from its website. With a free Logo.dev account of your own, Ledger gets proper company logos instead, which look much cleaner.</p>
+          <Reveal label="Set it up">
           <ol className="key-guide">
             <li><a className="button" href="https://www.logo.dev/" target="_blank" rel="noopener noreferrer">Open Logo.dev ↗</a> and make a free account.</li>
             <li>On its dashboard, copy your <b>publishable key</b> (it usually starts with <code>pk_</code>). Not the secret key.</li>
@@ -1615,11 +1668,12 @@ function SharperLogos() {
             <button type="submit" className="primary" disabled={busy || key.length < 8}>{busy ? 'Checking…' : 'Save'}</button>
           </form>
           <small>What it sends: the website name of each shop (such as kroger.com) and your key, to Logo.dev. Nothing about your purchases or your household. Logo.dev's free plan asks that it be credited, which Ledger does here and in About.</small>
+          </Reveal>
         </>
       )}
       {note && <p className="sub good" role="status">{note}</p>}
       {err && <p className="error" role="alert">{err}</p>}
-    </div>
+    </AiBox>
   );
 }
 
@@ -1633,25 +1687,23 @@ function LogoFinder() {
     setBusy(true); setErr(''); setNote('');
     try {
       const r = (await api('/api/logos/finder/run', { method: 'POST' })).ran;
-      setNote(r.checked ? `Checked ${r.checked} merchant${r.checked === 1 ? '' : 's'} and found ${r.found} logo${r.found === 1 ? '' : 's'}.${r.more ? ' There are more to check; press again or leave it to run by itself.' : ''} Reload the page to see them.` : 'Every merchant has already been checked.');
+      setNote(r.checked ? `Checked ${r.checked} shop${r.checked === 1 ? '' : 's'} and found ${r.found} logo${r.found === 1 ? '' : 's'}.${r.more ? ' There are more to check; press again or leave it to run by itself.' : ''} Reload the page to see them.` : 'Every merchant has already been checked.');
       reload();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
-    <div className="logo-finder">
+    <AiBox title="Logo finder" state={f.on ? 'On' : 'Off'} go="logo-finder">
       <label className="check">
         <input type="checkbox" checked={f.on} onChange={async (e) => { await api('/api/logos/finder', { method: 'PUT', body: { on: e.target.checked } }); reload(); }} />
-        Find logos for merchants that don't have one
+        <span>Let the AI find logos for shops that don't have one</span>
       </label>
-      <p className="sub">
-        Every few hours Claude is sent the names of merchants it hasn't seen (names only, no amounts or dates, and never payments to people) and asked which company each is. Each name is checked once.
-        {` ${f.found} found so far${f.waiting ? `, ${f.waiting}${f.waiting >= 160 ? ' or more' : ''} waiting to be checked` : ''}.`}
-      </p>
+      <small className="ai-box-note">{`${f.found} found so far${f.waiting ? `, ${f.waiting}${f.waiting >= 160 ? ' or more' : ''} waiting to be checked` : ''}.`}</small>
+      <Tuck q="What it sends">Every few hours the AI is sent the names of shops it hasn't seen (names only, no amounts or dates, and never payments to people) and asked which company each is. Each name is checked once.</Tuck>
       <div className="add-actions"><button disabled={busy} onClick={run}>{busy ? 'Looking…' : 'Find logos now'}</button></div>
       {f.error && !err && <p className="error" role="alert">The last automatic check didn't work. {f.error}</p>}
       {note && <p className="good" role="status">{note}</p>}
       {err && <p className="error" role="alert">{err}</p>}
-    </div>
+    </AiBox>
   );
 }
 
@@ -1695,11 +1747,12 @@ function WeeklyEmail() {
   return (
     <section className="card">
       <div className="card-head"><h2>Summary email</h2>{m.on && <span className="good">On</span>}</div>
-      <p className="sub first">
-        A short summary on the days you choose: what's left before the next paycheck, the bills due first, the next paychecks, the last seven days' spending and any budgets running over.
-        Totals only, no account numbers. It's sent from a Gmail account of yours, using an app password: 16 letters Google makes for Ledger alone. It isn't your normal Gmail password, and you can cancel it at Google whenever you like.
-      </p>
-      {!m.hasPassword && (
+      <p className="sub first">A short summary on the days you choose: what's left before payday, the bills due first, recent spending and any budgets running over. Totals only, no account numbers.</p>
+      <Tuck q="How it is sent">It's sent from a Gmail account of yours, using an app password: 16 letters Google makes for Ledger alone. It isn't your normal Gmail password, and you can cancel it at Google whenever you like.</Tuck>
+      <div className="ai-sent">
+        <AiBox title="Sent from" state={m.hasPassword && m.user ? m.user : 'Not set up yet'} go="mail-from">
+          {!m.hasPassword && (
+            <Reveal label="Set it up (about five minutes, once)">
         <div className="key-guide mail-guide">
           <small>Setting it up takes about five minutes, once. Any Gmail account will do; the summary can still go to other addresses.</small>
           <ol>
@@ -1711,7 +1764,10 @@ function WeeklyEmail() {
           </ol>
           <small>If Google says app passwords aren't available for your account, 2-Step Verification is off, or the account is run by a school or employer that has switched them off. A personal Gmail account works.</small>
         </div>
-      )}
+            </Reveal>
+          )}
+          {m.hasPassword
+            ? <Reveal label="Change the address or app password">
       <form onSubmit={save} noValidate className="token-form">
         <label className="field"><span>Gmail address it's sent from</span>
           <input type="email" value={user ?? m.user} autoComplete="off" placeholder="Your Gmail address" onChange={(e) => setUser(e.target.value)} />
@@ -1719,11 +1775,24 @@ function WeeklyEmail() {
         <label className="field"><span>App password{m.hasPassword ? ' (saved; type to replace)' : ''}</span>
           <input type="password" value={password} autoComplete="new-password" placeholder={m.hasPassword ? '••••••••••••••••' : '16 letters from Google'} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <button type="submit" className="primary" disabled={busy}>Save</button>
+        <button type="submit" disabled={busy}>Save</button>
       </form>
+                <div><button type="button" disabled={busy} onClick={() => run(async () => { await api('/api/mail/password', { method: 'DELETE' }); return 'App password removed and the summary email turned off.'; })}>Remove app password</button></div>
+              </Reveal>
+            : <>
+      <form onSubmit={save} noValidate className="token-form">
+        <label className="field"><span>Gmail address it's sent from</span>
+          <input type="email" value={user ?? m.user} autoComplete="off" placeholder="Your Gmail address" onChange={(e) => setUser(e.target.value)} />
+        </label>
+        <label className="field"><span>App password{m.hasPassword ? ' (saved; type to replace)' : ''}</span>
+          <input type="password" value={password} autoComplete="new-password" placeholder={m.hasPassword ? '••••••••••••••••' : '16 letters from Google'} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>Save</button>
+      </form>
+              </>}
+        </AiBox>
+        <AiBox title="Sent to" state={m.to.length ? `${m.to.length} ${m.to.length === 1 ? 'address' : 'addresses'}` : 'Nobody yet'} go="mail-to">
       <div className="mail-to">
-        <span className="label">Send it to</span>
-        {m.to.length === 0 && <p className="sub">Nobody yet. Add an address below.</p>}
         <ul>
           {m.to.map((a: string) => (
             <li key={a}>
@@ -1739,8 +1808,9 @@ function WeeklyEmail() {
           <button type="submit" disabled={busy}>Add</button>
         </form>
       </div>
+        </AiBox>
+        <AiBox title="When" state={m.schedule} go="mail-when">
       <div className="mail-when">
-        <span className="label">Send it on</span>
         <div className="days" role="group" aria-label="Days to send">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => {
             const on = m.days.includes(i);
@@ -1761,14 +1831,14 @@ function WeeklyEmail() {
           <button className="link" disabled={busy} onClick={() => run(async () => { await api('/api/mail', { method: 'PUT', body: { days: [0] } }); return ''; })}>Sundays only</button>
         </div>
       </div>
-      <p className="sub">Sends {m.schedule}.</p>
+        </AiBox>
+      </div>
       <div className="add-actions mail-acts">
-        <button disabled={busy} onClick={() => run(async () => { setPreview(await api('/api/mail/preview')); return ''; })}>Show today's email</button>
+        <button className="primary" disabled={busy} onClick={() => run(async () => { setPreview(await api('/api/mail/preview')); return ''; })}>Preview today's email</button>
         {m.hasPassword && m.user && <button disabled={busy} onClick={() => run(async () => `Test sent to ${(await api('/api/mail/test', { method: 'POST' })).sentTo}. Tests go only to that address.`)}>Send a test to me</button>}
         {m.on
           ? <button disabled={busy} onClick={() => run(async () => { await api('/api/mail', { method: 'PUT', body: { on: false } }); return 'Summary email turned off.'; })}>Turn off</button>
           : <button disabled={busy} onClick={() => run(async () => { await api('/api/mail', { method: 'PUT', body: { on: true } }); return 'Summary email turned on.'; })}>Turn on</button>}
-        {m.hasPassword && <button disabled={busy} onClick={() => run(async () => { await api('/api/mail/password', { method: 'DELETE' }); return 'App password removed and the summary email turned off.'; })}>Remove app password</button>}
       </div>
       {m.on && m.nextSend && <p className="sub">Next one: {when(m.nextSend)}, to {m.to.join(' and ')}.{m.lastSent ? ` Last sent ${when(m.lastSent)}.` : ''}</p>}
       {m.lastError && <p className="error" role="alert">The last email didn't go out. {m.lastError}</p>}
@@ -2068,37 +2138,61 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
       done();
     } catch (x: any) { setErr(x.message); }
   };
+  // "Dec 3, 2026 at 4:59 PM: merchant received, amount missing, ..." as the app keeps it: when, and what came.
+  const last: string = state.last || '';
+  const cut = last.lastIndexOf(': ');
+  const when = cut > 0 ? last.slice(0, cut).replace(/, \d{4}/, '') : '';
+  const missing = cut > 0 ? last.slice(cut + 2).split(', ').filter((x: string) => x.endsWith('missing')).map((x: string) => x.replace(' missing', '')) : [];
+  const heard = cut > 0, whole = heard && missing.length === 0;
+  const steps = (
+    <ol className="tap-app-steps">
+      <li>On this iPhone, open <b>Shortcuts</b> and start a new automation: tap <b>+</b> and choose an automation, as the film does, or tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Wallet automation, open it and skip to step 3.)</li>
+      <li>Choose <b>Wallet</b>, "When I tap a Wallet Card or Pass" (on an older iPhone it is called Transaction). Check the cards to report, leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>, then <b>New Blank Automation</b>.</li>
+      <li>Search for <b>Ledger</b> and add the action <b>Record a Purchase</b>. If the automation has a <b>Get Contents of URL</b> step from before, remove it.</li>
+      <li>Fill each of its three boxes from the payment itself: tap <b>Merchant</b>, choose <b>Transaction</b> (on some phones it's called Shortcut Input), then <b>Merchant</b>. Do the same for <b>Amount</b>, and for <b>Card or Pass</b>. A filled box shows a small card icon and the detail's name; one still showing its own name, faded, is empty.</li>
+      <li>Tap <b>Done</b>. After your next Apple Pay purchase, this card says which of the three details arrived.</li>
+    </ol>
+  );
+  const setUp = (
+    <>
+      <div className="add-actions"><button type="button" className={whole ? undefined : 'primary'} onClick={() => showGuide('apple-pay')}>▶ Watch how to set it up (1:44)</button></div>
+      <Reveal label="Prefer written steps?">{steps}</Reveal>
+    </>
+  );
   return (
     <div className="app-taps" data-go="app-taps">
-      <div className="group-head"><span>The easier way: through the Ledger app on this phone</span></div>
-      {state.on ? (
-        <>
-          <p className="sub good">On. The app takes each purchase, and holds any it can't deliver until Ledger is in reach again{state.pending ? ` (${state.pending} waiting now)` : ''}.</p>
-          {state.last && <p className="sub">The last report from Shortcuts, {state.last}.</p>}
-          <p className="sub guide-line"><GuideLink id="apple-pay" label="Watch it done, with sound (1:44)" /></p>
-          <ol className="tap-app-steps">
-            <li>On this iPhone, open <b>Shortcuts</b> and start a new automation: tap <b>+</b> and choose an automation, as the film does, or tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Wallet automation, open it and skip to step 3.)</li>
-            <li>Choose <b>Wallet</b>, "When I tap a Wallet Card or Pass" (on an older iPhone it is called Transaction). Check the cards to report, leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>, then <b>New Blank Automation</b>.</li>
-            <li>Search for <b>Ledger</b> and add the action <b>Record a Purchase</b>. If the automation has a <b>Get Contents of URL</b> step from before, remove it.</li>
-            <li>Fill each of its three boxes from the payment itself: tap <b>Merchant</b>, choose <b>Transaction</b> (on some phones it's called Shortcut Input), then <b>Merchant</b>. Do the same for <b>Amount</b>, and for <b>Card or Pass</b>. A filled box shows a small card icon and the detail's name; one still showing its own name, faded, is empty.</li>
-            <li>Tap <b>Done</b>. After your next Apple Pay purchase, come back here: the "last report" line on this card says which of the three details arrived. If it says one is missing, that box is still empty.</li>
-          </ol>
-          <button type="button" className="link" onClick={() => tellApp({ type: 'tap-off' })}>Stop using the app for this</button>
-        </>
-      ) : (
-        <>
-          <p className="sub">A purchase reported straight to this address is lost when the phone can't reach home at that moment. The app can take the report instead: it keeps the purchase and sends it, with the time you paid, once Ledger answers again.</p>
-          <div className="add-actions">
-            <label className="field"><span>Purchases usually go on</span>
+      <AiBox title={`This ${deviceWord()}`} state={!state.on ? 'Off' : <span className={`tap-state ${whole ? 'ok' : 'wait'}`}><i aria-hidden="true" />{whole ? 'On' : heard ? 'On, needs a fix' : 'On, not finished'}</span>}>
+        {!state.on ? (
+          <>
+            <p className="sub">Add each Apple Pay purchase to Ledger as you pay. If Ledger can't be reached, the app keeps them and sends them later.</p>
+            <label className="field"><span>Put purchases on</span>
               <select value={account || String(accounts[0]?.id ?? '')} onChange={(e) => setAccount(e.target.value)}>
                 {accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
-            </label>
-            <button type="button" className="primary" onClick={on}>Let the app take them</button>
-          </div>
-        </>
-      )}
-      {err && <p className="error" role="alert">{err}</p>}
+            <small>when the card's name doesn't match an account</small></label>
+            <div className="add-actions"><button type="button" className="primary" onClick={on}>Turn this on</button></div>
+          </>
+        ) : whole ? (
+          <>
+            <p className="sub">Working. Last purchase arrived {when}, complete.</p>
+            {state.pending > 0 && <p className="sub">{state.pending} {state.pending === 1 ? 'purchase is' : 'purchases are'} waiting. {state.pending === 1 ? 'It goes' : 'They go'} to Ledger when the app next opens.</p>}
+            <Reveal label="Set it up again">{setUp}</Reveal>
+          </>
+        ) : heard ? (
+          <>
+            <p className="sub">The last purchase ({when}) arrived without its {missing.map((m: string) => m === 'merchant' ? 'shop' : m).join(' and ')}.</p>
+            <p className="sub over">Fix: in your Shortcuts automation, fill {missing.map((m: string) => m === 'card' ? 'Card or Pass' : m[0].toUpperCase() + m.slice(1)).join(' and ')} from <b>Transaction</b>.</p>
+            {setUp}
+          </>
+        ) : (
+          <>
+            <p className="sub">One more step: set up the automation in Shortcuts, then pay once with Apple Pay to test it.</p>
+            {setUp}
+          </>
+        )}
+        {state.on && <div className="add-actions tap-off"><button type="button" onClick={async () => { if (state.pending > 0 && !(await sure(`Turn this off? ${state.pending} waiting ${state.pending === 1 ? 'purchase' : 'purchases'} won't be sent.`))) return; tellApp({ type: 'tap-off' }); }}>Turn this off</button></div>}
+        {err && <p className="error" role="alert">{err}</p>}
+      </AiBox>
     </div>
   );
 }
@@ -2126,7 +2220,7 @@ function ApplePay() {
     <section className="card">
       <div className="card-head"><h2 className="sf-title"><TapMark />Apple Pay purchases</h2></div>
       <p className="sub first">
-        An iPhone can tell Ledger about a purchase the moment you pay with a card in Wallet, which is the only way to see Apple Card spending as it happens.
+        Your iPhone can tell Ledger about each purchase the moment you pay with Wallet.
       </p>
       <Tuck q="How it works">Each phone gets its own key. A key can add a purchase and nothing else: it can't read your data or sign in. With the Ledger app on the phone, the app takes the report and keeps it if home can't be reached at that moment; without the app, the phone reports straight to this address.</Tuck>
       {data.keys.length > 0 && (
@@ -2154,8 +2248,7 @@ function ApplePay() {
         </div>
       )}
       <AppTaps accounts={data.accounts} done={reload} />
-      {inPhoneApp() && !inMacApp() && <div className="group-head"><span>Or by web address, for a phone without the Ledger app</span></div>}
-      <form onSubmit={add} noValidate className="token-form">
+      {(() => { const form = (<form onSubmit={add} noValidate className="token-form">
         <label className="field"><span>Name for the phone</span>
           <input type="text" value={name} placeholder="Sam's iPhone" onChange={(e) => { setName(e.target.value); setErr(''); }} />
         </label>
@@ -2165,7 +2258,8 @@ function ApplePay() {
           </select>
         </label>
         <button type="submit" className={inPhoneApp() && !inMacApp() ? undefined : 'primary'}>Add a phone</button>
-      </form>
+      </form>);
+        return inPhoneApp() && !inMacApp() ? <Reveal label="Add a phone that doesn't have the Ledger app">{form}</Reveal> : form; })()}
       {err && <p className="error" role="alert">{err}</p>}
       {made && (
         <div className="tap-steps">
@@ -2202,6 +2296,8 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
   const { data: mailSt, reload: reloadMail } = useData<any>('/api/mail');
   const { data: alertSt, reload: reloadAlerts } = useData<any>('/api/alerts');
   const { data: tipSt, reload: reloadTips } = useData<any>('/api/highlight');
+  const { data: aiRow } = useData<any>('/api/ai');
+  const { data: recapSt } = useData<any>('/api/recap/settings');
   const { data: allowSt, reload: reloadAllow } = useData<any>('/api/allowance');
   const flip = (path: string, body: any, then: () => void) => async () => {
     try { await api(path, { method: 'PUT', body }); } catch (e: any) { alert(e.message); }
@@ -2294,7 +2390,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
             <small>Ledger can't email you a reset: if you forget it, the password is cleared with one command on the computer that runs Ledger (the project's README has it, under "If you forget the password"). Save it in your password manager.</small>
           </>
         ) : (
-          <p className="sub first">{auth.demo ? 'Passwords are switched off in the demo, so nobody can lock it. On your own copy this is where you set one, add a sign-in for each person, and add Face ID or a fingerprint.' : 'No password is set yet. Open Ledger on the computer that runs it, or on a device on the same home network, to create one.'}</p>
+          <p className="sub first">{auth.demo ? 'Passwords are switched off in the demo, so nobody can lock it. On your own Ledger this is where you set one, add a sign-in for each person, and add Face ID or a fingerprint.' : 'No password is set yet. Open Ledger on the computer that runs it, or on a device on the same home network, to create one.'}</p>
         )}
       </section>
       )}
@@ -2369,7 +2465,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       </Fold>
       {s.accounts.length > 0 && (
         <Fold id="accounts" title="Synced accounts" note={(s.banks || []).some((b: any) => b.state !== 'ok') ? 'A bank needs your attention' : `${s.accounts.length} account${s.accounts.length === 1 ? '' : 's'}, all up to date`}>
-        <SyncedAccounts accounts={s.accounts} banks={s.banks || []} onChanged={refresh} />
+        <SyncedAccounts accounts={s.accounts} banks={s.banks || []} left={s.left || []} onChanged={refresh} />
         </Fold>
       )}
 
@@ -2388,7 +2484,8 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword ? null : <Fold id="taxes-on" title="Tax section" note={taxesOn ? 'An estimate of US federal and state income tax' : 'Switched off'} toggle={{ on: taxesOn, label: 'Tax section', set: (on) => { setTaxes(on); } }}>
         <section className="card">
           <div className="card-head"><h2>Tax section</h2>{taxesOn && <span className="good">On</span>}</div>
-          <p className="sub first">The Taxes page estimates United States federal and state income tax. If you live somewhere else it has nothing useful to say: switch it off and it leaves the menu, and Ledger stops holding money back for tax in the forecast, asking for pay stubs and sending the January tax pack. Nothing you entered is lost, and you can switch it back on here.</p>
+          <p className="sub first">The Taxes page estimates United States federal and state income tax.</p>
+          <Tuck q="What switching it off does">If you live somewhere else it has nothing useful to say. Switched off, it leaves the menu, and Ledger stops holding money back for tax in the forecast, asking for pay stubs and sending the January tax pack. Nothing you entered is lost, and you can switch it back on here.</Tuck>
           <label className="row check"><span className="grow">Use the tax section</span><input type="checkbox" checked={taxesOn} onChange={(e) => setTaxes(e.target.checked)} /></label>
         </section>
       </Fold>}
@@ -2405,9 +2502,10 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       <Appearance />
 
       {needsPassword ? null : <h3 className="group-title">AI</h3>}
-      {needsPassword ? null : <Fold id="ai" title="AI recap and logos" note="Claude writes the recap, reads screenshots and finds logos"><AiRecap /></Fold>}
+      {needsPassword ? null : <Fold id="ai" title="AI and logos" note={aiRow ? (aiRow.source || recapSt?.viaHa ? `On${aiRow.usage?.cost >= 0.005 ? ` · about $${aiRow.usage.cost.toFixed(2)} this month` : ''}` : 'Off') : 'Your AI key, which model does what, privacy and logos'}><AiRecap /></Fold>}
 
       {needsPassword || !(showPhoneApp || showApplePay || auth.ingress) ? null : <h3 className="group-title">{auth.ingress ? 'Apps and devices' : 'This device'}</h3>}
+      {!needsPassword && !auth.demo && canMoveHere() && <Fold id="move-here" title={`Move this Ledger onto this ${deviceWord()}`} note={`Keep it on this ${deviceWord()} instead of a server`}><MoveHere hosted={!!auth.invited} /></Fold>}
       {needsPassword || auth.demo || !(inPhoneApp() || phoneKeys?.keys?.length) ? null : <Fold id="phone-app" title={<span className="sf-title"><DevicesMark />App Preferences</span>} note={inMacApp() ? 'Touch ID lock, notifications and the menu bar figure' : 'Face ID lock, notifications and the home-screen widget'}><PhoneApp /></Fold>}
       {needsPassword || auth.canErase || auth.ingress ? null : <Fold id="applepay" title={<span className="sf-title"><TapMark />Apple Pay purchases</span>} note="An iPhone reports each purchase as you pay, including Apple Card"><ApplePay /></Fold>}
       {needsPassword || !auth.ingress ? null : <Fold id="ha-sensors" title="Home Assistant sensors" note="Optional: let automations react to bills, a low balance or budgets"><HaSensors /></Fold>}
@@ -2416,27 +2514,36 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {s.passwordSet && signIn}
 
       {needsPassword ? null : <h3 className="group-title">Your data</h3>}
-      {needsPassword ? null : <Fold id="export" title="Download your data" note={auth.ingress ? 'Every transaction as a spreadsheet file, and how Ledger is backed up' : 'Every transaction as a spreadsheet file'}>
+      {needsPassword ? null : <Fold id="export" title="Download your data" note={auth.ingress ? 'Your transactions or your whole Ledger, as a file, and how Ledger is backed up' : 'Your transactions or your whole Ledger, as a file'}>
         <section className="card">
           <div className="card-head"><h2>Download your data</h2></div>
-          <p className="sub first">Every transaction in Ledger as a spreadsheet file (CSV) that opens in Excel, Numbers or Google Sheets: date, account, description, amount, category, note and any tax claim. For your own records, or to hand to whoever prepares your taxes.</p>
-          <a className="button-link" href={at('/api/export/transactions.csv')} download>Download transactions</a>
+          <div className="ai-sent">
+            <AiBox title="Your transactions" state="A spreadsheet" go="export-csv">
+              <p className="sub first">Every transaction as a spreadsheet file that opens in Excel, Numbers or Google Sheets. It holds your transactions only, not the rest of Ledger.</p>
+              <Tuck q="What is in the file">A CSV with the date, account, description, amount, category, note and any tax claim for each transaction. For your own records, or to hand to whoever prepares your taxes.</Tuck>
+              <div className="add-actions"><a className="button-link" href={at('/api/export/transactions.csv')} download>Download transactions</a></div>
+            </AiBox>
+            {!(window as any).ledgerApp?.icloud && !auth.demo && <WholeLedger />}
+          </div>
           {auth.ingress ? (
             <div className="backup-note">
               <h3>Backing up everything</h3>
-              <p className="sub">That file is only your transactions. The whole of Ledger (accounts, budgets, settings, receipts) is included in <b>Home Assistant's own backups</b>, so it is kept wherever those are kept. Three things worth doing in Home Assistant, under Settings, System, Backups:</p>
-              <ol className="sub">
-                <li><b>Switch on automatic backups</b>, so a recent copy always exists.</li>
-                <li><b>Keep a copy off this machine.</b> If you subscribe to Home Assistant Cloud, it stores an encrypted copy of your latest backup for you. A network drive works too. A backup that lives only on this machine is lost with it.</li>
-                <li><b>Leave encryption on, and save the encryption key</b> Home Assistant shows you somewhere safe. A backup holds your figures and any keys you saved in Ledger, and without that key an encrypted backup can't be opened again.</li>
-              </ol>
-              <p className="sub">To bring Ledger back, restore the backup in Home Assistant. Ledger pauses for the few seconds a backup takes, so the copy is whole.</p>
+              <p className="sub">The whole of Ledger (accounts, budgets, settings, receipts) is included in <b>Home Assistant's own backups</b>, and is kept wherever those are kept.</p>
+              <Reveal label="Three things worth doing in Home Assistant">
+                <ol className="sub">
+                  <li><b>Switch on automatic backups</b> (Settings, System, Backups), so a recent copy always exists.</li>
+                  <li><b>Keep a copy off this machine.</b> If you subscribe to Home Assistant Cloud, it stores an encrypted copy of your latest backup for you. A network drive works too. A backup that lives only on this machine is lost with it.</li>
+                  <li><b>Leave encryption on, and save the encryption key</b> Home Assistant shows you somewhere safe. A backup holds your figures and any keys you saved in Ledger, and without that key an encrypted backup can't be opened again.</li>
+                </ol>
+                <p className="sub">To bring Ledger back, restore the backup in Home Assistant. Ledger pauses for the few seconds a backup takes, so the copy is whole.</p>
+              </Reveal>
             </div>
           ) : !auth.canErase ? (
-            <p className="sub">That file is only your transactions. Everything else lives in Ledger's data folder on the machine that runs it: copy that folder somewhere else now and then, and you have a full backup.</p>
+            <Tuck q="Other ways to back up">Everything also lives in Ledger's data folder on the machine that runs it. Copying that folder somewhere else now and then is a full backup too.</Tuck>
           ) : null}
         </section>
       </Fold>}
+      {needsPassword || (window as any).ledgerApp?.icloud || auth.demo ? null : <Fold id="bring-in" title="Bring in a Ledger" note="Replace this Ledger with one from a file"><BringInLedger /></Fold>}
       {needsPassword || !update?.offered ? null : <Fold id="updates" title="Updates" note={!update.on ? 'Checking is switched off' : update.newer ? `Ledger ${update.latest} is available` : `Running Ledger ${update.current}`}><UpdateSettings /></Fold>}
       {needsPassword || !auth.canErase ? null : <Fold id="erase" title="Delete everything" note="Wipe your copy of Ledger for good"><EraseEverything hasPassword={!!auth.passwordSet} /></Fold>}
 
@@ -2445,7 +2552,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword || !repoStats?.offered ? null : <Fold id="repo" title={<span className="sf-title"><GitHubMark />On GitHub</span>} note={repoStats.facts ? `${repoStats.facts.stars} stars, ${(repoStats.issues || []).filter((i: any) => i.open).length} open reports${repoStats.traffic ? `, ${repoStats.traffic.clones} downloads in 14 days` : ''}` : 'How the published copy is doing'}><RepoStats /></Fold>}
       {needsPassword || !flyStats?.offered ? null : <Fold id="demo-stats" title={<span className="sf-title"><img src={at('/logos/flyio.png')} alt="" />The public demo</span>} note={flyStats.connected ? `about $${flyStats.month.projected.toFixed(2)} this month, ${flyStats.month.requests.toLocaleString()} requests` : 'Its traffic and likely cost'}><DemoStats /></Fold>}
 
-      {needsPassword ? null : <p className="sub"><button className="link" onClick={() => dispatchEvent(new Event('ledger-tour'))}>Take the tour</button> to be shown round the app. <button className="link" onClick={() => dispatchEvent(new Event('ledger-setup'))}>Open the setup guide</button> to go through your household, accounts, paydays and budgets step by step. <a href="#about">About Ledger</a> explains how everything works, and is where to ask for something or report a problem.</p>}
+      {needsPassword ? null : <p className="sub"><button className="link" onClick={() => dispatchEvent(new Event('ledger-tour'))}>Take the tour</button> for a quick look around. <button className="link" onClick={() => dispatchEvent(new Event('ledger-setup'))}>Open the setup guide</button> to go through your household, accounts, paydays and budgets step by step. <a href="#about">About Ledger</a> explains how everything works, and is where to ask for something or report a problem.</p>}
       {/* Not on a family copy: a phone's report can't pass the Cloudflare sign-in in front of its address. */}
     </div>
   );

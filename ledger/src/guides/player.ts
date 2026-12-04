@@ -97,7 +97,7 @@ export function mountGuide(root, id, { owls = {}, scale = 1, onStep = () => {} }
    ${row('game', 'fun', 'Steam', 'Entertainment', '$40.43')}
    ${row('gas', 'car', 'Chevron', 'Gas and car', '$56.45')}
    ${row('cart', 'food', "Trader Joe's", 'Groceries', '$54.23')}
-   ${row('game', 'fun', 'Netflix', 'Subscriptions', '$15.99')}</div>`;
+   ${row('game', 'fun', 'Streaming', 'Subscriptions', '$15.99')}</div>`;
   const catSheet = (id, cats) => `<div class="dim" id="${id}-dim"></div><div class="sheet" id="${id}"><div class="grab"></div><div class="title">Choose a category</div>${cats.map(c => `<div class="opt" data-c="${c}">${c}</div>`).join('')}</div>`;
   const CATS = ['Groceries', 'Household', 'Dining out', 'Shopping', 'New category…'];
 
@@ -260,7 +260,7 @@ export function mountGuide(root, id, { owls = {}, scale = 1, onStep = () => {} }
     <div class="screen" data-id="r"><div class="top"><h1>Recurring</h1><span class="month">Dec 2026</span></div><div class="day">Next charges</div><div class="list">
      ${row('sofa', 'home', 'Rent', 'Housing', '$1,650.00')}
      <div class="row" id="el"><div class="ic home">⚡</div><div class="nm"><b>Electric</b><small id="elsub">Bills and utilities</small></div><div class="amt"><span id="elamt">$95.00</span><small id="eldate" style="display:block;color:var(--sub);font-weight:400">Dec 18</small></div><div class="more" id="elmore">⋯</div></div>
-     ${row('game', 'fun', 'Netflix', 'Subscriptions', '$15.99')}${row('card', 'money', 'Car insurance', 'Insurance', '$118.00')}</div>
+     ${row('game', 'fun', 'Streaming', 'Subscriptions', '$15.99')}${row('card', 'money', 'Car insurance', 'Insurance', '$118.00')}</div>
      <div class="dim" id="d1"></div><div class="sheet" id="s1"><div class="grab"></div><div class="title">Electric · $95.00</div><div class="opt" id="chg">Change amount or date</div><div class="opt">Pay it at firstelectric.coop</div><div class="opt">Rename</div><div class="opt">Not a bill</div></div>
      <div class="dim" id="d2"></div><div class="sheet" id="s2"><div class="grab"></div><div class="title" style="font-size:17px">Change Electric</div>
       <p class="hint" style="font-size:13px;margin:2px 0 10px">Usually about $95.00 on the 18th</p>
@@ -392,19 +392,19 @@ export function mountGuide(root, id, { owls = {}, scale = 1, onStep = () => {} }
     name: 'Switch on AI',
     html: () => `
     <div class="screen" data-id="s"><div class="top"><h1>Settings</h1></div><div class="day">AI</div>
-     <div class="card" style="padding:4px 8px"><div class="row" id="airow" style="background:none;border:0"><div class="nm"><b>AI recap and logos</b><small>Claude writes the recap, reads screenshots and finds logos</small></div><div class="more">›</div></div></div></div>
+     <div class="card" style="padding:4px 8px"><div class="row" id="airow" style="background:none;border:0"><div class="nm"><b>AI and logos</b><small>Claude writes the recap, reads screenshots and finds logos</small></div><div class="more">›</div></div></div></div>
     <div class="screen" data-id="k"><div class="back">‹ Settings</div><div class="top" style="padding-top:8px"><h1>Get a key</h1></div>
      <p class="hint" style="font-size:14px;color:#c9cad0">You pay Anthropic directly for what you use, usually well under a dollar a month for a household.</p>
      <div class="card" style="font-size:14px;line-height:1.55">
       <div>1. Make an account at Anthropic <span class="chip" id="open">Open Anthropic's site ↗</span></div>
-      <div style="margin-top:8px">2. Add a card and buy credit. $5 lasts a long time.</div>
+      <div style="margin-top:8px">2. Add a card and add credit. $5 lasts a long time.</div>
       <div style="margin-top:8px">3. Create a key named Ledger and copy it.</div>
       <div style="margin-top:8px">4. Paste it below.</div></div>
      <div class="field"><label>Anthropic key</label><div class="box" id="key"></div></div>
      <div class="btn blue wide" id="ksave">Save</div><p class="hint" id="kst" style="margin-top:10px;font-size:14px"></p>
      <div class="card" id="sent" style="margin-top:6px;font-size:13px;color:var(--sub);display:none"><b style="color:var(--ink);font-size:14px">What is sent</b><br>Only what a feature needs, when you use it. Names are always hidden from the AI, and every request is listed under "What has been sent".</div></div>`,
     steps: [
-      { cap: 'Settings, AI recap and logos', sub: 'Under the AI group', go: async () => { await h.show('s'); await h.tap('#airow'); await h.show('k'); } },
+      { cap: 'Settings, AI and logos', sub: 'Under the AI group', go: async () => { await h.show('s'); await h.tap('#airow'); await h.show('k'); } },
       { cap: 'Get a key from Anthropic', sub: 'Four steps, about five minutes, once', go: async () => { await h.point('#open'); await wait(1500); } },
       { cap: 'Paste it and save', sub: 'Ledger checks it with Anthropic first', go: async () => { await h.tap('#key'); await h.type('#key', 'sk-ant-••••••••••••', 40); await h.tap('#ksave'); h.text('#ksave', 'Checking…'); await wait(1100); h.text('#ksave', 'Saved'); el('#ksave').style.background = 'var(--good)'; h.text('#kst', '<span style="color:var(--good)">✓ The recap, receipts and your CFO are on.</span>'); await wait(900); } },
       { cap: 'You always know what’s sent', sub: 'Names are hidden, and every request is listed', go: async () => { h.hide(); el('#sent').style.display = ''; el('#sent').classList.add('newrow', 'ring'); await wait(2800); } },

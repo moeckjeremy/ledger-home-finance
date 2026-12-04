@@ -49,6 +49,7 @@ document.addEventListener('click', (e) => {
   const to = String(what || '').replace(/[^a-z]/g, '');
   if (!to) return;
   if (to === 'cfo') { dispatchEvent(new Event('ledger-cfo')); return; }
+  if (to === 'search') { dispatchEvent(new Event('ledger-search')); return; }
   if (['add', 'deposit', 'scan', 'transfer'].includes(to)) {
     if (location.hash.slice(1).split('/')[0] === 'transactions') dispatchEvent(new CustomEvent('ledger-add', { detail: to }));
     else setPage(`#transactions/${to}`);

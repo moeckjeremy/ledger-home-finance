@@ -112,6 +112,13 @@ export function applySize(choice: string = readSize()) {
     // a zoomed browser; the owner's trial copy, whose browser was zoomed out a little, got almost nothing.)
     zoom = Math.min(1.5, Math.max(1, Math.round((innerWidth / 2300) * 100) / 100));
   }
+  // Inside the iPhone and iPad app, "Automatic" also follows the device's own text size (Settings, Display,
+  // Text Size): the app hands over how much larger or smaller than usual it is (`ledgerApp.text`). A phone
+  // is narrow, so it is held to a fifth larger there; a size the person chose in Ledger is left as chosen.
+  if (choice === 'auto') {
+    const text = Number((window as any).ledgerApp?.text) || 1;
+    zoom = Math.round(zoom * Math.min(innerWidth <= 760 ? 1.2 : 1.4, Math.max(0.9, text)) * 100) / 100;
+  }
   document.documentElement.style.setProperty('--zoom', String(zoom));
 }
 export function saveSize(choice: string) {
@@ -122,7 +129,7 @@ let sizeWatching = false;
 
 export function applyLook(look: Look = readLook()) {
   applySize();
-  if (!sizeWatching) { sizeWatching = true; addEventListener('resize', () => applySize()); }
+  if (!sizeWatching) { sizeWatching = true; addEventListener('resize', () => applySize()); addEventListener('ledger-app-changed', () => applySize()); }
   const root = document.documentElement;
   const el = document.querySelector('seasonal-backdrop');
   // A photo of your own: the backdrop is given colors taken from the picture (they show for the moment

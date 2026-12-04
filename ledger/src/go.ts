@@ -18,7 +18,7 @@ export type Go = { page?: string; fold?: string | string[]; at?: string; open?: 
 
 /** The places links elsewhere in the app send people. */
 export const GO = {
-  ai: { page: 'connections', fold: 'ai', at: '[data-go="ai-route"], [data-go="ai-key"]' },
+  ai: { page: 'connections', fold: ['ai', 'ai-key'], at: '[data-go="ai-route"], [data-go="ai-key"]' },
   bank: { page: 'connections', fold: 'bank', at: '[data-go="bank-token"]' },
   importFile: { page: 'connections', fold: 'import' },
   classCalendar: { page: 'connections', fold: 'vipkid' },

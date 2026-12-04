@@ -91,7 +91,7 @@ function renew(req, res) {
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
 }
-const sessionOf = (req) => { const token = sessionToken(req); return token ? db.prepare('SELECT person, who FROM sessions WHERE token = ? AND expires > ?').get(token, Date.now()) : undefined; };
+export const sessionOf = (req) => { const token = sessionToken(req); return token ? db.prepare('SELECT person, who FROM sessions WHERE token = ? AND expires > ?').get(token, Date.now()) : undefined; };
 function startSession(res, req, person = 0, who = '') {
   const token = crypto.randomBytes(32).toString('hex');
   db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
@@ -146,7 +146,7 @@ export function installAuth(app) {
     // On a family copy behind Cloudflare: who Cloudflare says this is, and whether that alone signs them in here.
     const offered = setupCode() !== '' && accessConfigured();
     const who = offered ? await accessIdentity(req) : null;
-    res.json({ viewOnly: viewOnlyInfo(), demo: demoMode() ? { ...demoBuild(), resetAt: demoResetAt(), repo: /^[\w.-]+\/[\w.-]+$/.test(process.env.LEDGER_REPO || '') ? process.env.LEDGER_REPO : '' } : undefined, ingress: viaIngress(req), invited: setupCode() !== '', passwordSet: passwordSet(), signedIn: awaitingSetupCode() ? false : !claimed() || signedIn(req),
+    res.json({ moved: getSetting('moved_to_app') || undefined, viewOnly: viewOnlyInfo(), madeUp: getSetting('made_up') === '1' && process.env.HOST === '127.0.0.1' || undefined, demo: demoMode() ? { ...demoBuild(), resetAt: demoResetAt(), repo: /^[\w.-]+\/[\w.-]+$/.test(process.env.LEDGER_REPO || '') ? process.env.LEDGER_REPO : '' } : undefined, ingress: viaIngress(req), invited: setupCode() !== '', passwordSet: passwordSet(), signedIn: awaitingSetupCode() ? false : !claimed() || signedIn(req),
       access: offered ? { email: who?.email || null, login: accessLogin() } : null, needsSetupCode: awaitingSetupCode(), setupDone: getSetting('setup_done', '1') !== '0', thisMac: isThisMac(req), passkeyOrigins: passkeyOrigins(),
       // The look a device starts with before anyone chooses one in Settings: plain Onyx on a family copy
       // (The owner's choice, 2026-11-18), the holiday scenes on his own. Family copies are the ones with a setup code.

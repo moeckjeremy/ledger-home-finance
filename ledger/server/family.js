@@ -140,7 +140,7 @@ export function welcomeHtml(name, email, link, code, ownAi = false) {
       ] } },
       { note: 'The sign-in check comes round again about once a month on each device.' },
       { p: 'Inside, "About" in the menu explains how everything works, including how to put Ledger on your phone\'s home screen.' },
-      ...(ownAi ? [{ p: 'One optional extra. A few features use Claude, an AI made by Anthropic: Ask your CFO, reading receipts and pay stubs, and the written recap. Everything else works without them. To switch them on you add your own Anthropic key, paid to Anthropic directly (usually well under a dollar a month; the least you can put on the account is $5). Settings, "AI recap and logos" walks you through it.' }] : []),
+      ...(ownAi ? [{ p: 'One optional extra. A few features use Claude, an AI made by Anthropic: Ask your CFO, reading receipts and pay stubs, and the written recap. Everything else works without them. To switch them on you add your own Anthropic key, paid to Anthropic directly (usually well under a dollar a month; the least you can put on the account is $5). Settings, "AI and logos" walks you through it.' }] : []),
       { p: `If anything doesn't work, just reply to this email.${from ? `\n\n${from}` : ''}` },
     ],
     foot: 'You are receiving this because you asked for a copy of Ledger and it was approved.',
@@ -193,7 +193,7 @@ The sign-in check comes round again about once a month on each device.
 
 Inside, "About" in the menu explains how everything works, including how to put Ledger on your phone's home screen.
 ${ownAi ? `
-One optional extra. A few features use Claude, an AI made by Anthropic: Ask your CFO, reading receipts and pay stubs, and the written recap. Everything else works without them. To switch them on you add your own Anthropic key, which you pay Anthropic for directly; for a household it usually comes to well under a dollar a month, and the least you can put on the account is $5. Settings, "AI recap and logos" walks you through it in about five minutes.
+One optional extra. A few features use Claude, an AI made by Anthropic: Ask your CFO, reading receipts and pay stubs, and the written recap. Everything else works without them. To switch them on you add your own Anthropic key, which you pay Anthropic for directly; for a household it usually comes to well under a dollar a month, and the least you can put on the account is $5. Settings, "AI and logos" walks you through it in about five minutes.
 ` : ''}
 If anything doesn't work, just reply to this email.
 ${from ? `

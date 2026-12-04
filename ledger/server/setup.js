@@ -54,7 +54,7 @@ async function sortOutWork(you, spouse, joint) {
   try {
     const client = new Anthropic({ apiKey: apiKey(), timeout: 60_000, maxRetries: 1 });
     const response = await client.messages.create({
-      model: model(), max_tokens: 2000, system: WORK_SYSTEM.replace('{WHERE}', homeState()), tools: [WORK_TOOL],
+      model: model('work'), max_tokens: 2000, system: WORK_SYSTEM.replace('{WHERE}', homeState()), tools: [WORK_TOOL],
       messages: [{ role: 'user', content: `First person's work: ${you || '(not given)'}\n${joint ? `Spouse's work: ${spouse || '(not given)'}` : 'There is no spouse on the tax return.'}\nRecord what follows from this.` }],
     });
     noteUsage('work', response, source, "what you typed about each adult's work");
@@ -157,7 +157,7 @@ async function suggestBudgets() {
     try {
       const client = new Anthropic({ apiKey: apiKey(), timeout: 90_000, maxRetries: 1 });
       const response = await client.messages.create({
-        model: model(), max_tokens: 4000, system: BUDGET_SYSTEM, tools: [BUDGET_TOOL],
+        model: model('budgets'), max_tokens: 4000, system: BUDGET_SYSTEM, tools: [BUDGET_TOOL],
         messages: [{ role: 'user', content: JSON.stringify({
           monthly_take_home_pay: pay, months_of_spending_seen: months.length,
           household: { filing: getSetting('filing_status', 'joint'), adults: ['joint', 'separate'].includes(getSetting('filing_status', 'joint')) ? 2 : 1, children_under_17: Number(getSetting('kids', '0')) || 0 },

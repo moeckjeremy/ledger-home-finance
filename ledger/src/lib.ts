@@ -2,6 +2,15 @@ import './base';
 import { useCallback, useEffect, useState } from 'react';
 
 export async function api<T = any>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  // Inside the App Store app once its free trial has ended (`ledgerApp.access`, set by the app): everything can
+  // still be seen and downloaded, and nothing can be changed until Ledger is unlocked. Signing in still works.
+  // Two things can still be done then, so nobody has to buy Ledger to take their own connections out of it:
+  // disconnecting the bank, and removing a saved AI or logo key.
+  const tidy = (init?.method === 'POST' && url === '/api/simplefin/disconnect') || (init?.method === 'DELETE' && (url === '/api/recap/key' || url === '/api/logos/key'));
+  if ((init?.method ?? 'GET') !== 'GET' && !tidy && !(window as any).ledgerMadeUp && !url.startsWith('/api/auth/') && ['expired', 'fresh'].includes((window as any).ledgerApp?.access?.state)) {
+    window.dispatchEvent(new Event('ledger-trial-ended'));
+    throw new Error((window as any).ledgerApp.access.state === 'fresh' ? 'Start your free trial to make changes.' : 'Your free trial has ended. Unlock Ledger to make changes.');
+  }
   const res = await fetch(url, {
     method: init?.method ?? 'GET',
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,

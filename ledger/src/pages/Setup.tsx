@@ -69,7 +69,7 @@ function Household({ part }: { part: 'home' | 'who' | 'work' }) {
       </div>
       </>}
       {part === 'work' && <>
-      <p className="sub first">First names make Ledger's reminders read naturally. Say your work in your own words, and Ledger switches on the parts that fit.</p>
+      <p className="sub first">First names make Ledger's reminders read naturally. Describe your work in your own words, and Ledger switches on the parts that fit.</p>
       <div className="add-grid"><HouseholdNames joint={joint} /></div>
       <Tuck q="What to write, and what it's used for">For example "nurse at a hospital", "3rd grade teacher", "self-employed electrician", "a few side jobs" or "retired". Ledger uses it to switch on classroom or side-income features and to list tax breaks worth asking a preparer about.</Tuck>
       <form onSubmit={sortOut} noValidate className="add-grid">
@@ -155,7 +155,7 @@ function Accounts({ part }: { part: 'money' | 'own' }) {
       {part === 'money' && way === 'bank' && <>
       {st.bankConnected ? <p className="good" role="status">Your banks are connected. Ledger reads them every few hours.</p> : (
         <>
-          <p className="sub"><b>Before you pay, search for your bank</b> to make sure SimpleFIN supports it. Then make an account there, connect your banks, and paste the setup token it gives you below.</p>
+          <p className="sub"><b>Before you pay, search for your bank</b> to make sure SimpleFIN supports it. Then make an account there, connect your banks, and paste the setup token it gives you below. The token is a one-time code that links SimpleFIN to this Ledger.</p>
           <Tuck q="What SimpleFIN is, and what it sees">SimpleFIN Bridge is a separate service ($1.50 a month or $15 a year, paid to them) that reads banks, credit cards, mortgages and more in the U.S. and Canada. Your bank passwords go to SimpleFIN, never to Ledger. Allow up to 24 hours for your accounts to catch up. It can also be set up later in Settings.</Tuck>
           <p className="add-actions">
             <GuideLink id="bank" />
@@ -364,8 +364,8 @@ function AiStep() {
           <div className="key-guide">
             <ol>
               <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> This is separate from a Claude subscription.</li>
-              <li><b>Add credit.</b> Under <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and buy credit. $5 is the least and lasts a long time.</li>
-              <li><b>Make a key.</b> Under <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it.</li>
+              <li><b>Add credit.</b> Under <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and add credit. $5 is the least and lasts a long time.</li>
+              <li><b>Make a key.</b> A key is like a password that lets Ledger use your Claude account. Under <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it.</li>
               <li><b>Paste it here.</b> Ledger checks it with Anthropic before saving.</li>
             </ol>
             <p className="guide-line"><GuideLink id="ai" /></p>
@@ -375,7 +375,7 @@ function AiStep() {
             <button type="submit" className="primary" disabled={busy}>{busy ? 'Checking…' : 'Save key'}</button>
           </form>
           {err && <p className="error" role="alert">{err}</p>}
-          <p className="sub">{auth?.ingress ? 'Inside Home Assistant you can use the AI set up there instead: Settings, "AI recap and logos". ' : ''}Not now? Skip this step. It is in Settings, "AI recap and logos", whenever you want it.</p>
+          <p className="sub">{auth?.ingress ? 'Inside Home Assistant you can use the AI set up there instead: Settings, "AI and logos". ' : ''}Not now? Skip this step. It is in Settings, "AI and logos", whenever you want it.</p>
         </>
       )}
     </>

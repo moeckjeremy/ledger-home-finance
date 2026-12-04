@@ -85,8 +85,15 @@ function describe(e) {
 }
 
 /** After the JSON parser. The app's own two calls: these changes reached iCloud; make these changes again. */
+/** Set by the App Store app while its free trial hasn't been started or has ended (`POST /api/local/hold`):
+ *  the Ledger inside it stops updating from the bank by itself until it is unlocked. Kept in memory only,
+ *  so a fresh start is never held until the app says so again, which it does on every page load. */
+let held = false;
+export const bankHeld = () => on && held;
+
 export function installLocalReplay(app, port) {
   if (!on) return;
+  app.post('/api/local/hold', (req, res) => { held = req.body?.on === true; res.json({ held }); });
   // Everything up to this moment is in iCloud: forget the notes.
   app.post('/api/local/sent', (req, res) => {
     const upto = Number(req.body?.upto) || 0;

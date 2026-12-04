@@ -39,19 +39,19 @@ export const ART: Record<string, Record<number, React.ReactNode>> = {
   },
   'money-in': {
     0: <Chips items={['Bank connection', 'Add it yourself', 'A screenshot', 'A file']} />,
-    1: <><Row icon="🍽" name="Breakfast (Square)" small="Today · waiting for the bank" amount="$16.85" dot /><Row logo="Kroger" icon="🛒" name="Kroger" small="Yesterday · Groceries · matched by the bank ✓" amount="$84.20" /></>,
+    1: <><Row icon="🍽" name="Breakfast (Square)" small="Today · waiting for the bank" amount="$16.85" dot /><Row icon="🛒" name="Corner Market" small="Yesterday · Groceries · matched by the bank ✓" amount="$84.20" /></>,
   },
   forecast: {
     0: <div className="art-tiles two"><Tile label="In checking now" value="$2,166" sub="posted, less pending" /><Tile label="Left before payday" value="$1,742" sub="after bills due by Nov 30" /></div>,
-    1: <><Row icon="💧" name="Water" small="Nov 19 · Change" amount="−$81.00" /><Row logo="Netflix" icon="🎬" name="Netflix" small="Nov 27 · moved by you from Nov 21" amount="−$9.57" /><Row icon="💵" name="Paycheck" small="Nov 30" amount="+$1,610.31" good /></>,
+    1: <><Row icon="💧" name="Water" small="Nov 19 · Change" amount="−$81.00" /><Row icon="🎬" name="Streaming" small="Nov 27 · moved by you from Nov 21" amount="−$9.57" /><Row icon="💵" name="Paycheck" small="Nov 30" amount="+$1,610.31" good /></>,
   },
   budgets: {
     0: <><Meter icon="🛒" name="Groceries" spent={612} budget={800} /><Meter icon="🍽" name="Dining out" spent={236} budget={200} /></>,
-    1: <><Row logo="Target" icon="🛍" name="Target" small="One purchase of $84.20, split in two" amount="$60.00" /><Row icon="👕" name="Target" small="Clothing · part of the same purchase" amount="$24.20" /></>,
-    2: <div className="art-center"><Logo name="Netflix" fallback="🎬" /><Logo name="Kroger" fallback="🛒" /><Logo name="Amazon" fallback="📦" /><CatIcon icon="💇" /><CatIcon icon="🎁" /></div>,
+    1: <><Row icon="🛍" name="Maple Street Goods" small="One purchase of $84.20, split in two" amount="$60.00" /><Row icon="👕" name="Maple Street Goods" small="Clothing · part of the same purchase" amount="$24.20" /></>,
+    2: <div className="art-center"><CatIcon icon="🎬" /><CatIcon icon="🛒" /><CatIcon icon="📦" /><CatIcon icon="💇" /><CatIcon icon="🎁" /></div>,
   },
   bills: {
-    0: <><Row icon="⚡" name="Electric" small="Due Dec 4 · estimated from last winter" amount="$142" /><Row logo="Netflix" icon="🎬" name="Netflix" small="Due Dec 21 · every month" amount="$9.57" /></>,
+    0: <><Row icon="⚡" name="Electric" small="Due Dec 4 · estimated from last winter" amount="$142" /><Row icon="🎬" name="Streaming" small="Due Dec 21 · every month" amount="$9.57" /></>,
   },
   goals: {
     0: <><Bar name="Emergency fund" have="$3,200" of="$5,000" pct={64} /><Bar name="Summer trip" have="$450" of="$1,800" pct={25} /></>,

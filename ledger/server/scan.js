@@ -5,11 +5,20 @@
 // Privacy: the picture is sent to Anthropic's API with your own key and is not
 // stored by the app.
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso } from './db.js';
+import { db, iso, getSetting } from './db.js';
 import { apiKey, model, readableError } from './recap.js';
 import { noteUsage, aiSource, limitMessage } from './ai.js';
 import { makeCategorizer } from './simplefin.js';
 import { WAITING_DAYS } from './waiting.js';
+
+// The made-up receipt of a look around. Keep it in step with the drawn one in the page (`sampleReceipt` in
+// src/pages/Transactions.tsx): the same shop, items and total.
+export const SAMPLE_ITEMS = [
+  ['Milk', 4.29, 'Groceries'], ['Bread', 3.49, 'Groceries'], ['Chicken', 11.87, 'Groceries'], ['Apples', 5.2, 'Groceries'],
+  ['Coffee', 9.99, 'Groceries'], ['Pain reliever', 8.49, 'Health'], ['T-shirt', 14, 'Shopping'],
+];
+const SAMPLE_RECEIPT = (date) => [{ description: 'Corner Market', amount: SAMPLE_ITEMS.reduce((a, x) => a + x[1], 0), date, direction: 'out', pending: false,
+  items: SAMPLE_ITEMS.map(([name, amount, category]) => ({ name, amount, category })) }];
 
 const TOOL = {
   name: 'record_transactions',
@@ -88,7 +97,7 @@ export async function readScreenshot(mediaType, data, categories = []) {
   let response;
   try {
     response = await client.messages.create({
-      model: model(),
+      model: model('scan'),
       max_tokens: 16000,
       system: SYSTEM,
       tools: [TOOL],
@@ -113,15 +122,21 @@ export async function readScreenshot(mediaType, data, categories = []) {
 
 export function installScan(app) {
   app.post('/api/transactions/scan', async (req, res) => {
-    if (!apiKey()) return res.status(400).json({ error: limitMessage() || 'Add an Anthropic API key on the Settings page to read screenshots.' });
+    // A look around with made-up figures (the apps): a made-up receipt can be "read" with no key and nothing sent,
+    // so a new person sees what the reader does. Only while the Ledger itself is the made-up one.
+    const sample = req.body?.sample === true && getSetting('made_up') === '1';
+    if (!sample && !apiKey()) return res.status(400).json({ error: limitMessage() || 'Add an Anthropic API key on the Settings page to read screenshots.' });
     const account = db.prepare('SELECT id, type FROM accounts WHERE id = ?').get(Number(req.body?.account_id));
     if (!account) return res.status(400).json({ error: 'Choose the account the screenshot is from.' });
-    const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
+    const m = sample ? ['', '', ''] : /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
     if (!m) return res.status(400).json({ error: "That file isn't a picture the app can read. Use a PNG or JPEG screenshot." });
     if (m[2].length > 6_500_000) return res.status(400).json({ error: 'That picture is too large. Crop it to the list of transactions and try again.' });
     const spending = db.prepare("SELECT id, name FROM categories WHERE kind = 'expense' AND hidden = 0 ORDER BY sort").all();
     let found;
-    try {
+    if (sample) {
+      await new Promise((r) => setTimeout(r, 3200));
+      found = SAMPLE_RECEIPT(iso(new Date()));
+    } else try {
       found = await readScreenshot(m[1], m[2], spending.map((c) => c.name));
     } catch (e) {
       return res.status(502).json({ error: e.message });

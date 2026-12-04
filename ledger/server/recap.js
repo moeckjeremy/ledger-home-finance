@@ -15,7 +15,7 @@ import { status as vipkidStatus } from './vipkid.js';
 import { gig } from './gig.js';
 import { viaHa, haAsk, aiName } from './haai.js';
 import { hideNames, mask, unmask } from './hidenames.js';
-import { activeKey, familyCopy, forcedModel, noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
+import { activeKey, familyCopy, forcedModel, modelFor, noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
 
 const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'best writing, roughly 3 to 5 cents per recap' },
@@ -23,8 +23,8 @@ const MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'a fraction of a cent per recap' },
 ];
 const DEFAULT_MODEL = 'claude-opus-5-5';
-// With the host's included key the host's model applies; with your own key, the one you chose.
-export const model = () => forcedModel() || (MODELS.some((m) => m.id === getSetting('recap_model')) ? getSetting('recap_model') : DEFAULT_MODEL);
+// Which model a job runs on is decided in server/ai.js (each job has its own since 2026-12-03).
+export const model = (job = 'recap') => modelFor(job);
 /** The key in use: your own, else the included one while this month's allowance lasts. See server/ai.js. */
 export const apiKey = () => activeKey();
 
@@ -192,7 +192,7 @@ export function readableError(e) {
 /** The Claude-written recap. Throws a readable Error if it can't be produced. */
 async function writeWithClaude(facts) {
   const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
-  const id = model();
+  const id = model('recap');
   const source = aiSource();
   const params = {
     model: id,

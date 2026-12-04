@@ -117,7 +117,7 @@ export function installCatSuggest(app) {
     let response;
     try {
       response = await client.messages.create({
-        model: model(), max_tokens: 8000, system: SYSTEM.replace('{WHERE}', homeState()), tools: [t],
+        model: model('categories'), max_tokens: 8000, system: SYSTEM.replace('{WHERE}', homeState()), tools: [t],
         messages: [{ role: 'user', content: `The household's categories: ${cats.map((c) => c.name).join(', ')}.\n\nRecord a category for each of these ${rows.length} merchants with the record_categories tool.\n\n${rows.map((r, i) => `${i + 1}. ${r.merchant}`).join('\n')}` }],
       });
     } catch (e) {

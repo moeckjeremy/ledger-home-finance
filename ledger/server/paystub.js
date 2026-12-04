@@ -59,7 +59,7 @@ async function readStub(mediaType, data) {
   let response;
   try {
     response = await client.messages.create({
-      model: model(), max_tokens: 4000, system: SYSTEM, tools: [TOOL],
+      model: model('paystub'), max_tokens: 4000, system: SYSTEM, tools: [TOOL],
       messages: [{ role: 'user', content: [file, { type: 'text', text: `Today is ${iso(new Date())}. Record the figures on this pay stub.` }] }],
     });
   } catch (e) {

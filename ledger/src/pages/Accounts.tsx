@@ -175,9 +175,9 @@ function AddAccount({ onChanged }: { onChanged: () => void }) {
       </div>
       {f.type === 'property' && (
         <div className="value-choice" role="radiogroup" aria-label="How its value is kept" data-go="value-choice">
-          <label className={how === 'hand' ? 'on' : ''}><input type="radio" name="value-how" checked={how === 'hand'} onChange={() => setHow('hand')} /><span><b>I'll type its value</b><small>For a home, a vehicle or anything else. Buttons open Zillow or Kelley Blue Book in your own browser when you want to check it. Nothing is sent anywhere.</small></span></label>
+          <label className={how === 'hand' ? 'on' : ''}><input type="radio" name="value-how" checked={how === 'hand'} onChange={() => setHow('hand')} /><span><b>I'll type its value</b><small>For a home, a vehicle or anything else. Buttons open Zillow or Kelley Blue Book in your own browser when you want to check it.</small></span></label>
           <label className={how === 'auto' ? 'on' : ''}><input type="radio" name="value-how" checked={how === 'auto'} onChange={() => setHow('auto')} /><span><b>Look it up each month</b><small>For a home in the United States. Ledger asks RentCast, a property data service, once a month. It needs a free key you make there and the home's address, which is sent to RentCast. The steps come next.</small></span></label>
-          <label className={how === 'dep' ? 'on' : ''}><input type="radio" name="value-how" checked={how === 'dep'} onChange={() => setHow('dep')} /><span><b>Lower it a little each month</b><small>For a car or truck. Ledger lowers the value you type each month by a rule of thumb, from the few details asked just below. An estimate, not a Kelley Blue Book value. Nothing is sent anywhere.</small></span></label>
+          <label className={how === 'dep' ? 'on' : ''}><input type="radio" name="value-how" checked={how === 'dep'} onChange={() => setHow('dep')} /><span><b>Lower it a little each month</b><small>For a car or truck. Its value drops a little each month, as cars lose value, from the few details asked just below. An estimate, not a Kelley Blue Book value. Nothing is sent anywhere.</small></span></label>
         </div>
       )}
       {dep && (

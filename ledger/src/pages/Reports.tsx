@@ -113,7 +113,7 @@ export default function Reports() {
           </table>
         </section>
         <section className="card">
-          <div className="card-head"><h2>Top merchants</h2><span className="sub">Past 3 months</span></div>
+          <div className="card-head"><h2>Top shops</h2><span className="sub">Past 3 months</span></div>
           <table className="table">
             <thead><tr><th>Merchant</th><th className="r">Visits</th><th className="r">Total</th></tr></thead>
             <tbody>

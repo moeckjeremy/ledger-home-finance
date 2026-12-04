@@ -384,6 +384,24 @@ const shrink = shrinkPicture;
  * way home from a shop). Since 2026-11-29 he holds the sheet in his wings (the picture just taken, shrunk) and reads it line by
  * line; when the reading comes back he looks up and a check mark lands. Small transforms only, no blur.
  */
+/** A made-up till receipt drawn in the page, for the look around. Keep it in step with SAMPLE_ITEMS in server/scan.js. */
+function sampleReceipt(): string {
+  const items: [string, number][] = [['Milk', 4.29], ['Bread', 3.49], ['Chicken', 11.87], ['Apples', 5.2], ['Coffee', 9.99], ['Pain reliever', 8.49], ['T-shirt', 14]];
+  try {
+    const c = document.createElement('canvas'); c.width = 360; c.height = 520;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, 360, 520);
+    g.fillStyle = '#1d1d1f'; g.textAlign = 'center'; g.font = 'bold 26px Menlo, monospace'; g.fillText('CORNER MARKET', 180, 52);
+    g.font = '15px Menlo, monospace'; g.fillText('Thank you for shopping', 180, 78);
+    g.textAlign = 'left'; g.font = '18px Menlo, monospace';
+    let y = 130;
+    for (const [name, amount] of items) { g.textAlign = 'left'; g.fillText(name, 28, y); g.textAlign = 'right'; g.fillText(amount.toFixed(2), 332, y); y += 38; }
+    g.fillRect(28, y - 14, 304, 2); y += 26;
+    g.font = 'bold 22px Menlo, monospace'; g.textAlign = 'left'; g.fillText('TOTAL', 28, y); g.textAlign = 'right'; g.fillText(items.reduce((a, x) => a + x[1], 0).toFixed(2), 332, y);
+    return c.toDataURL('image/png');
+  } catch { return ''; }
+}
+
 function OwlReading({ picture, done }: { picture: string; done: boolean }) {
   // Inside the iPhone app the phone gives its small "done" tap as he looks up.
   useEffect(() => {
@@ -502,6 +520,8 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
 
   const read = async (file: Blob | null | undefined) => {
     if (!file || busy) return;
+    // In a look around with no AI, a real photo has nothing to read it: the form offers the made-up receipt instead.
+    if ((window as any).ledgerMadeUp && !ai?.hasKey) return;
     setErr(''); setRows(null); setSettled(false); setBusy(true);
     try {
       const image = await shrink(file).catch(() => { throw new Error("That file isn't a picture the app can read. Use a PNG or JPEG screenshot."); });
@@ -516,6 +536,18 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
     } finally {
       setBusy(false);
     }
+  };
+
+  // A look around with made-up figures: a made-up receipt is "read" with no key and nothing sent anywhere.
+  const madeUp = !!(window as any).ledgerMadeUp;
+  const readSample = async () => {
+    if (busy) return;
+    setErr(''); setRows(null); setSettled(false); setBusy(true);
+    try {
+      setPicture(sampleReceipt());
+      const r = await api('/api/transactions/scan', { method: 'POST', body: { sample: true, account_id: Number(accountId) } });
+      setRows(r.items.map((it: any, i: number) => { const lines = (it.lines ?? []).map((x: any) => ({ ...x, category_id: String(x.category_id) })); return { ...it, key: i, on: !it.already, lines, split: new Set(lines.map((x: any) => x.category_id)).size > 1 }; }));
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
   // A photo just taken from the "+" menu arrives here and is read at once.
@@ -593,8 +625,14 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
   return (
     <section className="card add-form">
       <div className="card-head"><h2>Add from a receipt</h2><GuideLink id="receipt" /></div>
-      {ai && !ai.hasKey ? (
-        <p className="sub first">{ai.limitNote || <>This uses Claude to read the picture, so it needs an Anthropic API key. Add one in <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>.</>}</p>
+      {ai && !ai.hasKey && madeUp ? (
+        <>
+          <p className="sub first">In your own Ledger, with AI on, you photograph a receipt and it's filed item by item.</p>
+          <p className="sub">Nothing here is sent anywhere.</p>
+          {!rows && <div className="add-actions"><button className="primary" data-go="sample-receipt" disabled={busy} onClick={readSample}>Read a sample receipt</button></div>}
+        </>
+      ) : ai && !ai.hasKey ? (
+        <p className="sub first">{ai.limitNote || <>This uses Claude to read the picture, so it needs an Anthropic API key. Add one in <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI and logos"</a>.</>}</p>
       ) : (
         <>
           <p className="sub first">Photograph a paper receipt, or upload a picture you already have: a receipt, or a screenshot of your bank's list of pending or recent purchases. Claude reads it for you to check before anything is added. The picture is sent to Anthropic to be read. A receipt's picture is then kept with its purchase, in your own copy of Ledger, so you can look at it later; a bank screenshot isn't kept.</p>
@@ -755,6 +793,13 @@ function SplitForm({ t, cats, onDone, onClose }: { t: any; cats: any[]; onDone: 
 
 export default function Transactions({ month, review = false, start = '' }: { month: string; review?: boolean; start?: string }) {
   const [q, setQ] = useState('');
+  // The search that covers everything hands a purchase's words over here.
+  useEffect(() => {
+    const take = () => { try { const v = sessionStorage.getItem('ledger-tx-q'); if (v) { sessionStorage.removeItem('ledger-tx-q'); setQ(v); setSearching(true); setRange('all'); } } catch { /* private window */ } };
+    take();
+    addEventListener('ledger-tx-q', take);
+    return () => removeEventListener('ledger-tx-q', take);
+  }, []);
   const [category, setCategory] = useState('');
   const [account, setAccount] = useState('');
   const owners = useOwners();

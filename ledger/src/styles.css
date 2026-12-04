@@ -3303,3 +3303,186 @@ html:not([data-season]) .setup.sky .setup-sky { height: calc(var(--band) + 190px
 /* Settings rows that open something in the app itself (Sharing and backups): a fold row with an arrow pointing on. */
 .sf-title .row-on { margin-left: 8px; padding: 1px 8px; border-radius: var(--r-pill); font-style: normal; font-size: var(--t-fine); font-weight: 600; color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
 .app-row .fold-head small { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* Settings, AI: which model does which job (2026-12-03). Two columns on a computer or iPad, where a job is
+   dragged across by its dots; one flat list under two headings on a phone, where a tap opens the sheet. */
+.ai-models { display: grid; gap: var(--s-2); margin-top: var(--s-4); min-width: 0; }
+.ai-models-lead { color: var(--ink2); }
+.ai-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+.ai-kind { display: grid; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); min-width: 0; }
+.ai-kind.drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ai-kind-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+.ai-kind-head b { font-family: var(--display); font-size: var(--t-sub); font-weight: 600; }
+.ai-kind-head b span { font-family: var(--font); font-size: var(--t-body); font-weight: 400; color: var(--ink2); }
+.ai-kind-total { font-size: var(--t-fine); color: var(--ink); white-space: nowrap; }
+.ai-kind > small { color: var(--ink2); }
+.ai-kind-jobs { display: grid; margin-top: var(--s-1); min-height: 52px; }
+.ai-kind-empty { margin: 0; padding: var(--s-3) 0; color: var(--ink3); font-size: var(--t-fine); }
+.ai-kind-empty .narrow { display: none; }
+.ai-job { display: flex; align-items: flex-start; gap: var(--s-1); padding: var(--s-2) 0; border-top: 1px solid var(--line); min-width: 0; }
+.ai-job .grip { margin: 0 0 0 -6px; width: 26px; height: 36px; }
+.ai-job.held { position: relative; z-index: 5; border-radius: var(--r-s); border-top-color: transparent; background: var(--panel, var(--card)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.28); }
+.ai-job-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.ai-job-name { font-weight: 600; overflow-wrap: anywhere; }
+.ai-job-main > small { color: var(--ink2); }
+.ai-job-about { margin: 4px 0 2px; font-size: var(--t-fine); color: var(--ink2); }
+.ai-job-moved { margin-left: 8px; font-style: normal; font-weight: 400; font-size: var(--t-fine); color: color-mix(in srgb, var(--ink) 60%, transparent); white-space: nowrap; }
+html .ai-job button.ai-job-q { flex: none; align-self: center; display: inline-grid; place-items: center; width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--ink2); font-size: var(--t-fine); font-weight: 700; }
+html .ai-job button.ai-job-q.on, html .ai-job button.ai-job-q:hover { color: var(--ink); border-color: var(--ink3); }
+.ai-job-dots { display: none; }
+@media (max-width: 760px) {
+  .ai-kinds { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+  .ai-kind-empty .wide { display: none; }
+  .ai-kind-empty .narrow { display: inline; }
+  .ai-job { align-items: center; cursor: pointer; padding: var(--s-3) 0; }
+  .ai-job .grip, html .ai-job button.ai-job-q, .ai-job-about { display: none; }
+  .ai-job-dots { display: block; flex: none; color: var(--ink3); font-size: 20px; padding: 0 4px; }
+}
+
+/* Settings, Synced accounts: accounts the bank connection stopped listing (2026-12-03). Quiet, not a warning. */
+.sync-left { margin: 0 0 var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); font-size: var(--t-fine); color: var(--ink2); }
+.sync-left b { display: block; color: var(--ink); font-size: var(--t-body); margin-bottom: var(--s-1); }
+.sync-left ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.sync-left small { color: var(--ink3); white-space: nowrap; }
+
+.app-version { display: block; margin-top: var(--s-3); color: var(--ink3); }
+
+/* Settings, Notifications on this device: which kinds, and the hour for a bill's (2026-12-03). */
+.notify-kinds { display: grid; gap: var(--s-2); margin: var(--s-3) 0; }
+.notify-hour { max-width: 320px; margin-top: var(--s-1); }
+
+/* Sign-in inside the apps with the password kept behind Face ID (2026-12-03). */
+.pw-or { display: block; text-align: center; color: var(--ink3); margin: 2px 0; }
+
+/* Settings, "AI and logos" as a lead and plain folds (2026-12-03, the designer's layout). */
+.ai-card > .sub.first { margin-bottom: var(--s-2); }
+.ai-part { margin: var(--s-4) 0 var(--s-1); font-size: var(--t-body); font-weight: 600; color: var(--ink); }
+.ai-part:first-child { margin-top: 0; }
+.needs-key { opacity: 0.45; pointer-events: none; }
+.ai-month { display: block; margin-top: var(--s-3); color: var(--ink3); }
+.ai-card .ai-models { margin-top: 0; }
+
+/* Each model's list is its own darker, bordered box, on a phone as well, so it is plain which skills sit under
+   which model (his phone screenshot, 2026-12-03: "a darker highlight around these groups"). */
+.ai-kinds .ai-kind { padding: var(--s-3) var(--s-4); border: 1px solid color-mix(in srgb, var(--ink) 48%, transparent); border-radius: var(--r-l); background: color-mix(in srgb, #000 20%, transparent); }
+html[data-scheme="light"] .ai-kinds .ai-kind { background: color-mix(in srgb, #000 5%, transparent); }
+@media (prefers-color-scheme: light) { html:not([data-scheme="dark"]):not([data-season]) .ai-kinds .ai-kind { background: color-mix(in srgb, #000 5%, transparent); } }
+.ai-kinds .ai-kind-head { padding-bottom: var(--s-1); }
+.ai-kinds .ai-kind-head b { font-family: var(--display); font-size: var(--t-sub); }
+.ai-kinds .ai-kind.drop { border-color: var(--accent); }
+@media (max-width: 760px) { .ai-kinds { gap: var(--s-3); } .ai-kinds .ai-kind { padding: var(--s-3); } }
+
+/* The rest of "AI and logos" in the same boxes as the two model lists (2026-12-03: "a ton of information and lists
+   being thrown at the user without any separation"). One box per thing, its state at the right of its heading, one
+   sentence in the open, the rest behind "?", and long lists cut to a few with "Show all". */
+.ai-box { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-4); border: 1px solid color-mix(in srgb, var(--ink) 48%, transparent); border-radius: var(--r-l); background: color-mix(in srgb, #000 20%, transparent); min-width: 0; margin: 0; }
+html[data-scheme="light"] .ai-box { background: color-mix(in srgb, #000 5%, transparent); }
+@media (prefers-color-scheme: light) { html:not([data-scheme="dark"]):not([data-season]) .ai-box { background: color-mix(in srgb, #000 5%, transparent); } }
+.ai-box-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.ai-box-head b { font-size: var(--t-head); font-weight: 600; }
+.ai-box-head span { font-size: var(--t-fine); color: var(--ink2); white-space: nowrap; }
+.ai-box > .sub, .ai-box .sub.first { margin: 0; }
+.ai-box .tuck { margin: 0; }
+.ai-box .row { padding: var(--s-2) 0; }
+.ai-box-note { color: var(--ink2); }
+.ai-more { justify-self: start; }
+.ai-sent { display: grid; gap: var(--s-3); min-width: 0; }
+.ai-card .look-folds .ai-choice.ai-box { margin-top: 0; margin-bottom: var(--s-3); }
+.ai-box .logo-fetch .row { padding: 0; border: 0; }
+@media (max-width: 760px) { .ai-box { padding: var(--s-3); } }
+
+/* An action that unfolds in place: a quiet link with an arrow that turns (the designer: "?" is for explanations only). */
+.reveal > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent); text-underline-offset: 3px; user-select: none; -webkit-user-select: none; }
+.reveal > summary::-webkit-details-marker { display: none; }
+.reveal > summary i { font-style: normal; text-decoration: none; display: inline-block; }
+.reveal[open] > summary i { transform: rotate(90deg); }
+.reveal-body { margin-top: var(--s-2); display: grid; gap: var(--s-2); }
+
+/* In a themed look the Settings and Taxes rows are the same glass as the cards beside them (his note, 2026-12-03:
+   the Look card "is a different color than the rest of the menus"; the rows had kept the plain panel color). */
+html[data-season] .main[data-page="connections"] .stack > .fold:not(.plain),
+html[data-season] .main[data-page="taxes"] .stack > .fold:not(.plain) {
+  /* No blur on the rows themselves: a stack of blurred rows, each overlapping the next by a hairline, made their
+     borders flicker while scrolling in a Team Theme (his report, 2026-12-03). Two coats of the same glass give
+     the rows the cards' tone without a blur per row. */
+  background: linear-gradient(var(--glass), var(--glass)), var(--glass); border-color: var(--glass-line);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+
+/* The App Store app's free trial (2026-12-03): once it has ended the pages are for looking, as on a viewing
+   device, so the same controls are put away. The marker shares the view-only line's look. */
+html.trial-ended .fab-wrap { display: none; }
+html.trial-ended .more-btn, html.trial-ended .grip, html.trial-ended .row-switch, html.trial-ended .outlook-pending, html.trial-ended .drop-hint { display: none !important; }
+html.trial-ended .row.tap { cursor: default; }
+.access-note .share-what { margin-left: 6px; }
+.phone-access { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.phone-access .sub { margin: 0; }
+
+/* Inside the apps: an amber dot on the phone's Menu pill and on Settings in the dial while something needs
+   fixing (a bank that needs signing in to again or has stopped updating, checking forecast to run low). The
+   same count is the number on the app's icon. No number here, and it goes when the thing is fixed. */
+.needs-dot { background: var(--warn) !important; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--bg); }
+.needs-dot.on-pill { position: absolute; top: 10px; right: 14px; border-radius: 50%; }
+
+/* Settings, "Download your data": bringing a whole Ledger in. */
+.bring-in { display: grid; gap: var(--s-3); min-width: 0; }
+.bring-in input[type="file"] { max-width: 100%; }
+
+.ledger-lock { display: grid; gap: var(--s-1); }
+.card.bring-in { gap: var(--s-3); }
+.bring-in-name { color: var(--ink2); align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.bring-in label.button.off { opacity: 0.5; pointer-events: none; }
+.bring-in label.button { border: 1px solid var(--line); background: var(--field); color: var(--ink); min-height: 40px; font-weight: 500; }
+html[data-season] .bring-in label.button { background: color-mix(in srgb, var(--ink) 8%, transparent); border-color: var(--glass-line, var(--line)); }
+
+/* A phone with large text (the page is drawn up to a fifth larger, see applySize): the Menu pill and the +
+   keep their usual size, or between them they would cover a whole row. */
+@media (max-width: 760px) { .pmenu-btn, .fab-wrap { zoom: calc(1 / var(--zoom, 1)); } }
+
+.made-up-note { margin-bottom: var(--s-3); }
+.made-up-note .share-what { margin-left: 6px; }
+.made-up-try { margin: calc(-1 * var(--s-1)) 0 var(--s-3) var(--s-3); font-size: var(--t-fine); }
+
+/* About this app, at the foot of App Preferences (inside the apps only). */
+.about-app { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
+.about-app-links { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+.about-app-list { list-style: none; margin: 0 0 var(--s-4); padding: 0; display: grid; gap: var(--s-2); }
+.about-app-list li { display: flex; justify-content: space-between; gap: var(--s-3); align-items: baseline; }
+.about-app-list li small { color: var(--ink3); white-space: nowrap; }
+@media (max-width: 760px) { .about-app-list li { display: grid; gap: 0; } .about-app-list li small { white-space: normal; } }
+
+/* One search for everything. */
+.search-all { display: grid; gap: var(--s-3); min-width: min(520px, 78vw); }
+.search-all input { width: 100%; font-size: 16px; }
+.search-all-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 52vh; overflow: auto; }
+.search-all-group { font-size: var(--t-fine); color: var(--ink3); text-transform: uppercase; letter-spacing: 0.06em; padding: var(--s-2) var(--s-2) 2px; }
+.search-all-hits button { all: unset; box-sizing: border-box; width: 100%; display: grid; gap: 1px; padding: var(--s-2) var(--s-3); border-radius: var(--r-m); cursor: pointer; color: var(--ink); }
+.search-all-hits button.on { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.search-all-hits button small { color: var(--ink3); font-size: var(--t-fine); }
+html[data-season] .search-all-hits button { background: none; border: 0; box-shadow: none; }
+html[data-season] .search-all-hits button.on { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+button.gear.search-open { display: inline-flex; cursor: pointer; color: var(--ink2); padding: 0; }
+button.gear.search-open:hover { color: var(--ink); }
+@media (max-width: 760px) {
+  .search-all { min-width: 0; }
+  .pmenu-search-wrap { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(88px + min(348px, calc(100vw - 16px)) + 6px + env(safe-area-inset-bottom)); z-index: 21; }
+  /* On a phone the search is a full-height sheet with its box at the top, clear of the keyboard. */
+  .modal-layer:has(.search-all) { align-items: stretch; justify-items: stretch; padding: 0; }
+  .modal-layer:has(.search-all) .modal { width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); display: flex; flex-direction: column; }
+  .modal-layer:has(.search-all) .modal-body { flex: 1; min-height: 0; overflow: auto; }
+  .search-all-hits { max-height: none; }
+  .pmenu-search { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; font-size: 15px; color: var(--ink);
+    background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid color-mix(in srgb, #fff 22%, transparent); }
+}
+
+/* On the CFO's own page the question bar stays at the foot while the page scrolls under it; in the plain looks
+   it carries the page's color so nothing shows through it (seen at phone width, 2026-12-03). */
+html:not([data-season]) .main .cfo-ask { padding-top: 12px; background: linear-gradient(transparent, var(--bg) 40%); }
+
+/* Apple Pay in the app: one box that says whether this iPhone is reporting. */
+.app-taps { margin-top: var(--s-3); }
+.tap-state { display: inline-flex; align-items: center; gap: 6px; }
+.tap-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.tap-state.ok i { background: var(--good); }
+.app-taps .tap-app-steps { margin: 0; padding-left: 1.2em; }
+.tap-off { margin-top: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }

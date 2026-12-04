@@ -1,6 +1,7 @@
 // Choosing the household's currency (server/money.js): Settings, "Currency", and the setup guide's first
 // step. It changes how every amount is written, on every device, in emails and in what the AI is told.
 // Nothing is converted.
+import { Tuck } from './ui';
 import { useState } from 'react';
 import { api, forgetLoaded, setCurrency, useData } from './lib';
 
@@ -36,9 +37,10 @@ export function CurrencyPick({ reload = false, label = 'Currency' }: { reload?: 
 export function CurrencySettings() {
   return (
     <section className="card">
-      <p className="sub first">The money your household uses. Every amount in Ledger is written with its symbol, here, in the summary email and in what the AI features are told.</p>
+      <p className="sub first">The money your household uses. Display only: amounts aren't converted.</p>
       <CurrencyPick reload />
-      <p className="sub">This changes how amounts are written and nothing else: figures are never converted, and everything in a household is in one currency. Amounts are typed with a point for the decimals, such as 12.50. Bank sync through SimpleFIN covers banks in the United States and Canada; elsewhere, add purchases by hand, from a receipt, or from a bank's file. The tax estimate covers the United States only.</p>
+      <p className="sub">Bank sync through SimpleFIN covers banks in the United States and Canada, and the tax estimate covers the United States only.</p>
+      <Tuck q="More about currencies">Every amount is written with the currency's symbol: here, in the summary email and in what the AI features are told. Everything in a household is in one currency. Amounts are typed with a point for the decimals, such as 12.50. Outside the United States and Canada, add purchases by hand, from a receipt, or from a bank's file.</Tuck>
     </section>
   );
 }

@@ -274,7 +274,7 @@ function DemoCfo() {
       <section className="card cfo-intro">
         <CfoOwl size={turns.length ? 72 : 128} thinking={!!busy} />
         <h2>Ask about your money, or about Ledger</h2>
-        <p className="sub">On your own copy you type any question and Claude answers from your figures. <b>This demo has no AI connected, so these are example questions with answers written ahead of time</b>, filled in with the demo household's made-up figures. Choose one to see what an answer looks like.</p>
+        <p className="sub">On your own Ledger you type any question and Claude answers from your figures. <b>No AI is connected here, so these are example questions with answers written ahead of time</b>, filled in with the made-up figures you're looking at. Choose one to see what an answer looks like.</p>
       </section>
       {turns.length > 0 && (
         <div className="cfo-thread" aria-live="polite">
@@ -293,7 +293,7 @@ function DemoCfo() {
         <h3>About using Ledger</h3>
         <div className="cfo-ideas">{buttons('app')}</div>
       </section>
-      <p className="cfo-foot">With an Anthropic API key added in Settings on your own copy, the CFO answers whatever you ask in your own words. It looks up your real transactions, bills and forecast as it goes, remembers the conversation, reads a bank screenshot to catch Ledger up, looks up tax rules on official sites, and can propose a change for you to confirm. A question usually costs about a cent or less.</p>
+      <p className="cfo-foot">With an Anthropic API key added in Settings on your own Ledger, the CFO answers whatever you ask in your own words. It looks up your real transactions, bills and forecast as it goes, remembers the conversation, reads a bank screenshot to catch Ledger up, looks up tax rules on official sites, and can propose a change for you to confirm. A question usually costs about a cent or less.</p>
     </div>
   );
 }
@@ -360,7 +360,8 @@ export default function Cfo() {
   };
   const fileBox = <input id="cfo-file" className="camera-box" type="file" accept="image/*,.csv,text/csv" tabIndex={-1} aria-hidden="true" onChange={attach} />;
 
-  if (auth?.demo) return <DemoCfo />;
+  // A public demo, or a look around with made-up figures inside the apps while no AI is set up.
+  if (auth?.demo || (auth?.madeUp && state && !state.ready)) return <DemoCfo />;
   if (state && !state.ready) {
     return (
       <section className="card cfo-intro">
@@ -375,7 +376,7 @@ export default function Cfo() {
         <section className="card cfo-intro">
           <CfoOwl size={128} />
           <h2>Ask about your money, or about Ledger</h2>
-          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, using the AI set up in your Home Assistant. It also knows its way round Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI recap and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <p className="sub">Your Claude Financial Officer looks through your accounts, bills, budgets and taxes to answer. It also knows its way round Ledger: ask how to do something, where a setting is, or whether Ledger can do a thing, and it names the page and the button. It can look things up, read a bank screenshot or export file you hand it with the paperclip, and suggest a few changes (filing a transaction, a new category, a budget, a bill's name, a new bill) that only happen when you tap Confirm. It is an AI and explains your figures; it doesn't give tax or investment advice.</p>}
+          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, using the AI set up in your Home Assistant. It also knows its way around Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <><p className="sub">Ask about your money, or how to do something in Ledger. Your CFO answers from your own accounts, bills, budgets and taxes.</p><p className="sub">Attach a bank screenshot or file with the paperclip. Nothing changes until you confirm.</p><p className="sub">Your CFO is an AI. It explains your figures, but it isn't tax or investment advice.</p></>}
           <div className="cfo-ideas">
             {[...(ai.plain ? IDEAS.filter((q) => !/forecast change/.test(q)) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea()] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
             {!ai.plain && <label htmlFor="cfo-file" className="cfo-idea-file" role="button" tabIndex={0}>📎 Catch Ledger up with my bank: here's a screenshot or file</label>}

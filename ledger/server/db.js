@@ -86,7 +86,14 @@ function seed() {
   // categories and nothing else: no sample accounts or purchases to clear away.
   // LEDGER_FRESH=1 (the Home Assistant add-on) also starts empty, with the setup guide and no code to type.
   if (process.env.LEDGER_SETUP_CODE || process.env.LEDGER_FRESH === '1') return;
+  sampleRows(rnd, between, pick, true);
+}
 
+// The sample household's accounts, bills, a year of purchases and balance history. `fixedIds` is the first
+// start of a sample copy (accounts 1 to 6); without it the accounts take whatever ids are free, which is how a
+// fresh, empty Ledger is filled with made-up figures for a look around (server/madeup.js).
+const SAMPLE_BUDGETS = { 1: 600, 2: 250, 3: 200, 4: 300, 5: 120, 6: 100, 7: 200, 8: 1650, 9: 225, 10: 76, 11: 118, 12: 50 };
+function sampleRows(rnd, between, pick, fixedIds) {
   const accounts = [
     [1, 'Everyday checking', 'Chase', 'checking', 4812.4],
     [2, 'High-yield savings', 'Ally', 'savings', 18400],
@@ -95,13 +102,20 @@ function seed() {
     [5, '401(k)', 'Fidelity', 'investment', 31080],
     [6, 'Car loan', 'Toyota Financial', 'loan', -9800],
   ];
-  const insAcc = db.prepare('INSERT INTO accounts (id,name,institution,type,balance) VALUES (?,?,?,?,?)');
-  accounts.forEach((a) => insAcc.run(...a));
+  const real = {};   // the sample's account number -> the id it got
+  if (fixedIds) {
+    const insAcc = db.prepare('INSERT INTO accounts (id,name,institution,type,balance) VALUES (?,?,?,?,?)');
+    accounts.forEach((a) => { insAcc.run(...a); real[a[0]] = a[0]; });
+  } else {
+    const insAcc = db.prepare('INSERT INTO accounts (name,institution,type,balance) VALUES (?,?,?,?)');
+    accounts.forEach((a) => { real[a[0]] = Number(insAcc.run(...a.slice(1)).lastInsertRowid); });
+  }
+  const A = (n) => real[n];
 
   const recurrings = [
-    ['Rent', 1650, 1, 8], ['Gym membership', 45, 2, 10], ['iCloud+', 2.99, 3, 10],
-    ['Internet', 70, 5, 9], ['Spotify', 11.99, 8, 10], ['Phone plan', 55, 12, 9],
-    ['Electric', 95, 18, 9], ['Netflix', 15.99, 19, 10], ['Car insurance', 118, 22, 11],
+    ['Rent', 1650, 1, 8], ['Gym membership', 45, 2, 10], ['Cloud storage', 2.99, 3, 10],
+    ['Internet', 70, 5, 9], ['Music', 11.99, 8, 10], ['Phone plan', 55, 12, 9],
+    ['Electric', 95, 18, 9], ['Streaming', 15.99, 19, 10], ['Car insurance', 118, 22, 11],
   ];
   const insRec = db.prepare('INSERT INTO recurrings (name,amount,day,category_id) VALUES (?,?,?,?)');
   recurrings.forEach((r) => insRec.run(...r));
@@ -128,20 +142,20 @@ function seed() {
   for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
     const date = iso(d);
     for (const g of daily) {
-      if (rnd() < g.p) insTx.run(3, date, pick(g.m), -between(g.min, g.max), g.cat);
+      if (rnd() < g.p) insTx.run(A(3), date, pick(g.m), -between(g.min, g.max), g.cat);
     }
     for (const [name, amount, day, cat] of recurrings) {
       if (d.getDate() === day) {
         const amt = name === 'Electric' ? between(72, 128) : amount;
-        insTx.run(cat === 10 ? 3 : 1, date, name, -amt, cat);
+        insTx.run(A(cat === 10 ? 3 : 1), date, name, -amt, cat);
       }
     }
     if (d.getDate() === 2) {
-      insTx.run(1, date, 'Transfer to savings', -500, 14);
-      insTx.run(2, date, 'Transfer from checking', 500, 14);
+      insTx.run(A(1), date, 'Transfer to savings', -500, 14);
+      insTx.run(A(2), date, 'Transfer from checking', 500, 14);
     }
     if (d.getTime() === payday.getTime()) {
-      insTx.run(1, date, 'Payroll', 2700, 13);
+      insTx.run(A(1), date, 'Payroll', 2700, 13);
       payday.setDate(payday.getDate() + 14);
     }
   }
@@ -152,7 +166,7 @@ function seed() {
     let b = balance;
     for (let i = 0; i <= 12; i++) {
       const date = iso(new Date(today.getFullYear(), today.getMonth() - i, 1));
-      insHist.run(id, date, Math.round(b * 100) / 100);
+      insHist.run(A(id), date, Math.round(b * 100) / 100);
       if (type === 'savings') b -= 500;
       else if (type === 'investment') b = b / (1 + between(-0.012, 0.03)) - (id === 5 ? 450 : 200);
       else if (type === 'loan') b -= 310;
@@ -161,6 +175,20 @@ function seed() {
     }
   }
   db.exec('COMMIT');
+}
+
+/** Fills a fresh, untouched Ledger with the sample household, for a look around. False if it isn't untouched. */
+export function fillWithSample() {
+  const n = (sql) => db.prepare(sql).get().n;
+  if (n('SELECT COUNT(*) n FROM transactions') > 0 || n("SELECT COUNT(*) n FROM accounts WHERE type <> 'cash'") > 0) return false;
+  let s = 20261115;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  const between = (a, b) => Math.round((a + rnd() * (b - a)) * 100) / 100;
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const set = db.prepare('UPDATE categories SET budget = ? WHERE id = ? AND budget = 0');
+  for (const [id, amount] of Object.entries(SAMPLE_BUDGETS)) set.run(amount, Number(id));
+  sampleRows(rnd, between, pick, false);
+  return true;
 }
 
 // Whether this start-up is the database's first.

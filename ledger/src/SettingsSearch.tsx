@@ -31,7 +31,8 @@ const PLACES: Place[] = [
   { id: 'paydays', title: 'Paydays', why: 'When each paycheck, benefits check or pension arrives', words: 'paycheck paycheque pay salary wage wages income payday job employer social security pension benefits retired', go: fold('paydays') },
   { id: 'gig', title: 'Side gig', why: 'Income with no tax taken out, and how it pays', words: 'side job freelance self-employed self employed tutoring contractor business 1099 gig jobs calendar', go: fold('gig') },
   { id: 'rules', title: 'What Ledger has learned', why: 'Rules for filing purchases and claiming them for tax', words: 'rule rules category categories automatic filing merchant shop forget remembered', go: fold('rules') },
-  { id: 'export', title: 'Download your data', why: 'Every transaction as a spreadsheet file, and backups', words: 'backup back up export download csv spreadsheet excel copy save restore', go: fold('export') },
+  { id: 'bring-in', title: 'Bring in a Ledger', why: 'Replace this Ledger with one from a file', words: 'restore bring in import whole ledger file move replace backup undo', go: fold('bring-in') },
+  { id: 'export', title: 'Download your data', why: 'Your transactions or your whole Ledger as a file, and bringing one in', words: 'backup back up export download csv spreadsheet excel copy save restore move transfer whole ledger file bring in', go: fold('export') },
   { id: 'updates', title: 'Updates', why: 'Whether a newer version of Ledger is out, and how to update', words: 'update updating version upgrade new release docker latest how', go: fold('updates', undefined, '[data-go="how-to-update"]') },
   { id: 'erase', title: 'Delete everything', why: 'Wipe your copy of Ledger for good', words: 'delete erase wipe remove reset start over close account', go: fold('erase') },
   { id: 'family', title: 'Family requests', why: 'Requests from family for their own copy, and reports they send', words: 'family share sharing invite request approve copy copies feedback', go: fold('family') },
@@ -46,10 +47,10 @@ const PLACES: Place[] = [
   { id: 'share-devices', title: 'Your other devices', why: 'Use and change this Ledger on your other devices, through iCloud or a shared folder', words: 'icloud cloud apple devices ipad iphone mac sync other device folder server nas shared drive self host', go: { page: 'connections', at: '[data-go="share-devices"]' } },
   { id: 'share-backups', title: 'Backups', why: 'A locked copy in your own iCloud, or in a folder on a drive of your own', words: 'icloud cloud backup backups back up restore copy folder drive server nas external password file', go: { page: 'connections', at: '[data-go="share-backups"]' } },
   { id: 'ha-sensors', title: 'Home Assistant sensors', why: 'Let automations react to bills, a low balance or budgets', words: 'home assistant sensor sensors automation automations ha', go: fold('ha-sensors') },
-  { id: 'ai', title: 'AI recap and logos', why: 'Your Anthropic key, what AI costs, and what has been sent', words: 'ai claude anthropic key api cfo recap logo logos model cost privacy private receipts', go: fold('ai') },
-  { id: 'sharper-logos', title: 'Sharper logos', why: 'In AI recap and logos: proper company logos with your own free Logo.dev key', words: 'logo logos icon icons picture brand company logodev sharper better clean', go: { ...fold('ai'), at: '[data-go="sharper-logos"]' } },
-  { id: 'ai-names', title: 'Hide names from the AI', why: 'In AI recap and logos: your names, employers, accounts and banks are sent as plain labels', words: 'privacy private hide names anonymous scrub mask employer bank ai claude', go: fold('ai', 'ai-names') },
-  { id: 'ai-private', title: 'Keep some categories away from Claude', why: 'In AI recap and logos: categories the AI never sees', words: 'privacy private hide secret ai claude categories', go: fold('ai', 'ai-private') },
+  { id: 'ai', title: 'AI and logos', why: 'Your Anthropic key, which model does what, privacy and logos', words: 'ai claude anthropic key api cfo recap logo logos model cost privacy private receipts', go: fold('ai') },
+  { id: 'sharper-logos', title: 'Sharper logos', why: 'In AI and logos: proper company logos with your own free Logo.dev key', words: 'logo logos icon icons picture brand company logodev sharper better clean', go: fold('ai', 'ai-logos', '[data-go="sharper-logos"]') },
+  { id: 'ai-names', title: 'Hide names from the AI', why: 'In AI and logos: your names, employers, accounts and banks are sent as plain labels', words: 'privacy private hide names anonymous scrub mask employer bank ai claude', go: fold('ai', 'ai-privacy', '[data-go="ai-names-part"]') },
+  { id: 'ai-private', title: 'Keep some categories away from Claude', why: 'In AI and logos: categories the AI never sees', words: 'privacy private hide secret ai claude categories', go: fold('ai', 'ai-privacy', '[data-go="ai-private"]') },
   { id: 'vipkid', title: 'Class calendar', why: 'Reads your booked classes to work out pay', words: 'vipkid class classes calendar caldav booked', go: fold('vipkid') },
 ];
 // Everyday words offered before anything is typed, so nobody has to guess what to type.
@@ -69,6 +70,20 @@ const norm = (s: string) => s.toLowerCase().replace(/colour/g, 'color').trim();
 function Marked({ text, q }: { text: string; q: string }) {
   const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
   return i < 0 ? <>{text}</> : <>{text.slice(0, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+}
+
+/** The places in Settings that match what was typed, best first, for the search that covers everything. It
+ *  can't tell which sections this copy has (that is only known on the Settings page itself). */
+export function searchSettings(q: string): Place[] {
+  const term = norm(q);
+  if (!term) return [];
+  const score = (p: Place) => term.split(/\s+/).reduce((a, t0) => {
+    const t = t0.length > 3 && t0.endsWith('s') ? t0.slice(0, -1) : t0;
+    const title = norm(p.title), words = norm(p.words), why = norm(p.why);
+    const one = title.startsWith(t) ? 4 : title.includes(t) ? 3 : words.includes(t) ? 2 : why.includes(t) ? 1 : 0;
+    return one && a >= 0 ? a + one : -1;
+  }, 0);
+  return PLACES.map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.p);
 }
 
 export function SettingsSearch() {

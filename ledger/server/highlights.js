@@ -78,7 +78,7 @@ const FEATURES = [
   { id: 'people', title: 'Give each adult a sign-in', text: 'Add a password for your spouse in Settings so each of you signs in as yourself. You both see the same household.',
     go: { page: 'connections', fold: 'password', at: '[data-go="password"]' }, when: () => twoAdults() && !!getSetting('password_hash') && count('SELECT COUNT(*) n FROM people') === 0 },
   { id: 'ai', title: 'Switch on Ask your CFO', text: 'With an Anthropic key added, you can ask about your money in plain words, read receipts with your camera, and get a written recap each month.',
-    go: { page: 'connections', fold: 'ai', at: '[data-go="ai-route"], [data-go="ai-key"]' }, when: () => !aiOn() && !demoMode() },
+    go: { page: 'connections', fold: ['ai', 'ai-key'], at: '[data-go="ai-route"], [data-go="ai-key"]' }, when: () => !aiOn() && !demoMode() },
   { id: 'bill-calendar', title: 'See your bills on a calendar', text: 'On the Recurring page, switch from List to Calendar to see the month laid out by day, with paydays marked. Tap a day to add a bill on it.',
     go: { page: 'recurring', at: '[data-go="bills-view"]' }, when: () => count('SELECT COUNT(*) n FROM recurrings') > 0 || count('SELECT COUNT(*) n FROM transactions') > 30 },
   { id: 'flow', title: 'One picture of where the money went', text: 'Reports opens with a month as a single picture: money in on the left, each kind of spending on the right, and what was left.',

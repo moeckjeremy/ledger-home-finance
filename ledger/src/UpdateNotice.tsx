@@ -4,7 +4,7 @@
 // lines that update it. Ledger can't update itself.
 import { useState } from 'react';
 import { api, forgetLoaded, useData } from './lib';
-import { Modal } from './ui';
+import { Modal, Tuck } from './ui';
 
 type Update = {
   offered: boolean; on?: boolean; current?: string; latest?: string; newer?: boolean; failed?: boolean;
@@ -98,8 +98,9 @@ export function UpdateSettings() {
       <p className="sub">This copy is running <b>Ledger {u.current}</b>.{' '}
         {!u.on ? 'Checking for updates is switched off.' : u.newer ? <><b>Ledger {u.latest} is available.</b></> : u.latest ? "That is the newest version." : "It hasn't looked for a newer one yet."}
         {u.on && when ? ` Last looked ${when}${u.failed ? ", when GitHub couldn't be reached" : ''}.` : ''}</p>
-      <label className="row check"><span className="grow wrap">Check for a newer version once a day<small>Ledger reads the latest version number and the list of changes from its project page on GitHub. Nothing about your household is sent; GitHub sees this computer's internet address, as it did when Ledger was installed. Ledger never updates itself: it tells you, and shows how.</small></span>
+      <label className="row check"><span className="grow wrap">Check for a newer version once a day<small>Ledger reads the latest version from its project page on GitHub. Nothing about your household is sent, and Ledger never updates itself.</small></span>
         <input type="checkbox" checked={!!u.on} disabled={busy} onChange={(e) => act('/api/update', 'PUT', { on: e.target.checked })} /></label>
+      <Tuck q="What GitHub sees">The version number and the list of changes are two public files. GitHub sees this computer's internet address when they are fetched, as it did when Ledger was installed. When a newer version is out, Ledger tells you and shows how to update.</Tuck>
       <div className="add-actions">
         <button type="button" className={u.newer ? 'button' : 'button-link'} data-go="how-to-update" onClick={() => setOpen(true)}>{u.newer ? 'How to update' : 'How updating works'}</button>
         {u.on && <button type="button" className="button-link" disabled={busy} onClick={() => act('/api/update/check', 'POST')}>{busy ? 'Looking…' : 'Check now'}</button>}

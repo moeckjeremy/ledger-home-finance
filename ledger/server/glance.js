@@ -64,6 +64,7 @@ export function phoneAlerts(now = new Date()) {
     const a = bankStatus()?.attention;
     if (a?.failed) out.now.push({ key: `bank-failed:${iso(now)}`, title: 'Bank sync failed', go: 'connections', body: 'Ledger could not get new figures from your bank. Open Ledger to see why.' });
     else if (a?.again?.length) out.now.push({ key: `bank-again:${a.again.length}:${iso(now).slice(0, 7)}`, title: 'A bank needs signing in to again', go: 'connections', body: 'SimpleFIN says one of your banks needs attention. Open Ledger for which one.' });
+    if (!a?.failed && a?.stale?.length) out.now.push({ key: `bank-stale:${a.stale.length}:${iso(now).slice(0, 7)}`, title: 'A bank has stopped updating', go: 'connections', body: 'No new figures have come from one of your banks for a few days. Open Ledger to see which.' });
   } catch { /* no bank connection */ }
   try {
     for (const x of findAlerts(now)) {

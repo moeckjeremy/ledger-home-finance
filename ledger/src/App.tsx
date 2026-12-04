@@ -1,5 +1,5 @@
 import { WeekTip } from './WeekTip';
-import { NotifyOffer, inPhoneApp, tellApp } from './PhoneApp';
+import { NotifyOffer, inPhoneApp, tellApp, appSignIn, justTyped, deviceWord } from './PhoneApp';
 import { setPage as goPage } from './base';
 import { PayAsk } from './PayAsk';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
@@ -31,6 +31,7 @@ import { NewsNotice, allNewsSeen, useUnseenNews } from './News';
 import { UpdateNotice } from './UpdateNotice';
 import { GO, jump, goTo, spot } from './go';
 import { GuideHost } from './GuideLink';
+import { SearchAll, SearchButton } from './SearchAll';
 
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', short: 'Dashboard', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
@@ -125,6 +126,17 @@ function TaxesOff() {
   );
 }
 
+/** A phone whose text is set large: the month menu shows the month alone ("Dec"), never a cut-off "Dec 2…". */
+const largeText = () => { try { return Number(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) > 1.05; } catch { return false; } };
+
+/** Inside the apps: how many things need fixing, as the app last counted them (the number on its icon). */
+function useNeeds() {
+  const read = () => Number((window as any).ledgerApp?.notify?.needs) || 0;
+  const [needs, setNeeds] = useState(read);
+  useEffect(() => { const f = () => setNeeds(read()); addEventListener('ledger-app-changed', f); return () => removeEventListener('ledger-app-changed', f); }, []);
+  return needs;
+}
+
 function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page: string }) {
   const [open, setOpen] = useState(false);
   const team = useTeam();
@@ -138,9 +150,11 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
   const press = useTap(() => setOpen((o) => !o));
   const here = tabs.find((t) => t.id === page);
   const unseen = useUnseenNews().length;
+  const needs = useNeeds();
   return (
     <div className="pmenu" data-news={unseen > 0 ? '' : undefined}>
       {open && <div className="pmenu-shade" onClick={() => setOpen(false)} />}
+      {open && <span className="pmenu-search-wrap" onClick={() => setOpen(false)}><SearchButton label /></span>}
       {open && (
         <nav className="pmenu-sheet" aria-label="Pages">
           {/* In a Team Theme the logo lies large and faint in the dial's glass, behind the seal and the pages (the owner, 2026-11-28). */}
@@ -150,6 +164,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
             <a key={p.id} href={`#${p.id}`} className={page === p.id ? 'on' : ''} aria-current={page === p.id ? 'page' : undefined} style={{ '--a': `${(360 / all.length) * i}deg`, '--n': i } as React.CSSProperties} onClick={() => setOpen(false)}>
               <NavIcon id={p.id} /><span>{p.name}</span>
               {p.id === 'about' && unseen > 0 && <i className="news-dot" role="img" aria-label="Something new" />}
+              {p.id === 'connections' && needs > 0 && <i className="news-dot needs-dot" role="img" aria-label="Something needs fixing" />}
             </a>
           ))}
           <a href="#cfo" className="pmenu-mid" aria-label="Ask your CFO, your Claude Financial Officer" onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your</span><CfoSeal size={92} /></a>
@@ -158,6 +173,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
       <button className={`pmenu-btn ${open ? 'open' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close the menu' : `Menu. You are on ${here?.short || page}`}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
         <span>{open ? 'Close' : 'Menu'}</span>
+        {!open && needs > 0 && <i className="needs-dot on-pill" role="img" aria-label="Something needs fixing" />}
       </button>
     </div>
   );
@@ -459,7 +475,7 @@ function Gate() {
           <div className="signin-brand"><Logo /></div>
           {auth.access?.email ? <FirstSignIn email={auth.access.email} onDone={reloadAuth} /> : (
             <>
-              <p className="sub first">Welcome. This is your household's own copy of Ledger. Enter the setup code you were given and choose a password. You'll use the password to sign in from now on.</p>
+              <p className="sub first">Welcome. This is your household's Ledger. Enter the setup code you were given and choose a password. You'll use the password to sign in from now on.</p>
               <PasswordForm mode="setup" withCode onDone={reloadAuth} />
             </>
           )}
@@ -488,7 +504,7 @@ function Gate() {
       <div className="signin">
         <div className="card">
           <div className="signin-brand"><Logo /></div>
-          <p className="sub first">Enter your password to open your finances.</p>
+          <p className="sub first">{appSignIn()?.kept ? 'Sign in to open your finances.' : 'Enter your password to open your finances.'}</p>
           {passkeysPossible() && auth.passkeyOrigins?.includes(location.origin) && (
             <>
               <button
@@ -581,10 +597,21 @@ function SignInTip() {
   let due = false, hasKey = false;
   try { due = localStorage.getItem('ledger-signin-tip') === 'due'; hasKey = localStorage.getItem('ledger-passkey-here') === '1'; } catch { /* private window */ }
   if (note) return <div className="bank-attention news-notice" role="status"><span className="grow">{note}</span><button type="button" className="link" onClick={() => setNote('')}>OK</button></div>;
+  const put = (v: string) => { try { localStorage.setItem('ledger-signin-tip', v); } catch { /* private window */ } redraw((n) => n + 1); };
+  // Inside the apps: keep the password just typed on this device, behind Face ID. It comes before the other offers.
+  const app = appSignIn();
+  if (app?.can && !app.kept && justTyped()) {
+    return (
+      <div className="bank-attention news-notice" role="status" data-go="keep-password-offer">
+        <span className="grow"><b>Sign in with {app.method} next time?</b> Your password is kept on this {deviceWord()} only, behind {app.method}, and never sent anywhere.</span>
+        <button type="button" className="primary" onClick={() => { tellApp({ type: 'keep-password', password: justTyped() }); justTyped(''); put('done'); setNote(`Done. Next time, ${app.method} signs you in.`); }}>Use {app.method}</button>
+        <button type="button" className="link" onClick={() => { justTyped(''); redraw((n) => n + 1); }}>Not now</button>
+      </div>
+    );
+  }
   if (!auth || !due) return null;
   const skip = !!auth.access?.email && !auth.access.login && auth.passwordSet;
   const passkey = !skip && passkeysPossible() && !hasKey;
-  const put = (v: string) => { try { localStorage.setItem('ledger-signin-tip', v); } catch { /* private window */ } redraw((n) => n + 1); };
   if (!skip && !passkey) return null;
   const yes = async () => {
     setBusy(true); setErr('');
@@ -682,7 +709,7 @@ function FirstSignIn({ email, onDone }: { email: string; onDone: () => void }) {
   };
   return (
     <>
-      <p className="sub first">Welcome. This is your household's own copy of Ledger. You're signed in as <b>{email}</b>.</p>
+      <p className="sub first">Welcome. This is your household's Ledger. You're signed in as <b>{email}</b>.</p>
       {!withPassword ? (
         <>
           <p className="sub">How would you like to open Ledger from now on?</p>
@@ -761,6 +788,33 @@ function ViewOnlyBanner() {
   );
 }
 
+/** Inside the App Store app: the free trial's last week as a quiet marker, and once it has ended, a line saying
+ *  so with the way to unlock. Everything stays readable; what changes things is put away as on a viewing device.
+ *  The app decides the state (`ledgerApp.access`, from the App Store's own record on the device); a build that
+ *  isn't sold through the store sets none, and nothing shows. */
+function AccessNote() {
+  const read = () => (window as any).ledgerApp?.access as { state: string; days?: number } | undefined;
+  const [a, setA] = useState(read);
+  useEffect(() => { const f = () => setA(read()); addEventListener('ledger-app-changed', f); return () => removeEventListener('ledger-app-changed', f); }, []);
+  const fresh = a?.state === 'fresh';   // a store build whose trial hasn't been started: also for looking only
+  const ended = a?.state === 'expired' || fresh;
+  useEffect(() => { document.documentElement.classList.toggle('trial-ended', ended && !(window as any).ledgerMadeUp); }, [ended]);
+  useEffect(() => {
+    const refused = () => tellApp({ type: 'unlock' });
+    addEventListener('ledger-trial-ended', refused);
+    return () => removeEventListener('ledger-trial-ended', refused);
+  }, []);
+  if (!a || a.state === 'unlocked' || a.state === 'checking' || (window as any).ledgerMadeUp) return null;
+  if (a.state === 'trial' && (a.days ?? 99) > 3) return null;   // the last three days only (the designer)
+  const left = a.days ?? 0;
+  return (
+    <div className="view-only-note access-note" data-go="access-note">
+      <span>{fresh ? <><b>View only</b> · trial not started</> : ended ? <><b>Free trial ended</b> · view only</> : <><b>Free trial</b> · {left <= 0 ? 'ends today' : `${left} ${left === 1 ? 'day' : 'days'} left`}</>}</span>
+      <button type="button" className="share-what" onClick={() => tellApp({ type: 'unlock' })}>{fresh ? 'Start free trial' : 'Unlock Ledger'}</button>
+    </div>
+  );
+}
+
 /** On a device that shares its Ledger with the household's other devices through iCloud: a small marker, only when
  *  this device may not be up to date (iCloud couldn't be reached, or a change here hasn't gone up yet). The app
  *  says which; nothing shows when all is well. */
@@ -822,6 +876,41 @@ function DemoBanner() {
       {d.repo && <a className="button" href={`https://github.com/${d.repo}`} target="_blank" rel="noreferrer">Get Ledger</a>}
       {(d.version || d.updated) && <small className="demo-build">{d.version ? `Running version ${d.version}.` : ''}{d.updated ? ` Updated ${new Date(`${d.updated}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}.` : ''}</small>}
     </div>
+  );
+}
+
+/** Inside the apps, while someone is looking around with made-up figures (server/madeup.js): one slim line on
+ *  every page with the way to their own Ledger. The app puts the untouched Ledger back, so nothing is kept. */
+/** A Ledger on a server that was moved into one of the apps: it says so, and can be taken up again here. */
+function MovedNote() {
+  const { data: auth, reload } = useData<any>('/api/auth/status');
+  if (!auth?.moved) return null;
+  const day = new Date(auth.moved).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const back = async () => {
+    if (!(await sure('Use this Ledger here again? It will update from the bank again. Do this only if you are not using the copy in the Ledger app, or both would use the same bank connection.'))) return;
+    try { await api('/api/moved', { method: 'POST', body: { on: false } }); reload(); } catch (e: any) { alert(e.message); }
+  };
+  return (
+    <div className="made-up-note moved-note" role="status">
+      <span>Moved to the Ledger app on {day}. This copy no longer updates from the bank.</span>
+      <button type="button" onClick={back}>Use it here again</button>
+    </div>
+  );
+}
+
+function MadeUpNote({ page }: { page: string }) {
+  const { data: auth } = useData<any>('/api/auth/status');
+  useEffect(() => { (window as any).ledgerMadeUp = !!auth?.madeUp; if (auth?.madeUp) document.documentElement.classList.remove('trial-ended'); }, [auth?.madeUp]);
+  if (!auth?.madeUp) return null;
+  return (
+    <>
+      <div className="view-only-note made-up-note" data-go="made-up">
+        <span><b>Made-up figures</b></span>
+        <button type="button" className="share-what" onClick={() => tellApp({ type: 'start-own' })}>Start my own Ledger ›</button>
+      </div>
+      {/* The app's best moment, which nobody would find otherwise (the designer, 2026-12-03). */}
+      {page === 'dashboard' && <p className="made-up-try"><button type="button" className="link" data-go="made-up-receipt" onClick={() => (window as any).ledgerGo?.('scan')}>Watch your CFO read a receipt ›</button></p>}
+    </>
   );
 }
 
@@ -943,6 +1032,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
   const tabs = PAGES.filter((p) => p.id !== 'connections' && p.id !== 'cfo' && p.id !== 'about' && (taxesOn || p.id !== 'taxes'));
 
   const news = useUnseenNews().length;
+  const needsFixing = useNeeds();
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Sections">
@@ -952,6 +1042,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             <NavIcon id={p.id} />
             {p.label}
             {p.id === 'about' && news > 0 && <span className="news-dot" role="img" aria-label="Something new" />}
+            {p.id === 'connections' && needsFixing > 0 && <span className="news-dot needs-dot" role="img" aria-label="Something needs fixing" />}
           </a>
         ))}
         <a href="#cfo" className={`cfo-button ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label="Ask your CFO, your Claude Financial Officer"
@@ -962,11 +1053,13 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         {!narrow && <WeekTip />}
         {!narrow && <TeamMark />}
         {!narrow && <HolidayGreeting />}
-        {bank?.sampleData && <div className="sample-note" data-stage-foot="">{bank?.demo ? 'A demo with made-up figures.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
+        {bank?.sampleData && <div className="sample-note" data-stage-foot="">{bank?.demo ? 'A demo with made-up figures.' : (window as any).ledgerMadeUp ? 'Made-up figures, to look around with.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
       </nav>
 
       <main className="main" data-page={page}>
         <DemoBanner />
+        <MadeUpNote page={page} />
+        <MovedNote />
         {page !== 'dashboard' && <BankAttention a={bank?.attention} slim />}
         {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
         <NoticeStack>
@@ -992,14 +1085,16 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
           <div className="topbar-right">
             {!narrow && <ViewOnlyBanner />}
             {!narrow && <ShareNote />}
+            {!narrow && <AccessNote />}
             {usesMonth && months && months.length > 0 && (
               <select className="month" value={active} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
                 {months.map((m) => (
                   // A phone has no room for "November 2026" beside a long page title, so the month is shortened there.
-                  <option key={m} value={m}>{narrow ? periodShort(m) : periodLong(m)}</option>
+                  <option key={m} value={m}>{narrow ? (largeText() ? periodShort(m).split(' ')[0] : periodShort(m)) : periodLong(m)}</option>
                 ))}
               </select>
             )}
+            {!narrow && <SearchButton />}
             {page !== 'connections' && (
               <a href="#connections" className="gear" aria-label="Settings"><NavIcon id="connections" /></a>
             )}
@@ -1007,6 +1102,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         </header>
         {narrow && <ViewOnlyBanner />}
         {narrow && <ShareNote />}
+        {narrow && <AccessNote />}
         <div className="page" key={pageKey(page, view)}>
         {page === 'cfo' ? (
           <Cfo />
@@ -1039,6 +1135,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       <IconDialog />
       <UndoToast />
       <GuideHost />
+      <SearchAll />
       <PayAsk />
       <Tour />
 

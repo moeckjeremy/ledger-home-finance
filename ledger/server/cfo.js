@@ -466,7 +466,7 @@ async function ask(convo, question, deps) {
     let response;
     try {
       const send = () => client.messages.create({
-        model: model(),
+        model: model('cfo'),
         max_tokens: 8000,
         system: `${SYSTEM}${SHOW_NOTE}\n\n${howLedgerWorks()}${web ? LOOKUP_SYSTEM : ''}${privateCats().length ? PRIVATE_NOTE : ''}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}${hideNames() ? HIDDEN_NOTE : ''}\n\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} (${iso(new Date())}).`,
         tools: web ? [...TOOLS, ...WEB_TOOLS] : TOOLS,

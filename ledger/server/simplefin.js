@@ -4,7 +4,7 @@ import { loanFor, paymentName, nameLoanPayments } from './loans.js';
 import { applyNames } from './names.js';
 import { db, iso, getSetting, setSetting } from './db.js';
 import { saveHoldings } from './holdings.js';
-import { markChanged } from './localmark.js';
+import { markChanged, bankHeld } from './localmark.js';
 import { findWaiting, settle } from './waiting.js';
 import { gigCategoryFor } from './gig.js';
 import { depositCategoryId, looksLikePay } from './deposits.js';
@@ -175,6 +175,52 @@ function noteFeed(seen, messages) {
   }
 }
 
+// What happens to an account the connection has stopped listing (2026-12-03; the owner deleted two
+// connections at SimpleFIN and their accounts stayed in Ledger, and one came back under new ids as twins).
+// A bank that only needs signing in to again is still listed, so it never gets here. After LEFT_AFTER healthy
+// updates in a row without it, spread over LEFT_DAYS or more:
+//   - an account with nothing in it (no transactions, goals, holdings, statements or history) is removed;
+//   - any other is kept, by hand, at its last balance, with everything it holds.
+// Either way a line is kept for Settings, "Synced accounts". If the bank later lists an account of the same
+// name at the same bank under a new id, it carries on in the account kept by hand (see `comeBack`).
+const LEFT_AFTER = 4;
+const LEFT_DAYS = 2;
+for (const [c, t] of [['feed_left', 'INTEGER'], ['feed_back', 'INTEGER']]) {
+  if (!db.prepare('PRAGMA table_info(accounts)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE accounts ADD COLUMN ${c} ${t}`);
+}
+const HANGS_ON = ['transactions', 'goals', 'holdings', 'debt_history', 'statement_checks', 'odometer', 'bill_pay_from'];
+const holdsAnything = (id) => HANGS_ON.some((t) => { try { return !!db.prepare(`SELECT 1 FROM ${t} WHERE account_id = ? LIMIT 1`).get(id); } catch { return false; /* no such table on this copy */ } });
+const leftNotes = () => { try { const a = JSON.parse(getSetting('feed_left_notes', '[]')); return Array.isArray(a) ? a : []; } catch { return []; } };
+function retireLeft(now = Date.now()) {
+  const gone = db.prepare('SELECT id, name, institution, type, balance FROM accounts WHERE sfin_id IS NOT NULL AND feed_missed >= ? AND feed_missed_since IS NOT NULL AND feed_missed_since <= ?').all(LEFT_AFTER, now - LEFT_DAYS * DAY * 1000);
+  if (!gone.length) return 0;
+  const notes = leftNotes();
+  for (const a of gone) {
+    if (!holdsAnything(a.id)) {
+      for (const t of ['balance_history', 'bank_reads', 'pending_tx']) { try { db.prepare(`DELETE FROM ${t} WHERE account_id = ?`).run(a.id); } catch { /* no such table */ } }
+      db.prepare('DELETE FROM accounts WHERE id = ?').run(a.id);
+      notes.unshift({ name: a.name, institution: a.institution, at: now, how: 'removed' });
+      continue;
+    }
+    db.prepare('UPDATE accounts SET sfin_id = NULL, manual = 1, available = NULL, feed_missed = 0, feed_missed_since = NULL, feed_left = ? WHERE id = ?').run(now, a.id);
+    // Money accounts then follow what is entered from here on, as any account kept by hand does; a loan keeps its balance.
+    if (['checking', 'savings', 'credit'].includes(a.type)) {
+      try { db.prepare('UPDATE accounts SET base_balance = ?, base_date = ?, base_id = (SELECT n FROM tx_seq) WHERE id = ?').run(a.balance, iso(new Date(now)), a.id); } catch { /* an older copy without a starting point */ }
+    }
+    notes.unshift({ id: a.id, name: a.name, institution: a.institution, at: now, how: 'hand' });
+  }
+  setSetting('feed_left_notes', JSON.stringify(notes.slice(0, 12)));
+  return gone.length;
+}
+/** An account the bank lists for the first time: the one kept by hand since its connection went, if exactly one fits. */
+function comeBack(name, institution, sfinId, now = Date.now()) {
+  const fits = db.prepare(`SELECT id, type FROM accounts WHERE sfin_id IS NULL AND feed_left IS NOT NULL AND institution = ? AND COALESCE(NULLIF(bank_name, ''), name) = ?`).all(institution, name);
+  if (fits.length !== 1) return null;
+  db.prepare('UPDATE accounts SET sfin_id = ?, manual = 0, base_balance = NULL, base_date = NULL, base_id = NULL, feed_left = NULL, feed_back = ? WHERE id = ?').run(sfinId, now, fits[0].id);
+  setSetting('feed_left_notes', JSON.stringify(leftNotes().filter((n) => n.id !== fits[0].id)));
+  return fits[0];
+}
+
 /** Remove the sample data the app shipped with, once real accounts arrive. */
 export function removeSampleData() {
   if (getSetting('sample_removed') === '1') return;
@@ -218,6 +264,7 @@ export async function sync() {
     for (const a of seenAccounts.values()) {
       const balance = Number(a.balance) || 0;
       let row = findAcc.get(a.id);
+      if (!row && comeBack(cleanName(a.name), cleanName(a.institution), a.id)) row = findAcc.get(a.id);   // back under a new id: the same account carries on
       if (!row) {
         const type = guessType(a.name, balance, a.institution);
         db.prepare('INSERT INTO accounts (name, institution, type, balance, sfin_id) VALUES (?,?,?,?,?)').run(cleanName(a.name), cleanName(a.institution), type, balance, a.id);
@@ -243,6 +290,7 @@ export async function sync() {
     }
 
     noteFeed(seenAccounts, messages);
+    retireLeft();
 
     const pending = [];
     const pendingIds = new Set();
@@ -256,6 +304,10 @@ export async function sync() {
       AND ABS(t.amount + COALESCE((SELECT SUM(k.amount) FROM transactions k WHERE k.split_of = t.id), 0) - ?) < 0.005
       AND t.date >= date(?, '-3 days') AND t.date <= date(?, '+3 days') ORDER BY ABS(julianday(t.date) - julianday(?)), t.id LIMIT 1`);
     const otherId = db.prepare("SELECT id FROM categories WHERE COALESCE(key, name) = 'Other'").get()?.id ?? -1;
+    const backLately = new Set(db.prepare('SELECT id FROM accounts WHERE feed_back IS NOT NULL AND feed_back > ?').all(Date.now() - 10 * DAY * 1000).map((r) => r.id));
+    const reclaimed = new Set();
+    const sameAgain = db.prepare(`SELECT t.id FROM transactions t WHERE t.account_id = ? AND t.date = ? AND ABS(t.amount + COALESCE((SELECT SUM(k.amount) FROM transactions k WHERE k.split_of = t.id), 0) - ?) < 0.005 AND t.pending = 0 AND t.waiting = 0 AND t.split_of IS NULL
+      AND t.sfin_id IS NOT NULL AND t.sfin_id NOT LIKE 'csv:%' AND t.sfin_id NOT LIKE 'pdf:%' AND t.sfin_id NOT LIKE ? ORDER BY t.id`);
     for (const t of txs) {
       const acc = local.get(t.account);
       const when = t.posted || t.transacted_at;
@@ -298,6 +350,12 @@ export async function sync() {
         if (parts) db.prepare('UPDATE transactions SET date = ? WHERE split_of = ?').run(date, existing.id);
         db.prepare('UPDATE transactions SET pending = 0 WHERE id = ? AND pending = 1').run(existing.id);
         continue;
+      }
+      // An account that came back under a new id sends its last week again under new ids too: the row already
+      // here (same account, day and amount, from the bank, not yet claimed in this update) takes the new id.
+      if (backLately.has(acc.id)) {
+        const twin = sameAgain.all(acc.id, date, amount, `${t.account}:%`).find((r) => !reclaimed.has(r.id));
+        if (twin) { reclaimed.add(twin.id); db.prepare('UPDATE transactions SET sfin_id = ? WHERE id = ?').run(sfinId, twin.id); matched++; continue; }
       }
       const merchant = cleanName(t.payee || t.description);
       // A purchase you typed in while it was on its way: the bank's entry takes over your row.
@@ -395,6 +453,7 @@ export function status() {
   return {
     banks,
     attention: connected() && (again.length || stale.length || failed) ? { again, stale, failed, days } : null,
+    left: leftNotes().filter((n) => n.at > now - 45 * DAY),
     connected: connected(), lastResult, lastError: getSetting('simplefin_last_error'),
     sampleData: getSetting('sample_removed') !== '1',
     accounts,
@@ -426,7 +485,8 @@ export function upgradeCategories() {
 export function startAutoSync() {
   const tick = async () => {
     const next = nextReadAt();
-    if (!connected() || (next && Date.now() < next)) return;
+    // A Ledger that was moved into one of the apps no longer updates here: the app's copy holds the connection now.
+    if (!connected() || bankHeld() || getSetting('moved_to_app') || (next && Date.now() < next)) return;
     try {
       await sync();
       setSetting('simplefin_last_error', '');

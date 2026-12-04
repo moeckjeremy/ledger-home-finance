@@ -182,7 +182,7 @@ export default function Recurring() {
         {s.upcoming.length === 0 && (
           <>
             <Empty icon="🔁" action={{ label: 'Add a bill', run: () => (document.querySelector('[data-tour="add-bill"]') as HTMLElement | null)?.click() }}>Bills and subscriptions show up here once they've come out twice.</Empty>
-            <Tuck q="How Ledger finds them">It looks for charges from the same merchant about a month apart, so it needs at least two months of history. A bill it hasn't found yet can be added by hand.</Tuck>
+            <Tuck q="How Ledger finds them">Ledger looks for charges from the same company about a month apart, so it needs at least two months of history. A bill it hasn't found yet can be added by hand.</Tuck>
           </>
         )}
         {s.upcoming.map((r: any) => {

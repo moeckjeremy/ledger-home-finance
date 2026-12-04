@@ -778,3 +778,31 @@ export function DragList({ ids, onDrop, children }: { ids: (string | number)[]; 
   const d = useDragOrder(ids, onDrop);
   return <>{children(d)}</>;
 }
+
+// The pieces Settings is built from since 2026-12-03 (first in "AI and logos"): a box per thing, an action that
+// unfolds, and a long list cut short. The house rule: one sentence in the open, the rest behind "?".
+/** One boxed part of the AI section: a heading, its state at the right, then a sentence or two and the controls. */
+export function AiBox({ title, state, go, children }: { title: string; state?: React.ReactNode; go?: string; children: React.ReactNode }) {
+  return (
+    <div className="ai-box" data-go={go}>
+      <div className="ai-box-head"><b>{title}</b>{state != null && state !== '' && <span>{state}</span>}</div>
+      {children}
+    </div>
+  );
+}
+/** Something to do that unfolds in place: a quiet link with an arrow. ("?" is kept for explanations only.) */
+export function Reveal({ label, children }: { label: string; children: React.ReactNode }) {
+  return <details className="reveal"><summary><span>{label}</span><i aria-hidden="true">›</i></summary><div className="reveal-body">{children}</div></details>;
+}
+/** The first few of a long list, with the rest a tap away. */
+export function Few<T>({ items, n = 4, word, children }: { items: T[]; n?: number; word: string; children: (item: T, i: number) => React.ReactNode }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, n);
+  return (
+    <>
+      {shown.map(children)}
+      {items.length > n && <button type="button" className="link ai-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length} ${word}`}</button>}
+    </>
+  );
+}
+

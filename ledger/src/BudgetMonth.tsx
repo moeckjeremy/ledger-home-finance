@@ -26,7 +26,8 @@ export function BudgetMonth() {
   };
   return (
     <section className="card" data-go="budget-month">
-      <p className="sub first">Budgets usually run with the calendar, from the 1st. If your money works around another day, such as payday on the 20th, choose it here and your budget month runs from that day to the day before it in the next month.</p>
+      <p className="sub first">Choose the day your budget month starts, such as payday.</p>
+      <Tuck q="How this works">Budgets usually run with the calendar, from the 1st. If your money works around another day, such as payday on the 20th, your budget month runs from that day to the day before it in the next month.</Tuck>
       <label className="field" style={{ maxWidth: 320 }}><span>My budget month starts on</span>
         <select value={chosen} disabled={busy} onChange={(e) => setDay(Number(e.target.value))}>
           {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d === 1 ? 'The 1st (the calendar month)' : `The ${ord(d)}`}</option>)}

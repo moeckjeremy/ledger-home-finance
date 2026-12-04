@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger: privacy</title>
+<style>
+:root { --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --ink2: #55555c; --line: #d9d9de; --accent: #1f6fd0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0c0e13; --card: #171a21; --ink: #f2f2f4; --ink2: #a9abb3; --line: #2a2e38; --accent: #6aa9f0; color-scheme: dark; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 40px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); }
+h1 { font: 600 32px/1.2 "New York", Georgia, serif; margin: 0 0 6px; }
+h2 { font-size: 20px; margin: 34px 0 8px; }
+p, li { color: var(--ink2); overflow-wrap: anywhere; } li b { color: var(--ink); } p.lead { color: var(--ink); font-size: 19px; }
+ul { padding-left: 22px; } li { margin: 7px 0; }
+a { color: var(--accent); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 22px; }
+small { color: var(--ink2); }
+nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
+</style></head><body><main>
+<h1>Privacy</h1>
+<small>For the Ledger apps on iPhone, iPad and Mac. Last updated December 3, 2026.</small>
+<p class="lead">Ledger is yours alone. It is either kept on your own device, or it is a window onto a Ledger on a server you choose: your own, or one run by someone you trust. The app's makers run no servers for it, there is no account with us, and we never receive your figures. The app shows no advertising and tracks nothing.</p>
+
+<h2>What the app keeps on your device</h2>
+<ul>
+<li><b>A Ledger kept on the device:</b> all of it, in the app's own storage.</li>
+<li><b>A Ledger on a server:</b> that Ledger's address.</li>
+<li><b>Your choices in the app:</b> the lock, notifications, the widget.</li>
+<li><b>The widget, the Mac's menu bar figure or notifications,</b> if you switch them on for a Ledger on a server: a key that opens a few figures and a short list of notices on that Ledger. It cannot open your transactions and cannot change anything.</li>
+<li><b>A receipt's picture you share to Ledger,</b> only until the app next opens and reads it.</li>
+<li><b>A purchase reported from Wallet</b> while your Ledger is out of reach, only until it can be delivered.</li>
+<li><b>Sign-in with Face ID or Touch ID,</b> if you choose it for a Ledger on a server: that Ledger's password, in this device's keychain only. It is never synced, and you can have the app forget it.</li>
+<li><b>A look around with made-up figures:</b> a made-up household, removed when you start your own.</li>
+</ul>
+
+<h2>What leaves your device, and where it goes</h2>
+<ul>
+<li><b>To us: nothing.</b></li>
+<li><b>Your server,</b> yours or the one you chose, if you use one: what the app shows and sends goes to the address you gave, and nowhere else. Whoever runs that server could open its files.</li>
+<li><b>iCloud backup,</b> only if you switch it on: a copy of your Ledger that is locked on your device before it leaves, kept in your own private iCloud. Apple's computers hold it; we cannot reach it. Its date, size and the device's name are stored beside it unlocked.</li>
+<li><b>Your other devices and sharing with another person,</b> only if you switch them on: each change is saved to your own iCloud as a locked copy, and your other devices take it from there. Sharing with another person uses Apple's own sharing, limited to the Apple Account you name. They also need a one-time code that you give them yourself, because the key is never left where Apple could read it.</li>
+<li><b>A shared folder or a folder backup,</b> only if you choose one: locked copies written to a folder you pick, on a drive of your own. An unlocked backup is written only if you ask for one.</li>
+<li><b>Services you switch on inside Ledger.</b> A bank connection (SimpleFIN), AI features (Anthropic, with a key of your own), a home's value, prices for investments, and finding a vehicle by its VIN are each off until you switch them on, and each says what it sends, and to whom, where its switch is. Shops' logos are fetched from an icon service by the shop's website name; that is on to begin with and can be switched off.</li>
+<li><b>Sites you open from the app,</b> such as a bill's pay page, open in the system's browser. Ledger sees nothing of what you do there.</li>
+<li><b>Notifications</b> are made on the device. Nothing is sent through any server of ours.</li>
+</ul>
+
+<h2>What we collect</h2>
+<p>Nothing. No analytics, no crash reporting of our own, no identifiers.</p>
+<p>If you install a test version through Apple's TestFlight, Apple shares crash reports and any feedback you choose to send with the developer. Apple also tells the developer the name and email you were invited with. That is Apple's service and is covered by Apple's own terms; a screenshot you send as feedback shows whatever is on your screen.</p>
+
+<h2>Buying Ledger</h2>
+<p>Any purchase is handled by Apple's App Store. We receive no payment details and keep no record of who has bought it.</p>
+
+<h2>Children</h2>
+<p>The app is not directed at children and collects nothing from anyone.</p>
+
+<h2>Questions</h2>
+<p>See the <a href="support.html">support page</a>.</p>
+<nav><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav>
+</main></body></html>

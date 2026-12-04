@@ -72,7 +72,9 @@ const APP = [
 ];
 
 export function installDemoCfo(app, deps) {
-  if (!demoMode()) return;
+  // A public demo, or a look around with made-up figures inside the apps (checked at each request there).
+  const local = process.env.HOST === '127.0.0.1' && (process.env.LEDGER_LOCAL_SECRET || '').length >= 32;
+  if (!demoMode() && !local) return;
   const all = [...MONEY.map((q) => ['money', ...q]), ...APP.map((q) => ['app', ...q])];
   app.get('/api/cfo/demo', (_req, res) => res.json({ questions: all.map(([kind, id, q]) => ({ kind, id, q })) }));
   app.get('/api/cfo/demo/:id', (req, res) => {

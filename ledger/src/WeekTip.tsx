@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { api, useData } from './lib';
 import { goTo } from './go';
-import { Modal } from './ui';
+import { Modal, Tuck } from './ui';
 
 /** The card, where there is room for it: a window too short to show it doesn't ask for one either. */
 export function WeekTip() {
@@ -66,7 +66,8 @@ export function WeekTipSettings() {
   };
   return (
     <div data-go="week-tip-switch">
-      <p className="sub first">Each Monday, the side menu on a computer names one thing in Ledger you could use and haven't set up yet, under "Ask your CFO". "Tell me more" opens a short description with "Show me" and "Ignore". Once you've opened it, it is put away until the next Monday, and "Ignore" stops that suggestion for good. It only suggests what applies to your household, and it isn't shown on a phone.</p>
+      <p className="sub first">Each Monday, Ledger names one thing you could use and haven't set up yet.</p>
+      <Tuck q="How it works">It shows in the side menu on a computer, under "Ask your CFO" (not on a phone). "Tell me more" opens a short description with "Show me" and "Ignore". Once you've opened it, it is put away until the next Monday, and "Ignore" stops that suggestion for good. It only suggests what applies to your household.</Tuck>
       <label className="hint-every"><input type="checkbox" checked={data.on} onChange={(e) => put({ on: e.target.checked }, e.target.checked ? 'On.' : 'Off. Nothing will be suggested.')} /> Suggest a feature each week</label>
       <div className="add-actions">
         <button type="button" className="primary" disabled={busy} data-go="week-tip-another" onClick={another}>Show me another feature of the week</button>

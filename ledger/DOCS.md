@@ -26,7 +26,7 @@ or don't install Ledger there.
 
 ## AI features (optional)
 
-Ledger works without any AI. If you want the extras, Settings, "AI recap and logos" offers two ways:
+Ledger works without any AI. If you want the extras, Settings, "AI and logos" offers two ways:
 
 - **The AI in your Home Assistant.** If you have an AI set up under Home Assistant's Settings, Devices &
   services (Anthropic, OpenAI, Google, Ollama and others provide an "AI Task"), Ledger can use it: no second

@@ -21,6 +21,13 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-12-03', [
+    'One search for everything. The magnifier beside the month (on a phone, "Search" above the Menu) finds a page, a setting, a purchase or a page of the guide.',
+    'Your whole Ledger as one file: Settings, "Download your data" can save everything you have entered as a full backup, and "Bring in a Ledger" there puts such a file in place, for restoring or for moving your Ledger somewhere else.',
+    'Settings is calmer: each section opens with one sentence and keeps the detail behind a "?", and "AI and logos" and Summary email are laid out as boxes that show their state at a glance.',
+    'If you remove a bank at SimpleFIN, its accounts stay in Ledger with their history, kept by hand at their last balance (an empty one is removed), and carry on by themselves if you connect the bank again. Settings, "Synced accounts" says which.',
+    'Settings, AI has "Which model does what": each AI skill runs on the model that makes the most of your credit (Haiku for everyday jobs, Sonnet for documents and your CFO), shows what it has cost this month, and can be moved to the other model.',
+  ]],
   ['2026-12-02', [
     'A forgotten password on a self-hosted copy can be cleared with one command on the machine that runs Ledger; the README says how.',
     'Settings says which AI model suits what, beside the model menu.',
@@ -118,7 +125,7 @@ export const UPDATES: [date: string, items: string[]][] = [
     'A category can be left out of the budget (Organize, on the Budgets page): for work expenses you are paid back for and the like. What is filed there counts in no budget or total, and the page shows what went out and what came back.',
     'Accounts can be moved up and down within their kind on the Accounts page.',
     'The About guide can be searched: type what you are after ("plan next month", "refund", "backup") and it lists the pages of the guide that cover it. No AI is needed.',
-    'Your CFO now knows its way round the app: ask it how or where to do something ("can I plan next month\'s budget?", "how do I leave a card out of my budget?") and it names the page and the button. Its opening screen has an example to try.',
+    'Your CFO now knows its way around the app: ask it how or where to do something ("can I plan next month\'s budget?", "how do I leave a card out of my budget?") and it names the page and the button. Its opening screen has an example to try.',
     'Settings, "Updates" now shows how to update at any time, not only when a newer version is out, and About explains updating for each kind of install.',
     'Settings has a search box: type your own word for something ("bank", "dark", "backup") and it shows where that is changed. Under it, the sections you open most stay one tap away.',
     'Savings goals can be moved up and down. Goals that share an account are filled from the top, so this also decides which is filled first.',
@@ -128,7 +135,7 @@ export const UPDATES: [date: string, items: string[]][] = [
     'When you add a payday you can now say what it is: a paycheck, Social Security or other benefits, a pension, or other regular income. Ledger only ever asks for a pay stub for a job, and tells you where benefits and pensions go if they need to be in your tax estimate.',
     'You can choose your currency in Settings, "Currency": pounds, euros, Canadian or Australian dollars and eighteen more. Every amount is then written with its symbol. It only changes how amounts are written; nothing is converted.',
     'Links that point you to a setting now land on the setting itself: the section opens and the exact box or switch is ringed for a moment. That covers "Turn on AI", "Connect your bank", the messages that say a feature needs AI, and every "Show me" under What\'s new.',
-    'On a copy you run yourself, About, "Ask for something or report a problem" now opens Ledger\'s project page on GitHub, where reports are read. Before, what you typed there was saved on your own copy and reached nobody.',
+    'On a copy you run yourself, About, "Ask for something or report a problem" now opens Ledger\'s project page on GitHub, where reports are read. Before, what you typed there was saved on your own Ledger and reached nobody.',
     'If you run Ledger yourself with Docker, it now tells you on the dashboard when a newer version is out, with what changed and the two lines that update it. It looks once a day and sends nothing about you; Settings, "Updates" switches it off.',
   ]],
   ['2026-11-24', [
@@ -197,7 +204,7 @@ export const UPDATES: [date: string, items: string[]][] = [
     'The opening logo on a phone now plays only when you open Ledger, not after taking a photo of a receipt or choosing a file. An update also waits while you have a form open, so it can\'t interrupt what you\'re entering.',
     'On a phone, the Ledger logo draws itself for a moment each time you open the app. Tap to skip it.',
     'Tidier on a phone: tap a transaction, or the ⋯ on a bill, account or budget, for one list of large buttons in place of the small links. The Dashboard starts shorter with "Show more" for the rest, Taxes folds to its headings below the estimate, and the checking figure on Transactions is one line until tapped.',
-    'A guided tour shows you round the app, one thing at a time: "Take the tour" at the top of About or in Settings. New households get it once after setting up.',
+    'A guided tour shows you around the app, one thing at a time: "Take the tour" at the top of About or in Settings. New households get it once after setting up.',
     'On a copy someone set up for you, Settings has "Delete everything": it wipes your copy for good without your having to ask anyone.',
     'You can check an account against its bank statement: Accounts, "Check a statement". Ledger says whether its transactions add up to what the statement says, and what might explain a difference.',
   ]],

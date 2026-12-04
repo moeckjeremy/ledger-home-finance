@@ -73,7 +73,7 @@ async function readStatement(mediaType, data) {
   let response;
   try {
     response = await client.messages.create({
-      model: model(), max_tokens: 12000, system: SYSTEM, tools: [TOOL],
+      model: model('statements'), max_tokens: 12000, system: SYSTEM, tools: [TOOL],
       messages: [{ role: 'user', content: [file, { type: 'text', text: `Today is ${iso(new Date())}. Record this statement.` }] }],
     });
   } catch (e) { throw readableError(e); }
