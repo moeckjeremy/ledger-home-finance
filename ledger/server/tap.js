@@ -140,14 +140,16 @@ export function installTapEndpoint(app) {
     const held = Number.isFinite(at) && at > Date.now() - 10 * 86400000 && at <= Date.now() + 5 * 60000;
     const then = held ? new Date(at) : null;
     const date = then ? `${then.getFullYear()}-${String(then.getMonth() + 1).padStart(2, '0')}-${String(then.getDate()).padStart(2, '0')}` : today();
+    // A purchase said to Siri comes the same way and is labeled as what it was (the app sends `via: 'voice'`).
+    const how = b.via === 'voice' ? 'Added by voice' : 'Apple Pay';
     // A phone can send the same payment twice; the second one within ten minutes is ignored.
-    const twin = db.prepare("SELECT 1 FROM transactions WHERE account_id = ? AND date = ? AND abs(amount + ?) < 0.005 AND lower(merchant) = lower(?) AND notes LIKE 'Apple Pay%' AND id > (SELECT COALESCE(MAX(id), 0) - 40 FROM transactions)").get(account.id, date, amount, merchant);
+    const twin = db.prepare("SELECT 1 FROM transactions WHERE account_id = ? AND date = ? AND abs(amount + ?) < 0.005 AND lower(merchant) = lower(?) AND notes LIKE ? AND id > (SELECT COALESCE(MAX(id), 0) - 40 FROM transactions)").get(account.id, date, amount, merchant, `${how}%`);
     db.prepare('UPDATE tap_keys SET last_used = ?, uses = uses + 1 WHERE id = ?').run(Date.now(), key.id);
     if (twin) { noteTap('already recorded', { phone: key.name, merchant, amount, detail: account.name }); return res.json({ ok: true, added: false, message: 'Already recorded.' }); }
     // On a bank-fed account it waits for the bank's own entry, like a purchase typed in; on Apple Card it simply stays.
     const waiting = account.type !== 'cash' && !account.manual ? 1 : 0;
     db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting) VALUES (?,?,?,?,?,?,1,?)')
-      .run(account.id, date, merchant, -amount, makeCategorizer()(merchant, -amount, account.type), `Apple Pay, ${key.name}${date !== today() ? ', sent when the phone was back in reach' : ''}`, waiting);
+      .run(account.id, date, merchant, -amount, makeCategorizer()(merchant, -amount, account.type), `${how}, ${key.name}${date !== today() ? ', sent when the phone was back in reach' : ''}`, waiting);
     refreshBalances();
     noteTap('recorded', { phone: key.name, merchant, amount, detail: account.name });
     res.json({ ok: true, added: true, message: `${merchant} ${cents(amount)} recorded on ${account.name}.` });

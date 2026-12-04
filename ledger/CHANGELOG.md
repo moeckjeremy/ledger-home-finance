@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.7
+
+- A purchase added by voice from one of the apps is labeled "Added by voice" in its note.
+- A Ledger on a server can be moved onto a phone or computer from inside one of the apps, and then says it has moved and stops updating from the bank.
+
 ## 0.2.6
 
 - One search for everything: the magnifier beside the month (or "Search" above the phone's Menu, or the "/" key) finds a page, a setting, a purchase or a page of the guide. Everything is looked up on your own Ledger.
