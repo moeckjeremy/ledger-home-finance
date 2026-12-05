@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.8
+
+- Inside the iPhone and iPad app, Settings, "Apple Pay and Siri" lists what you can ask Siri. Settings search finds "Move this Ledger onto this iPhone".
+- In the iPhone and iPad app, Settings, "Apple Pay purchases" is now "Apple Pay and Siri": the same switch also lets you add a purchase by asking Siri. Searching Settings for "siri" or "voice" finds it.
+- That section no longer says "needs a fix" after a test run from Shortcuts, and its written steps describe the amount box as it looks now (an amount and a currency).
+- In the apps, someone who chooses iCloud on the first screen is no longer asked about it again at the end of the setup guide.
+- The privacy page says that a Ledger kept on an iPhone or iPad is part of that device's own backup, and how to leave it out.
+- "Get sharper logos" is a new narrated film of making a free Logo.dev account and pasting its key into Ledger, beside the Sharper logos box in Settings.
+- "Switch on AI" is now a narrated film of making an Anthropic account and key and pasting the key into Ledger, in place of the drawn guide. The written steps for the Anthropic key and for Sharper logos were corrected to match the sites as they are now.
+- The Apple Pay wording says "tap to pay": only a tap at a card reader reports itself, not Apple Pay inside an app or on a website.
+
 ## 0.2.7
 
 - A purchase added by voice from one of the apps is labeled "Added by voice" in its note.

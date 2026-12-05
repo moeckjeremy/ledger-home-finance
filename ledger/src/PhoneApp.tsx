@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cents, useData } from './lib';
-import { Fold, Tuck, sure, Modal } from './ui';
+import { Fold, Tuck, sure, Modal, AiBox, Few } from './ui';
 import { setPage, at } from './base';
 
 /**
@@ -379,6 +379,34 @@ const BUILT_WITH: [string, string][] = [
   ['Holiday lettering: Berkshire Swash, Fredoka, Creepster, Limelight, Lobster, Bungee, Suez One, Yatra One, Righteous, Bowlby One, Amiri, Pacifico, Ma Shan Zheng', 'SIL Open Font License'],
   ['Holiday lettering: Irish Grover, Chewy', 'Apache 2.0'], ['State outlines from the U.S. Census Bureau, by way of us-atlas', 'public domain, ISC'],
 ];
+/** What Siri can be asked, inside the iPhone and iPad app (Settings, "Apple Pay and Siri"). Each phrase is said
+ *  with "in Ledger" at its end (the app's name: change it here and in the lead line if the app is renamed). Keep in step with `LedgerShortcuts` in the app's Intents.swift. */
+export const SIRI: [string, string][] = [
+  ["What's left before payday", 'Your money left until payday.'],
+  ["What's in checking", 'Your checking balance.'],
+  ['What bills are due', "This week's bills and their total."],
+  ['Add a purchase', 'Asks where and how much, then adds it.'],
+  ["What's left in a budget", 'Asks which category, then tells you.'],
+  ['Scan a receipt', 'Opens the receipt scanner.'],
+];
+export const siriHere = () => { const a = bridge() as any; return !!a && !a.mac && Number(a.build) >= 160; };
+export function SiriList() {
+  const kept = !!(bridge() as any)?.icloud;
+  return (
+    <AiBox title="What you can ask Siri" go="phone-siri">
+      <p className="sub">Say "Hey Siri," then any of these. End each one with "in Ledger".</p>
+      <div className="siri-list"><Few items={SIRI} word="phrases">{([say, does]) => <div className="siri-row" key={say}><span className="siri-say">{say}</span><small>{does}</small></div>}</Few></div>
+      <Tuck q="What these need">
+        <span className="siri-needs">
+          <span>To add purchases, tap "Turn this on" above.</span>
+          <span>{kept ? 'Siri uses the figures from when you last opened Ledger.' : `The two figures need the home-screen widget switched on in App Preferences. Bills and budgets are answered for a Ledger kept on this ${deviceWord()}.`}</span>
+          <span>Ledger sends nothing anywhere to answer.</span>
+        </span>
+      </Tuck>
+    </AiBox>
+  );
+}
+
 function AboutApp() {
   const app = bridge() as any;
   const [open, setOpen] = useState(false);

@@ -8,11 +8,14 @@
 // Nothing here is sent anywhere.
 import { useEffect, useRef, useState } from 'react';
 import { goTo, type Go } from './go';
+import { deviceWord } from './PhoneApp';
 
 type Place = { id: string; title: string; why: string; words: string; go: Go };
 const fold = (id: string, inner?: string, at?: string): Go => ({ page: 'connections', fold: inner ? [id, inner] : id, at });
 
 // `id` is the section's fold id where it has one; that is also what "You open most" counts.
+// Inside the iPhone and iPad app the Apple Pay section also switches on adding a purchase by voice.
+const VOICE = !!(window as any).ledgerApp && !(window as any).ledgerApp.mac;
 const PLACES: Place[] = [
   { id: 'look', title: 'Appearance', why: 'Color themes, holiday scenes, a team or a photo of your own', words: 'theme background wallpaper scene holiday christmas color color look style skin', go: { page: 'connections', at: '[data-go="appearance"]' } },
   { id: 'look-preset', title: 'Preset Color Theme', why: 'In Appearance: Onyx, Ivory and the other still backdrops, with light or dark', words: 'preset color color colorway theme onyx ivory copper midnight aurora dark light mode night plain', go: { page: 'connections', fold: 'look-preset', at: '[data-go="look-preset"]' } },
@@ -31,12 +34,14 @@ const PLACES: Place[] = [
   { id: 'paydays', title: 'Paydays', why: 'When each paycheck, benefits check or pension arrives', words: 'paycheck paycheque pay salary wage wages income payday job employer social security pension benefits retired', go: fold('paydays') },
   { id: 'gig', title: 'Side gig', why: 'Income with no tax taken out, and how it pays', words: 'side job freelance self-employed self employed tutoring contractor business 1099 gig jobs calendar', go: fold('gig') },
   { id: 'rules', title: 'What Ledger has learned', why: 'Rules for filing purchases and claiming them for tax', words: 'rule rules category categories automatic filing merchant shop forget remembered', go: fold('rules') },
+  { id: 'phone-siri', title: 'What you can ask Siri', why: 'The six things Siri can do with Ledger', words: 'siri voice ask say speak hey shortcut hands free', go: { page: 'connections', fold: 'applepay', at: '[data-go="phone-siri"]' } },
+  { id: 'move-here', title: `Move this Ledger onto this ${deviceWord()}`, why: `Keep it on this ${deviceWord()} instead of a server`, words: 'move transfer phone iphone ipad mac device app server keep own leave migrate', go: fold('move-here') },
   { id: 'bring-in', title: 'Bring in a Ledger', why: 'Replace this Ledger with one from a file', words: 'restore bring in import whole ledger file move replace backup undo', go: fold('bring-in') },
   { id: 'export', title: 'Download your data', why: 'Your transactions or your whole Ledger as a file, and bringing one in', words: 'backup back up export download csv spreadsheet excel copy save restore move transfer whole ledger file bring in', go: fold('export') },
   { id: 'updates', title: 'Updates', why: 'Whether a newer version of Ledger is out, and how to update', words: 'update updating version upgrade new release docker latest how', go: fold('updates', undefined, '[data-go="how-to-update"]') },
   { id: 'erase', title: 'Delete everything', why: 'Wipe your copy of Ledger for good', words: 'delete erase wipe remove reset start over close account', go: fold('erase') },
   { id: 'family', title: 'Family requests', why: 'Requests from family for their own copy, and reports they send', words: 'family share sharing invite request approve copy copies feedback', go: fold('family') },
-  { id: 'applepay', title: 'Apple Pay purchases', why: 'An iPhone reports each purchase as you pay', words: 'apple pay iphone shortcut tap wallet phone automatic', go: fold('applepay') },
+  { id: 'applepay', title: VOICE ? 'Apple Pay and Siri' : 'Apple Pay purchases', why: VOICE ? 'Add purchases when you tap to pay, or by asking Siri' : 'An iPhone reports each purchase as you tap to pay', words: 'apple pay iphone shortcut tap wallet phone automatic siri voice speak say', go: fold('applepay') },
   { id: 'taxes-on', title: 'Tax section', why: 'Switch the US tax estimate on or off', words: 'tax taxes irs off hide country outside united states', go: fold('taxes-on') },
   { id: 'allowance', title: 'Allowances', why: 'A notebook of what you hold for each child', words: 'kids children child allowance pocket money chores jars', go: fold('allowance') },
   { id: 'email', title: 'Summary email', why: 'A short summary sent on the days you choose', words: 'email mail gmail summary weekly daily send inbox recipients', go: fold('email') },
@@ -60,6 +65,7 @@ const there = (p: Place) => {
   const f = p.go.fold ? (Array.isArray(p.go.fold) ? p.go.fold[0] : p.go.fold) : '';
   // An inner section of Appearance or AI is there whenever its parent is.
   // iCloud backup is only for a Ledger kept inside one of the apps.
+  if (p.id === 'phone-siri' && !(VOICE && Number((window as any).ledgerApp?.build) >= 160)) return false;
   if (p.id.startsWith('look-')) return !!document.querySelector('[data-go="appearance"]');
   return !!document.querySelector(f ? `[data-fold="${f}"]` : p.go.at || 'x-none');
 };

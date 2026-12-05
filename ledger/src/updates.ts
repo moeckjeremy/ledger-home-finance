@@ -21,6 +21,10 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-12-04', [
+    'In the iPhone and iPad app, Settings, "Apple Pay and Siri" now lists what you can ask Siri, such as what is left before payday, which bills are due, or to add a purchase.',
+    'Two more narrated films under "Show me how": getting an Anthropic key, and sharper logos.',
+  ]],
   ['2026-12-03', [
     'One search for everything. The magnifier beside the month (on a phone, "Search" above the Menu) finds a page, a setting, a purchase or a page of the guide.',
     'Your whole Ledger as one file: Settings, "Download your data" can save everything you have entered as a full backup, and "Bring in a Ledger" there puts such a file in place, for restoring or for moving your Ledger somewhere else.',

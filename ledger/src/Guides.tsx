@@ -30,6 +30,12 @@ const PHONE_W = 362, PHONE_H = 712;   // the drawn phone with its rim
 type FilmSpec = { file: string; cap: string; sound?: boolean; name?: string };
 const FILMS: Record<string, FilmSpec> = {
   bank: { file: 'simplefin', sound: true, cap: 'This video guides you on connecting your banks at SimpleFIN and pasting its setup token into Ledger.' },
+  // The Anthropic film is his own recording on a throwaway Ledger (2026-12-04), cut by the design
+  // session with every key, name, email and billing figure covered. Never use a frame of them in store pictures.
+  ai: { file: 'ai-key', sound: true, cap: 'This video guides you on making an Anthropic account, adding credit, and pasting your key into Ledger.' },
+  // His own recording on a throwaway Logo.dev account. Its keys show at his word: they are deleted, and a
+  // publishable key is meant to be seen. His name, email and the brand logos on Logo.dev's pages are covered.
+  'sharper-logos': { file: 'sharper-logos', sound: true, name: 'Get sharper logos', cap: 'This video guides you on making a free Logo.dev account and pasting its publishable key into Ledger.' },
   'apple-pay': { file: 'apple-pay', sound: true, name: 'Record Apple Pay purchases', cap: 'This video guides you on creating a tap-to-pay automation in Shortcuts. Transactions will immediately record in Ledger.' },
 };
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

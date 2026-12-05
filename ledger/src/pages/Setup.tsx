@@ -363,7 +363,7 @@ function AiStep() {
           <Tuck q="What it costs, and what is sent">It runs on Claude, made by Anthropic, with a key of your own. You pay Anthropic directly for what you use, usually well under a dollar a month for a household. Ledger sends only what each job needs, such as the month's totals or the picture you chose, and Settings keeps a list of what was sent.</Tuck>
           <div className="key-guide">
             <ol>
-              <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> This is separate from a Claude subscription.</li>
+              <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> When it asks how you'll use it, choose <b>Individual</b>. This is separate from a Claude subscription.</li>
               <li><b>Add credit.</b> Under <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and add credit. $5 is the least and lasts a long time.</li>
               <li><b>Make a key.</b> A key is like a password that lets Ledger use your Claude account. Under <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it.</li>
               <li><b>Paste it here.</b> Ledger checks it with Anthropic before saving.</li>
@@ -467,8 +467,10 @@ export default function Setup({ first, onDone }: { first: boolean; onDone: () =>
   // (a home server, Docker, Home Assistant, a copy someone hosts) is backed up there, not from this screen.
   const onDevice = !!(window as any).ledgerApp?.icloud;
   const [backedUp, setBackedUp] = useState(false);
-  useEffect(() => { const read = () => { const b = (window as any).ledgerApp?.backup; setBackedUp(!!(b?.icloud || b?.folder)); }; read(); addEventListener('ledger-app-changed', read); return () => removeEventListener('ledger-app-changed', read); }, []);
-  const skipped = (n: number) => (!taxesOn && (SCREENS[n]?.step === 'Taxes' || SCREENS[n]?.title === 'Who is in your household?')) || (!onDevice && SCREENS[n]?.step === 'Backups');
+  // Someone who chose "In my iCloud" on the app's first screen has already answered this step: it is passed over.
+  const [inCloud, setInCloud] = useState(false);
+  useEffect(() => { const read = () => { const b = (window as any).ledgerApp?.backup; setBackedUp(!!(b?.icloud || b?.folder)); setInCloud(!!b?.sharing); }; read(); addEventListener('ledger-app-changed', read); return () => removeEventListener('ledger-app-changed', read); }, []);
+  const skipped = (n: number) => (!taxesOn && (SCREENS[n]?.step === 'Taxes' || SCREENS[n]?.title === 'Who is in your household?')) || ((!onDevice || inCloud) && SCREENS[n]?.step === 'Backups');
   const go = (by: 1 | -1) => { let n = at + by; while (n > 0 && n < last && skipped(n)) n += by; setAt(Math.max(0, Math.min(last, n))); window.scrollTo(0, 0); };
   const screen = SCREENS[at];
   const counted = [...new Set(SCREENS.filter((x, i) => i > 0 && i < last && !skipped(i)).map((x) => x.step))];

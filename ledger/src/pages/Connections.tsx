@@ -1,7 +1,7 @@
 import { WholeLedger, BringInLedger } from '../WholeLedger';
 import { AiModels } from '../AiModels';
 import { WeekTipSettings } from '../WeekTip';
-import { PhoneApp, MoveHere, canMoveHere, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord, appSignIn, justTyped } from '../PhoneApp';
+import { PhoneApp, MoveHere, canMoveHere, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord, appSignIn, justTyped, SiriList, siriHere } from '../PhoneApp';
 import { GO, jump } from '../go';
 import { SettingsSearch } from '../SettingsSearch';
 import { CurrencySettings } from '../Currency';
@@ -1468,9 +1468,9 @@ function AiRecap() {
           <div className="key-guide">
             <small>The AI features on this copy run on a key of your own. You pay Anthropic directly, for what you use; for a household that is usually well under a dollar a month. It takes about five minutes, once.</small>
             <ol>
-              <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> and sign up with your email. This is separate from a Claude subscription, if you have one.</li>
+              <li><b>Make an account.</b> <a className="button" href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Open Anthropic's site ↗</a> and sign up with your email. When it asks how you'll use it, choose <b>Individual</b>. This is separate from a Claude subscription, if you have one.</li>
               <li><b>Add credit.</b> There, open <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Billing</a>, add a card and add credit. $5 is the least you can buy and lasts a long time. Leave auto-reload off if you'd like it to simply stop when the credit runs out.</li>
-              <li><b>Make a key.</b> Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it. It starts with sk-ant- and is shown only once.</li>
+              <li><b>Make a key.</b> Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">API keys</a>, choose "Create key", name it Ledger, and copy it. If it first asks how you want to connect, choose the API key. It starts with sk-ant- and is shown only once.</li>
               <li><b>Paste it below.</b> Ledger checks it with Anthropic before saving, and tells you if anything is missing.</li>
             </ol>
           </div>
@@ -1657,10 +1657,11 @@ function SharperLogos() {
       ) : (
         <>
           <p className="sub">Optional. Without it, a shop's logo is the small icon from its website. With a free Logo.dev account of your own, Ledger gets proper company logos instead, which look much cleaner.</p>
+          <p className="guide-line"><GuideLink id="sharper-logos" /></p>
           <Reveal label="Set it up">
           <ol className="key-guide">
-            <li><a className="button" href="https://www.logo.dev/" target="_blank" rel="noopener noreferrer">Open Logo.dev ↗</a> and make a free account.</li>
-            <li>On its dashboard, copy your <b>publishable key</b> (it usually starts with <code>pk_</code>). Not the secret key.</li>
+            <li><a className="button" href="https://www.logo.dev/" target="_blank" rel="noopener noreferrer">Open Logo.dev ↗</a> and make a free account. It asks a few questions first; choose the free <b>Community</b> plan.</li>
+            <li>On its dashboard, copy the <b>CDN Publishable Key</b> (it starts with <code>pk_</code>). One is made for you already, so there is nothing to create. Not the secret key.</li>
             <li>Paste it here.</li>
           </ol>
           <form onSubmit={save} noValidate className="token-form">
@@ -2120,6 +2121,10 @@ function Appearance() {
  * purchase made out of reach of home and sends it, with the time it happened, once Ledger answers
  * again; a report posted straight to this address is simply lost when the phone can't reach it.
  */
+/** The section's name: inside the iPhone and iPad app it also switches on adding a purchase by asking Siri. */
+const tapsForVoice = () => inPhoneApp() && !inMacApp();
+const tapsTitle = () => tapsForVoice() ? 'Apple Pay and Siri' : 'Apple Pay purchases';
+
 function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   const [state, setState] = useState(appTaps());
   const [account, setAccount] = useState('');
@@ -2143,14 +2148,17 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   const cut = last.lastIndexOf(': ');
   const when = cut > 0 ? last.slice(0, cut).replace(/, \d{4}/, '') : '';
   const missing = cut > 0 ? last.slice(cut + 2).split(', ').filter((x: string) => x.endsWith('missing')).map((x: string) => x.replace(' missing', '')) : [];
-  const heard = cut > 0, whole = heard && missing.length === 0;
+  // A report with none of the three details is what pressing the play button in Shortcuts sends: a test run,
+  // not a purchase that needs fixing (his own box read "needs a fix" after one, 2026-12-04).
+  const test = cut > 0 && missing.length === 3;
+  const heard = cut > 0 && !test, whole = heard && missing.length === 0;
   const steps = (
     <ol className="tap-app-steps">
       <li>On this iPhone, open <b>Shortcuts</b> and start a new automation: tap <b>+</b> and choose an automation, as the film does, or tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Wallet automation, open it and skip to step 3.)</li>
       <li>Choose <b>Wallet</b>, "When I tap a Wallet Card or Pass" (on an older iPhone it is called Transaction). Check the cards to report, leave every category checked, choose <b>Run Immediately</b> and tap <b>Next</b>, then <b>New Blank Automation</b>.</li>
       <li>Search for <b>Ledger</b> and add the action <b>Record a Purchase</b>. If the automation has a <b>Get Contents of URL</b> step from before, remove it.</li>
-      <li>Fill each of its three boxes from the payment itself: tap <b>Merchant</b>, choose <b>Transaction</b> (on some phones it's called Shortcut Input), then <b>Merchant</b>. Do the same for <b>Amount</b>, and for <b>Card or Pass</b>. A filled box shows a small card icon and the detail's name; one still showing its own name, faded, is empty.</li>
-      <li>Tap <b>Done</b>. After your next Apple Pay purchase, this card says which of the three details arrived.</li>
+      <li>Fill each of its three boxes from the payment itself: tap <b>Merchant</b>, choose <b>Transaction</b> (on some phones it's called Shortcut Input), then <b>Merchant</b>. Do the same for <b>Amount</b>, and for <b>Card or Pass</b>. A filled box shows a small card icon and the detail's name; one still showing its own name, faded, is empty. Once filled, the amount shows as two parts, Amount and a currency such as USD: that's right, leave the currency as it is.</li>
+      <li>Tap <b>Done</b>. After the next time you tap to pay with Apple Pay, this card says which of the three details arrived.</li>
     </ol>
   );
   const setUp = (
@@ -2164,7 +2172,8 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
       <AiBox title={`This ${deviceWord()}`} state={!state.on ? 'Off' : <span className={`tap-state ${whole ? 'ok' : 'wait'}`}><i aria-hidden="true" />{whole ? 'On' : heard ? 'On, needs a fix' : 'On, not finished'}</span>}>
         {!state.on ? (
           <>
-            <p className="sub">Add each Apple Pay purchase to Ledger as you pay. If Ledger can't be reached, the app keeps them and sends them later.</p>
+            <p className="sub">Add a purchase to Ledger each time you tap to pay with Apple Pay. If Ledger can't be reached, the app keeps them and sends them later.</p>
+            <p className="sub">Turning this on also lets you say "Hey Siri, add a purchase in Ledger."</p>
             <label className="field"><span>Put purchases on</span>
               <select value={account || String(accounts[0]?.id ?? '')} onChange={(e) => setAccount(e.target.value)}>
                 {accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -2186,11 +2195,15 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
           </>
         ) : (
           <>
-            <p className="sub">One more step: set up the automation in Shortcuts, then pay once with Apple Pay to test it.</p>
+            {test
+              ? <><p className="sub">A test from Shortcuts reached Ledger ({when}). Now tap to pay once with Apple Pay to finish.</p>
+                <Tuck q="If that was a real purchase">Then the three boxes in the automation aren't filled from <b>Transaction</b> yet. The written steps below show how.</Tuck></>
+              : <p className="sub">One more step: set up the automation in Shortcuts, then tap to pay once with Apple Pay to test it.</p>}
             {setUp}
           </>
         )}
         {state.on && <div className="add-actions tap-off"><button type="button" onClick={async () => { if (state.pending > 0 && !(await sure(`Turn this off? ${state.pending} waiting ${state.pending === 1 ? 'purchase' : 'purchases'} won't be sent.`))) return; tellApp({ type: 'tap-off' }); }}>Turn this off</button></div>}
+        {state.on && <p className="sub tap-try"><small>Try: "Hey Siri, add a purchase in Ledger."</small></p>}
         {err && <p className="error" role="alert">{err}</p>}
       </AiBox>
     </div>
@@ -2218,9 +2231,9 @@ function ApplePay() {
   const when = (ms: number) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return (
     <section className="card">
-      <div className="card-head"><h2 className="sf-title"><TapMark />Apple Pay purchases</h2></div>
+      <div className="card-head"><h2 className="sf-title"><TapMark />{tapsTitle()}</h2></div>
       <p className="sub first">
-        Your iPhone can tell Ledger about each purchase the moment you pay with Wallet.
+        {tapsForVoice() ? 'Ledger can add each purchase the moment you tap to pay with Apple Pay, or when you ask Siri.' : 'Your iPhone can tell Ledger about each purchase the moment you tap to pay with Wallet.'}
       </p>
       <Tuck q="How it works">Each phone gets its own key. A key can add a purchase and nothing else: it can't read your data or sign in. With the Ledger app on the phone, the app takes the report and keeps it if home can't be reached at that moment; without the app, the phone reports straight to this address.</Tuck>
       {data.keys.length > 0 && (
@@ -2248,6 +2261,7 @@ function ApplePay() {
         </div>
       )}
       <AppTaps accounts={data.accounts} done={reload} />
+      {siriHere() && <SiriList />}
       {(() => { const form = (<form onSubmit={add} noValidate className="token-form">
         <label className="field"><span>Name for the phone</span>
           <input type="text" value={name} placeholder="Sam's iPhone" onChange={(e) => { setName(e.target.value); setErr(''); }} />
@@ -2507,7 +2521,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword || !(showPhoneApp || showApplePay || auth.ingress) ? null : <h3 className="group-title">{auth.ingress ? 'Apps and devices' : 'This device'}</h3>}
       {!needsPassword && !auth.demo && canMoveHere() && <Fold id="move-here" title={`Move this Ledger onto this ${deviceWord()}`} note={`Keep it on this ${deviceWord()} instead of a server`}><MoveHere hosted={!!auth.invited} /></Fold>}
       {needsPassword || auth.demo || !(inPhoneApp() || phoneKeys?.keys?.length) ? null : <Fold id="phone-app" title={<span className="sf-title"><DevicesMark />App Preferences</span>} note={inMacApp() ? 'Touch ID lock, notifications and the menu bar figure' : 'Face ID lock, notifications and the home-screen widget'}><PhoneApp /></Fold>}
-      {needsPassword || auth.canErase || auth.ingress ? null : <Fold id="applepay" title={<span className="sf-title"><TapMark />Apple Pay purchases</span>} note="An iPhone reports each purchase as you pay, including Apple Card"><ApplePay /></Fold>}
+      {needsPassword || auth.canErase || auth.ingress ? null : <Fold id="applepay" title={<span className="sf-title"><TapMark />{tapsTitle()}</span>} note={tapsForVoice() ? 'When you tap to pay, or by asking Siri' : 'An iPhone reports each purchase as you tap to pay, including Apple Card'}><ApplePay /></Fold>}
       {needsPassword || !auth.ingress ? null : <Fold id="ha-sensors" title="Home Assistant sensors" note="Optional: let automations react to bills, a low balance or budgets"><HaSensors /></Fold>}
 
       {s.passwordSet && <h3 className="group-title">Sign-in and security</h3>}
