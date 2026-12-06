@@ -5,6 +5,8 @@ import { GO, jump } from './go';
 
 export function Hint({ text }: { text?: string | null }) {
   if (!text) return null;
+  // A failed request says Ledger noted it (server/errorlog.js): "See it" opens Problem notes and rings the newest note.
+  if (/Ledger noted it\.$/.test(text)) return <>{text} <a href="#connections" onClick={jump({ page: 'connections', fold: 'problems', at: '.problem-list li' })}>See it</a></>;
   if (!/AI features switched on in Settings/.test(text)) return <>{text}</>;
   return <>{text} <a href="#connections" onClick={jump(GO.ai)}>Take me there</a></>;
 }

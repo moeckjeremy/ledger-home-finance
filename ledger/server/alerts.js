@@ -71,7 +71,7 @@ export function bankAlerts(now = Date.now()) {
   else if (a.failed && since && now - since >= 12 * 3600000) out.push({ key: 'bank-failed', warn: true, subject: 'bank updates are not getting through',
     text: `Ledger has not been able to update from your banks since ${new Date(since).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. It keeps trying. If this goes on, sign in at SimpleFIN and check your account there.` });
   else if (a.stale.length) out.push({ key: `bank-stale:${[...a.stale].sort().join('|')}`, warn: true, subject: 'no new figures from a bank',
-    text: `No new figures have arrived in ${a.days} days for ${names(a.stale)}. The bank's connection has probably dropped. ${FIX}` });
+    text: `No new figures from ${names(a.stale)} in ${a.days} days. SimpleFIN hasn't sent anything newer, even if its site shows the connection as OK. ${FIX}` });
   return out;
 }
 const everything = () => [...bankAlerts(), ...findAlerts()];

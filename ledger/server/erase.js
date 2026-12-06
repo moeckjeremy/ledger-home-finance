@@ -44,7 +44,8 @@ export async function eraseEverything() {
   await tellHost();
   fs.writeFileSync(carryPath, JSON.stringify(kept), { mode: 0o600 });
   try { db.close(); } catch { /* already closed */ }
-  for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) fs.rmSync(f, { force: true });
+  // The key that seals its bank connection goes with it (server/secrets.js).
+  for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`, path.join(path.dirname(dbPath), 'ledger.key')]) fs.rmSync(f, { force: true });
   console.log('This copy was erased from Settings at its household\'s request. Stopping so it starts empty.');
   process.exit(0);
 }

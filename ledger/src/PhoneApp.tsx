@@ -16,7 +16,7 @@ import { setPage, at } from './base';
  * switch asks the app to change it (`{ type: 'lock', on }`; switching off asks for Face ID first), and
  * the app answers with `ledger-app-changed`. Nothing about the lock is kept by Ledger itself.
  */
-type Bridge = { move?: boolean; tap?: { on: boolean; pending: number; last?: string }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
+type Bridge = { move?: boolean; tap?: { on: boolean; pending: number; last?: string; held?: { id: string; merchant: string; card: string; at: number; choices?: { id: number; name: string }[] }[]; cards?: { card: string; id: string }[] }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
 const bridge = (): Bridge | null => (window as any).ledgerApp || null;
 /** Signing in with Face ID, inside the apps, to a Ledger that has a password: what the app says about this device. */
 export const appSignIn = (): { can: boolean; kept: boolean; method: string } | null => (bridge() as any)?.signIn ?? null;
@@ -72,7 +72,7 @@ export function useDeviceNotify() {
   return { there: inPhoneApp() && !!n, ready: !!data, on: !!n?.on && hasKey, allowed: n?.allowed !== false, asking, err, set };
 }
 
-const KINDS: [string, string][] = [['bill', 'A bill coming out tomorrow'], ['bank', 'A bank that stops updating'], ['low', 'Checking forecast to run low'], ['over', 'A category going over budget']];
+const KINDS: [string, string][] = [['bill', 'A bill coming out tomorrow'], ['bank', 'A bank that stops updating'], ['low', 'Checking forecast to run low'], ['over', 'A category going over budget'], ['amount', 'A purchase that arrived without its amount']];
 const NOTICES = 'A bill coming out tomorrow, a bank that stops updating, checking forecast to run low, or a category going over budget.';
 
 /** Settings, "Notifications", first row, inside the apps only: this device's notices, with their own switch like the email rows have. */
@@ -89,7 +89,8 @@ export function DeviceNotify() {
         {d.on && n?.off && (
           <div className="notify-kinds" data-go="notify-kinds">
             <span className="label">Tell me about</span>
-            {KINDS.map(([id, label]) => (
+            {/* An app too old to know a kind (the app lists `kinds`) doesn't offer its box. */}
+            {KINDS.filter(([id]) => id !== 'amount' || ((n as any).kinds || []).includes('amount')).map(([id, label]) => (
               <label className="check" key={id}><input type="checkbox" checked={!n.off!.includes(id)} onChange={(e) => tell({ type: 'notify-set', kind: id, on: e.target.checked })} /> <span>{label}</span></label>
             ))}
             <label className="check"><input type="checkbox" checked={(n as any).badge !== false} onChange={(e) => tell({ type: 'notify-set', badge: e.target.checked })} /> <span>Show a number on the app's icon when something needs fixing</span></label>
@@ -149,8 +150,10 @@ export function PhoneApp() {
   // Notifications made on the device (iPhone and iPad app only; the app says whether it has them).
   const [notify, setNotify] = useState(bridge()?.notify ?? null);
   const [asking, setAsking] = useState(false);
+  // The engine's network bridge (iPhone and iPad app): on unless switched off here.
+  const [netBridge, setNetBridge] = useState<{ on: boolean } | null>((bridge() as any)?.netBridge ?? null);
   useEffect(() => {
-    const changed = () => { setLock(bridge()?.lock ? { ...bridge()!.lock! } : null); setNotify(bridge()?.notify ? { ...bridge()!.notify! } : null); setMine(bridge()?.widgetKeyId ?? null); reload(); setAsking(false); };
+    const changed = () => { setNetBridge((bridge() as any)?.netBridge ? { ...(bridge() as any).netBridge } : null); setLock(bridge()?.lock ? { ...bridge()!.lock! } : null); setNotify(bridge()?.notify ? { ...bridge()!.notify! } : null); setMine(bridge()?.widgetKeyId ?? null); reload(); setAsking(false); };
     addEventListener('ledger-app-changed', changed);
     return () => removeEventListener('ledger-app-changed', changed);
   }, []);
@@ -188,6 +191,7 @@ export function PhoneApp() {
   };
   const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'not yet');
   const s = data.sample;
+  const net = netBridge;
   return (
     <div className="phone-app" data-go="phone-app">
       {here && lock && (
@@ -278,6 +282,19 @@ export function PhoneApp() {
           </div>
         );
       })()}
+      {here && !mac && net && (
+        // A troubleshooting switch, not an everyday one (the designer and marketing, 2026-12-05): tucked at the foot,
+        // no word "secure" so off never reads as "insecure", and a line in the open while it is off.
+        <div className="phone-lock" data-go="phone-network">
+          {!net.on && (
+            <p className="sub">Using Ledger's own connection. <button type="button" className="link" onClick={() => tell({ type: 'net-bridge', on: true })}>Turn the recommended setting back on</button></p>
+          )}
+          <Tuck q="If something isn't working">
+            <label className="check"><input type="checkbox" checked={net.on} onChange={(e) => tell({ type: 'net-bridge', on: e.target.checked })} /> <span><b>Connect through {deviceWord() === 'iPad' ? 'iPadOS' : 'iOS'} (recommended)</b></span></label>
+            <span className="sub" style={{ display: 'block' }}>Bank updates and AI requests use this {deviceWord()}'s own connection. Turn this off only if they stop working; it takes effect the next time Ledger opens.</span>
+          </Tuck>
+        </div>
+      )}
       {here && (bridge() as any)?.version && <AboutApp />}
     </div>
   );

@@ -184,7 +184,7 @@ export function readableError(e) {
   if (e instanceof Anthropic.NotFoundError) return new Error("That model isn't available to this API key. Try another model on the Settings page.");
   if (e instanceof Anthropic.RateLimitError) return new Error('Anthropic is rate-limiting requests right now. Try again in a few minutes.');
   if (e instanceof Anthropic.BadRequestError) return new Error(`Anthropic rejected the request: ${e.message}`);
-  if (e instanceof Anthropic.APIConnectionError) return new Error("Couldn't reach Anthropic. Check the NAS's internet connection.");
+  if (e instanceof Anthropic.APIConnectionError) return new Error("Couldn't reach Anthropic. Check your internet connection, then try again.");
   if (e instanceof Anthropic.APIError) return new Error(`Anthropic returned an error (${e.status}). Try again later.`);
   return e;
 }

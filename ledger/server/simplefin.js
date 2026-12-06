@@ -1,5 +1,6 @@
 // SimpleFIN Bridge sync: read-only balances and transactions from your banks.
 // Protocol: https://www.simplefin.org/protocol.html
+import { seal, secret, unopenable } from './secrets.js';
 import { loanFor, paymentName, nameLoanPayments } from './loans.js';
 import { applyNames } from './names.js';
 import { db, iso, getSetting, setSetting } from './db.js';
@@ -30,7 +31,7 @@ export function bankUpdateExpected() {
   return { asOf: acct.balance_at, expected: acct.balance_at + gap, learned: gaps.length >= 3 };
 }
 
-/** When the app will next read the feed by itself: every four hours, and hourly once new figures from the bank are due. */
+/** When the app will next read the feed by itself: every four hours, and every three once new figures from the bank are due. */
 export function nextReadAt() {
   const last = (Number(getSetting('simplefin_last_sync')) || 0) * 1000;
   if (!last || !connected()) return null;
@@ -38,9 +39,11 @@ export function nextReadAt() {
   // SimpleFIN, and the notice here should clear soon after, not up to four hours later.
   let waiting = false;
   try { waiting = (JSON.parse(getSetting('simplefin_last_result', 'null'))?.messages || []).some((m) => /may need attention/i.test(m)); } catch { /* no result yet */ }
-  if (waiting) return last + HOUR;
+  // Every three hours, not hourly (2026-12-05): two Ledgers on one SimpleFIN access, each asking hourly once
+  // figures looked late, can go past SimpleFIN's 24 requests a day, and late figures made them ask more.
+  if (waiting) return last + 3 * HOUR;
   const due = bankUpdateExpected()?.expected;
-  return due ? Math.min(last + 4 * HOUR, Math.max(last + HOUR, due + 10 * 60000)) : last + 4 * HOUR;
+  return due ? Math.min(last + 4 * HOUR, Math.max(last + 3 * HOUR, due + 10 * 60000)) : last + 4 * HOUR;
 }
 
 const DAY = 86400;
@@ -49,7 +52,10 @@ const FIRST_SYNC_WINDOWS = 8; // about a year of history on the first sync
 
 db.exec('CREATE TABLE IF NOT EXISTS file_rows (id TEXT PRIMARY KEY, tx_id INTEGER)');   // see server/importer.js
 
+// Connected when anything is stored, even a value this Ledger can't open: the update then fails with a sentence that
+// says so, rather than the copy looking as if it never had a bank.
 export const connected = () => getSetting('simplefin_access') !== '';
+export const CANT_OPEN = "This Ledger can't open its saved bank connection. Reconnect at SimpleFIN.";
 
 /** Trade the one-time setup token for a private access link. */
 export async function connect(setupToken) {
@@ -68,7 +74,7 @@ export async function connect(setupToken) {
   let url;
   try { url = new URL(access); } catch { url = null; }
   if (!url || url.protocol !== 'https:' || !url.username) throw new Error('SimpleFIN returned an unexpected reply. Create a new token and try again.');
-  setSetting('simplefin_access', access);
+  setSetting('simplefin_access', seal('simplefin_access', access));
   setSetting('simplefin_last_sync', '');
 }
 
@@ -76,14 +82,51 @@ export function disconnect() {
   setSetting('simplefin_access', '');
 }
 
-async function fetchAccounts(startSec, endSec) {
-  const access = new URL(getSetting('simplefin_access'));
+// How often SimpleFIN is asked (added 2026-12-05). Its developer guide asks apps to make "24 requests or fewer per
+// day", warns past that, and then disables the access token. Two Ledgers can share one access (a household's
+// server copy and the Ledger kept in its apps), so each holds itself to half: at most 8 automatic requests a day,
+// and 12 in all once "Sync now" or "Check again" are counted. The day is this copy's own. In a Ledger shared
+// between devices the count travels with the data, so the devices share one allowance. Connecting a bank is
+// never refused (its first sync reads a year, several requests) but it counts.
+export const AUTO_A_DAY = 8, ALL_A_DAY = 12;
+export function asks() {
+  let a = null;
+  try { a = JSON.parse(getSetting('simplefin_asks', 'null')); } catch { /* none yet */ }
+  const day = iso(new Date());
+  return a && a.day === day ? { day, auto: Number(a.auto) || 0, all: Number(a.all) || 0 } : { day, auto: 0, all: 0 };
+}
+export const mayAsk = (by) => { const a = asks(); return by === 'connect' || (a.all < ALL_A_DAY && (by !== 'auto' || a.auto < AUTO_A_DAY)); };
+function noteAsk(by) {
+  const a = asks();
+  a.all++;
+  if (by === 'auto') a.auto++;
+  setSetting('simplefin_asks', JSON.stringify(a));
+}
+// What SimpleFIN says about requests, kept so a warning is seen rather than guessed at. Only sentences about
+// limits are kept (a message naming a bank stays in the last result, as before), and never account data.
+const LIMIT = /\b(limit|limits|limited|quota|too many|exceed|exceeded|throttl\w*|rate.limit\w*)\b/i;
+function noteLimit(texts) {
+  const said = [...new Set(texts.map((t) => String(t || '').trim()).filter((t) => t && LIMIT.test(t)))].join(' ').slice(0, 400);
+  if (said) setSetting('simplefin_limit_note', JSON.stringify({ at: Date.now(), text: said }));
+}
+export function limitNote() {
+  try { return JSON.parse(getSetting('simplefin_limit_note', 'null')); } catch { return null; }
+}
+
+async function fetchAccounts(startSec, endSec, by = 'hand') {
+  noteAsk(by);
+  const stored = secret('simplefin_access');
+  if (!stored) throw new Error(unopenable('simplefin_access') ? CANT_OPEN : 'Not connected to SimpleFIN.');
+  const access = new URL(stored);
   const auth = Buffer.from(`${decodeURIComponent(access.username)}:${decodeURIComponent(access.password)}`).toString('base64');
   const url = `${access.origin}${access.pathname.replace(/\/$/, '')}/accounts?version=2&pending=1&start-date=${startSec}&end-date=${endSec}`;
   const res = await fetch(url, { headers: { Authorization: `Basic ${auth}` } });
   if (res.status === 403) throw new Error('SimpleFIN refused the connection. Access may have been turned off; reconnect with a new token.');
   if (res.status === 402) throw new Error('Your SimpleFIN subscription needs attention. Check your account at SimpleFIN.');
-  if (!res.ok) throw new Error(`SimpleFIN returned an error (status ${res.status}). Try again later.`);
+  if (!res.ok) {
+    if (res.status === 429) noteLimit([`SimpleFIN answered "too many requests" (status 429). ${await res.text().catch(() => '')}`]);
+    throw new Error(`SimpleFIN returned an error (status ${res.status}). Try again later.`);
+  }
   return res.json();
 }
 
@@ -221,6 +264,161 @@ function comeBack(name, institution, sfinId, now = Date.now()) {
   return fits[0];
 }
 
+// A bank disconnected and connected again at SimpleFIN (2026-12-05: a family Ledger moved to an iPhone, then its bank
+// was reconnected the same day, and every account came back under a new id as a twin, with its history again). Unlike
+// `comeBack`, the old account here is still connected: it has only just stopped being listed. Two parts:
+//   - `sameUnderNewId`: at first sight, an account under a new id carries on in the one connected account of the same
+//     name at the same bank that this update no longer lists. Anything less certain (two of them, or the old id still
+//     listed, or two new ones of that name) makes a new account, as before: never a guess.
+//   - `foldTwins`: a Ledger already doubled by the old code is repaired by itself on its next update (see below).
+// Either way the account keeps its OLDER row, whose id everything else hangs on, and is marked `feed_back` so the
+// re-sent days take over the rows already there instead of being added twice (`sameAgain` in `sync`).
+const BANK_KEY = "COALESCE(NULLIF(bank_name, ''), name)";
+// The older account must have been listed within this many days of the new one appearing: an account kept by hand
+// for months is never folded with a genuinely new account of the same name (the main builder, 2026-12-05).
+const OLD_WITHIN_DAYS = 30;
+/** The day an account was last listed by the bank, or, for one kept by hand without that record, the day it left. */
+const lastListed = (o) => (o.feed_seen ? iso(new Date(o.feed_seen)) : o.feed_left ? iso(new Date(o.feed_left)) : null);
+const daysBefore = (day, n) => iso(new Date(new Date(`${day}T12:00:00`).getTime() - n * DAY * 1000));
+function sameUnderNewId(name, institution, sfinId, listed, now = Date.now()) {
+  const newOfName = [...listed.values()].filter((a) => cleanName(a.name) === name && cleanName(a.institution) === institution
+    && !db.prepare('SELECT 1 FROM accounts WHERE sfin_id = ?').get(a.id)).length;
+  if (newOfName !== 1) return null;
+  const fits = db.prepare(`SELECT id, sfin_id, feed_seen, feed_left FROM accounts WHERE sfin_id IS NOT NULL AND institution = ? AND ${BANK_KEY} = ?`).all(institution, name);
+  if (fits.length !== 1 || listed.has(fits[0].sfin_id)) return null;
+  const today = iso(new Date(now)), last = lastListed(fits[0]);
+  if (last && last < daysBefore(today, OLD_WITHIN_DAYS)) return null;
+  db.prepare('UPDATE accounts SET sfin_id = ?, feed_back = ?, feed_missed = 0, feed_missed_since = NULL WHERE id = ?').run(sfinId, now, fits[0].id);
+  return fits[0];
+}
+
+/** Every table with a column holding an account's id (looked up, so a table added later is never missed). */
+function accountColumns() {
+  const out = [];
+  for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {
+    if (name === 'accounts' || name === 'transactions') continue;
+    if (db.prepare(`SELECT 1 FROM pragma_table_info('${name}') WHERE name = 'account_id'`).get()) out.push(name);
+  }
+  return out;
+}
+/** Every column elsewhere that holds a transaction's id. */
+function transactionColumns() {
+  const out = [['transactions', 'pair']];
+  for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {
+    for (const c of ['tx_id', 'transaction_id']) if (db.prepare(`SELECT 1 FROM pragma_table_info('${name}') WHERE name = ?`).get(c)) out.push([name, c]);
+  }
+  return out;
+}
+const TWIN_DAYS = 14;
+/** Twin accounts made by a reconnect, folded into the older one. Only exact one-to-one pairs, each in one step that is
+ *  undone if anything in it fails or the database's check isn't clean afterwards. Returns how many were folded. */
+export function foldTwins(listed, now = Date.now()) {
+  const since = iso(new Date(now - TWIN_DAYS * DAY * 1000));
+  const fresh = db.prepare(`SELECT a.id, a.sfin_id, a.institution, ${BANK_KEY} k, (SELECT MIN(date) FROM balance_history h WHERE h.account_id = a.id) first
+    FROM accounts a WHERE a.sfin_id IS NOT NULL`).all().filter((a) => listed.has(a.sfin_id) && a.first && a.first >= since);
+  let folded = 0;
+  for (const twin of fresh) {
+    const same = db.prepare(`SELECT id, sfin_id, feed_seen, feed_left, name, institution FROM accounts WHERE id != ? AND institution = ? AND ${BANK_KEY} = ?`).all(twin.id, twin.institution, twin.k);
+    // The older one: no longer listed (or already kept by hand), and not listed on any day after the twin first appeared.
+    // Its last listing (or, without that record, the day it was kept by hand) within OLD_WITHIN_DAYS before the twin appeared.
+    const old = same.filter((o) => {
+      if (o.id > twin.id || (o.sfin_id ? listed.has(o.sfin_id) : o.feed_left == null)) return false;
+      const last = lastListed(o);
+      return !!last && (!o.feed_seen || last <= twin.first) && last >= daysBefore(twin.first, OLD_WITHIN_DAYS);
+    });
+    const otherFresh = fresh.filter((f) => f.id !== twin.id && f.institution === twin.institution && f.k === twin.k);
+    if (old.length !== 1 || otherFresh.length) continue;
+    db.exec('SAVEPOINT fold_twin');
+    try {
+      foldOne(old[0].id, twin.id, now);
+      if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok' || db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('the check after folding was not clean');
+      db.exec('RELEASE fold_twin');
+      const notes = leftNotes().filter((n) => n.id !== old[0].id);
+      notes.unshift({ id: old[0].id, name: old[0].name, institution: old[0].institution, at: now, how: 'combined' });
+      setSetting('feed_left_notes', JSON.stringify(notes.slice(0, 12)));
+      folded++;
+    } catch (e) {
+      db.exec('ROLLBACK TO fold_twin'); db.exec('RELEASE fold_twin');
+      console.error(`Ledger: two listings of one account were left as they are (${e.message})`);
+    }
+  }
+  return folded;
+}
+function foldOne(keep, twin, now) {
+  const t = db.prepare('SELECT * FROM accounts WHERE id = ?').get(twin);
+  const k = db.prepare('SELECT * FROM accounts WHERE id = ?').get(keep);
+  const total = (id) => db.prepare('SELECT amount + COALESCE((SELECT SUM(p.amount) FROM transactions p WHERE p.split_of = t.id), 0) s FROM transactions t WHERE t.id = ?').get(id).s;
+  const findSame = db.prepare(`SELECT t.id, t.sfin_id FROM transactions t WHERE t.account_id = ? AND t.date = ? AND t.split_of IS NULL AND t.pending = 0 AND t.waiting = 0
+    AND ABS(t.amount + COALESCE((SELECT SUM(p.amount) FROM transactions p WHERE p.split_of = t.id), 0) - ?) < 0.005 ORDER BY t.id`);
+  const txCols = transactionColumns();
+  const used = new Set(), moved = [], movedBank = [];
+  for (const r of db.prepare('SELECT id, date, sfin_id, pending, waiting FROM transactions WHERE account_id = ? AND split_of IS NULL ORDER BY id').all(twin)) {
+    const parts = db.prepare('SELECT id FROM transactions WHERE split_of = ?').all(r.id).map((p) => p.id);
+    if (r.pending) { for (const id of [...parts, r.id]) db.prepare('DELETE FROM transactions WHERE id = ?').run(id); continue; }   // the next update lists it again
+    // A copy the bank sent again: the older account's own row for that day and amount stands, and takes its new id.
+    const fromBank = r.sfin_id && !/^(csv|pdf):/.test(r.sfin_id) && !r.waiting;
+    const same = fromBank ? findSame.all(keep, r.date, total(r.id)).find((x) => !used.has(x.id)) : null;
+    if (same) {
+      used.add(same.id);
+      for (const [table, col] of txCols) {
+        db.prepare(`UPDATE OR IGNORE ${table} SET ${col} = ? WHERE ${col} = ?`).run(same.id, r.id);
+        if (table !== 'transactions') db.prepare(`DELETE FROM ${table} WHERE ${col} = ?`).run(r.id);   // a receipt or note the kept row already has
+      }
+      for (const id of [...parts, r.id]) db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+      if (!same.sfin_id || !/^(csv|pdf):/.test(same.sfin_id)) db.prepare('UPDATE transactions SET sfin_id = ? WHERE id = ?').run(r.sfin_id, same.id);
+      continue;
+    }
+    // Anything else (a purchase typed on the twin, a day the older one never had) moves across with all it carries.
+    db.prepare('UPDATE transactions SET account_id = ? WHERE id = ? OR split_of = ?').run(keep, r.id, r.id);
+    moved.push(r.id, ...parts);
+    if (fromBank && !parts.length) movedBank.push(r.id);
+  }
+  // A bank row moved across settles a typed or tap-to-pay entry still waiting on the kept account for that purchase,
+  // as an update would have (server/waiting.js): one row, the entry's category and note kept, the bank's figures.
+  const settled = new Set();
+  for (const id of movedBank) {
+    const r = db.prepare('SELECT id, date, amount, merchant, sfin_id FROM transactions WHERE id = ?').get(id);
+    const w = findWaiting(keep, r.date, r.amount, r.merchant, settled);
+    if (!w) continue;
+    settled.add(w.id);
+    db.prepare('UPDATE transactions SET sfin_id = NULL WHERE id = ?').run(r.id);
+    settle(w.id, r.sfin_id, r.date, r.amount, r.merchant);
+    for (const [table, col] of txCols) {
+      db.prepare(`UPDATE OR IGNORE ${table} SET ${col} = ? WHERE ${col} = ?`).run(w.id, r.id);
+      if (table !== 'transactions') db.prepare(`DELETE FROM ${table} WHERE ${col} = ?`).run(r.id);
+    }
+    db.prepare('DELETE FROM transactions WHERE id = ?').run(r.id);
+    moved.splice(moved.indexOf(r.id), 1);
+  }
+  // Left out of the budget follows the account it now sits on (server/offbudget.js).
+  if (moved.length && !!k.off_budget !== !!t.off_budget) {
+    const ids = moved.join(',');
+    const TRANSFER = "(SELECT id FROM categories WHERE kind = 'transfer' ORDER BY COALESCE(key, name) = 'Transfer' DESC, id LIMIT 1)";
+    if (k.off_budget) {
+      db.exec(`UPDATE transactions SET acct_out = category_id WHERE id IN (${ids}) AND acct_out IS NULL`);
+      db.exec(`UPDATE transactions SET category_id = ${TRANSFER} WHERE id IN (${ids}) AND category_id = acct_out AND category_id IN (SELECT id FROM categories WHERE kind = 'expense')`);
+    } else {
+      db.exec(`UPDATE transactions SET category_id = acct_out WHERE id IN (${ids}) AND acct_out IS NOT NULL AND category_id = ${TRANSFER} AND acct_out != category_id AND acct_out IN (SELECT id FROM categories)`);
+      db.exec(`UPDATE transactions SET acct_out = NULL WHERE id IN (${ids})`);
+    }
+  }
+  // Balance history: the newer reading wins on a day both have.
+  db.prepare(`INSERT INTO balance_history (account_id, date, balance) SELECT ?, date, balance FROM balance_history WHERE account_id = ? AND true
+    ON CONFLICT(account_id, date) DO UPDATE SET balance = excluded.balance`).run(keep, twin);
+  db.prepare('DELETE FROM balance_history WHERE account_id = ?').run(twin);
+  // What the bank lists now (holdings) is the twin's; everything else the twin gathered moves where it doesn't clash.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'holdings'").get() && db.prepare('SELECT 1 FROM holdings WHERE account_id = ?').get(twin)) db.prepare('DELETE FROM holdings WHERE account_id = ?').run(keep);
+  for (const table of accountColumns().filter((x) => x !== 'balance_history')) {
+    db.prepare(`UPDATE OR IGNORE ${table} SET account_id = ? WHERE account_id = ?`).run(keep, twin);
+    db.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(twin);
+  }
+  for (const key of ['add_account_last', 'tax_account']) if (getSetting(key) === String(twin)) setSetting(key, String(keep));
+  db.prepare('UPDATE accounts SET sfin_id = NULL WHERE id = ?').run(twin);
+  db.prepare(`UPDATE accounts SET sfin_id = ?, balance = ?, available = ?, balance_at = COALESCE(?, balance_at), manual = 0, base_balance = NULL, base_date = NULL, base_id = NULL,
+    feed_left = NULL, feed_back = ?, feed_seen = ?, feed_missed = 0, feed_missed_since = NULL WHERE id = ?`).run(t.sfin_id, t.balance, t.available, t.balance_at ?? null, now, t.feed_seen ?? now, keep);
+  db.prepare('DELETE FROM accounts WHERE id = ?').run(twin);
+}
+
 /** Remove the sample data the app shipped with, once real accounts arrive. */
 export function removeSampleData() {
   if (getSetting('sample_removed') === '1') return;
@@ -232,8 +430,14 @@ export function removeSampleData() {
   setSetting('sample_removed', '1');
 }
 
-export async function sync() {
+/** `by`: 'auto' (the timer), 'hand' (Sync now, Check again) or 'connect' (the first sync after a token). */
+export async function sync(by = 'hand') {
   if (!connected()) throw new Error('Connect SimpleFIN first.');
+  if (!mayAsk(by)) {
+    const e = new Error(`Ledger has used today's ${ALL_A_DAY} checks with SimpleFIN. It will check again tomorrow.`);
+    e.limit = true;
+    throw e;
+  }
   const now = Math.floor(Date.now() / 1000);
   const last = Number(getSetting('simplefin_last_sync')) || 0;
   // After the first sync, re-read the last week as well: banks post late.
@@ -245,9 +449,10 @@ export async function sync() {
   const seenAccounts = new Map();
   const txs = [];
   for (const [start, end] of windows) {
-    const data = await fetchAccounts(start, end);
+    const data = await fetchAccounts(start, end, by);
     for (const e of data.errlist || []) messages.add(cleanName(e.msg));
     for (const e of data.errors || []) messages.add(cleanName(e));
+    noteLimit([...(data.errlist || []).map((e) => e.msg), ...(data.errors || [])]);
     const conns = Object.fromEntries((data.connections || []).map((c) => [c.conn_id, c.name]));
     for (const a of data.accounts || []) {
       seenAccounts.set(a.id, { ...a, institution: conns[a.conn_id] || a.conn_name || a.org?.name || 'Bank' });
@@ -265,6 +470,7 @@ export async function sync() {
       const balance = Number(a.balance) || 0;
       let row = findAcc.get(a.id);
       if (!row && comeBack(cleanName(a.name), cleanName(a.institution), a.id)) row = findAcc.get(a.id);   // back under a new id: the same account carries on
+      if (!row && sameUnderNewId(cleanName(a.name), cleanName(a.institution), a.id, seenAccounts)) row = findAcc.get(a.id);   // reconnected at SimpleFIN: no twin
       if (!row) {
         const type = guessType(a.name, balance, a.institution);
         db.prepare('INSERT INTO accounts (name, institution, type, balance, sfin_id) VALUES (?,?,?,?,?)').run(cleanName(a.name), cleanName(a.institution), type, balance, a.id);
@@ -290,6 +496,8 @@ export async function sync() {
     }
 
     noteFeed(seenAccounts, messages);
+    // A Ledger the old code doubled is repaired here; the update's transactions then go to the account that stays.
+    if (foldTwins(seenAccounts)) for (const a of seenAccounts.values()) { const r = findAcc.get(a.id); if (r) local.set(a.id, r); }
     retireLeft();
 
     const pending = [];
@@ -454,7 +662,8 @@ export function status() {
     banks,
     attention: connected() && (again.length || stale.length || failed) ? { again, stale, failed, days } : null,
     left: leftNotes().filter((n) => n.at > now - 45 * DAY),
-    connected: connected(), lastResult, lastError: getSetting('simplefin_last_error'),
+    connected: connected(), cantOpen: unopenable('simplefin_access') || undefined, lastResult, lastError: getSetting('simplefin_last_error'),
+    asks: { ...asks(), most: ALL_A_DAY }, limitNote: limitNote(),
     sampleData: getSetting('sample_removed') !== '1',
     accounts,
   };
@@ -486,9 +695,9 @@ export function startAutoSync() {
   const tick = async () => {
     const next = nextReadAt();
     // A Ledger that was moved into one of the apps no longer updates here: the app's copy holds the connection now.
-    if (!connected() || bankHeld() || getSetting('moved_to_app') || (next && Date.now() < next)) return;
+    if (!connected() || bankHeld() || getSetting('moved_to_app') || (next && Date.now() < next) || !mayAsk('auto')) return;
     try {
-      await sync();
+      await sync('auto');
       setSetting('simplefin_last_error', '');
     } catch (e) {
       setSetting('simplefin_last_error', e.message);

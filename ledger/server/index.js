@@ -36,6 +36,9 @@ import { gig, extraGigs, installGig } from './gig.js';
 import { installDeposits } from './deposits.js';
 import { installRules } from './rules.js';
 import { installWholeLedger } from './wholeledger.js';
+import { sealAll } from './secrets.js';
+import { installErrorLog, installErrorHandler } from './errorlog.js';
+import { runMigrations } from './migrations.js';
 import { installMadeUp } from './madeup.js';
 import { installTaxPack } from './taxpack.js';
 import { installReceipts, dropReceipt } from './receipts.js';
@@ -77,6 +80,12 @@ import { installReconcile, lastChecks } from './reconcile.js';
 import { installFamily } from './family.js';
 import { installFeedback } from './feedback.js';
 import { installLogos } from './logos.js';
+
+// The bank connection is kept sealed with a key outside the database (server/secrets.js). Older copies hold it
+// plain: sealed here, once, at start-up.
+// Numbered database changes from now on (server/migrations.js), after every module's own start-up steps.
+runMigrations();
+sealAll();
 import { installLogoFinder } from './logofinder.js';
 const { startAutoSync } = simplefin;
 
@@ -131,6 +140,7 @@ installTapEndpoint(app);
 // The home-screen widget's few figures: let in by that phone's key, not by a sign-in.
 installGlanceEndpoint(app);
 installAuth(app);
+installErrorLog(app);          // the private error log's own routes (behind the sign-in gate)
 installTap(app);
 installGlance(app);
 installRecurring(app);
@@ -1407,17 +1417,19 @@ app.post('/api/simplefin/connect', async (req, res) => {
   if (!claimed() && openToNetwork()) return res.status(400).json({ error: 'Set a password first, since other devices on your network can open this app.' });
   try {
     await simplefin.connect(req.body?.token);
-    res.json({ ok: true, result: await simplefin.sync() });
+    res.json({ ok: true, result: await simplefin.sync('connect') });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
 });
 app.post('/api/simplefin/sync', async (_req, res) => {
   try {
-    const result = await simplefin.sync();
+    const result = await simplefin.sync('hand');
     setSetting('simplefin_last_error', '');
     res.json({ ok: true, result });
   } catch (e) {
+    // Today's allowance used up is not a failed update: the bank's figures are as good as they were.
+    if (e.limit) return res.status(429).json({ error: e.message });
     setSetting('simplefin_last_error', e.message);
     res.status(400).json({ error: e.message });
   }
@@ -1477,7 +1489,14 @@ if (process.env.NODE_ENV === 'production') {
   // `app` says how far this Ledger goes for the iPhone, iPad and Mac apps (1: the widget's figures; 2: device
   // notifications and held Apple Pay purchases). Raise it when the apps come to need something new from a server.
   const appLevel = Number.isInteger(Number(process.env.LEDGER_APP_LEVEL)) && process.env.LEDGER_APP_LEVEL !== undefined ? Number(process.env.LEDGER_APP_LEVEL) : 2;
-  app.get('/version.json', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build, app: appLevel }); });
+  // For the apps sharing one Ledger (server/data-version.md): which Ledger release's start-up has shaped this data, and
+  // the data version this code reads. The marker only ever rises, so a copy saved by an older app on a device that
+  // took a newer copy still says it has the newer shape, and a newer device takes it in without restarting.
+  const release = ['version', '../version'].map((f) => { try { return fs.readFileSync(path.join(root, f), 'utf8').trim(); } catch { return ''; } }).find(Boolean) || '';
+  const dataVersion = (() => { try { return Number(fs.readFileSync(path.join(root, 'server', 'data-version'), 'utf8').trim()) || 1; } catch { return 1; } })();
+  const later = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
+  if (/^\d+(\.\d+)*$/.test(release)) { const was = getSetting('shaped_by', ''); if (!was || later(release, was)) setSetting('shaped_by', release); }
+  app.get('/version.json', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build, app: appLevel, shape: getSetting('shaped_by', '') || release, data: dataVersion }); });
   // The page itself is always checked with the server, so a reload really gets the new one;
   // its scripts and styles have the build in their names and can be kept.
   const fresh = (res) => res.setHeader('Cache-Control', 'no-cache');
@@ -1496,6 +1515,7 @@ if (process.env.NODE_ENV === 'production') {
   app.use(vite.middlewares);
 }
 
+installErrorHandler(app);      // last: anything a route threw is noted, and answered plainly
 simplefin.upgradeCategories();
 startAutoSync();
 const server = app.listen(PORT, HOST, () => console.log(`Ledger is running at http://localhost:${PORT}`));

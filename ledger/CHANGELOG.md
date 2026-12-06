@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.9
+
+- A bank disconnected and connected again at SimpleFIN no longer doubles its accounts: each carries on in the account Ledger already has. A Ledger already doubled combines them on its next update, keeping their history, goals and notes; Settings, "Synced accounts" says how many.
+- Tap to pay: when two of your cards share Wallet's card name, the app asks "Which card is this?" once and remembers the answer on that phone. Settings, "Apple Pay and Siri" lists the cards it knows, each with Forget.
+- The CFO seal in the side menu no longer shows a box when you point at it. It turns slightly instead, and stays turned while its panel is open.
+- Statement reminders name what's wanted: the upload window lists each debt with the months still to upload this year (last December's too, in January and February). They start once one statement is in, and "Don't remind me" on the dashboard switches them off. Settings has its own "Statement reminders" row. They are no longer part of the summary email.
+- Devices sharing one Ledger keep syncing across ordinary updates: they compare the shape of the data, which changes rarely, not the app version. When a device really has to update, it says so ("Update Ledger on this iPhone to keep sharing"), names the device that is ahead, and keeps what is added meanwhile.
+- The "Upload debt statements" window: each debt still missing statements has "Type it in" (statement date, closing balance, and optionally the payment and interest), which needs no AI and counts exactly like an uploaded statement; typing a month again replaces it. Without AI the window is titled "Debt statements" and leads with typing them in. With AI, statements can also be dragged onto the window, and phones and tablets get "Take a photo".
+- When a bank stops sending new figures, the notice and the alert email no longer say its connection "has probably dropped": SimpleFIN can show a connection as OK while sending nothing newer. They say how long it has been and to check that bank at SimpleFIN if nothing arrives by the next day.
+- Settings, "Synced accounts": the "Reconnect at SimpleFIN" button was missing the space after "Reconnect".
+- "Check again" on the dashboard's bank notice now says so when today's checks with SimpleFIN are used up, instead of doing nothing visible.
+- When Ledger can't reach Anthropic or Gmail, the message no longer mentions a NAS: it says to check your internet connection.
+- In the iPhone app: a tap to pay that arrives without its amount is kept, and Ledger asks for the amount (a notification, and "Add the amount" in Settings, Apple Pay and Siri). If Ledger already has the same amount on that card for that day, it asks whether this is a second purchase rather than dropping it.
+- Two purchases of the same amount at the same shop on the same day are no longer taken for one reported twice. A report is only treated as a repeat when it comes within a couple of minutes of the first (within ten minutes for a shortcut that sends no time). The Menu button and the + step aside while the keyboard is up. Both need the next app version.
+- Ledger asks SimpleFIN less often. SimpleFIN asks apps to stay at 24 requests a day or fewer and can switch off an app's access beyond that, and a household can have two Ledgers on one connection. Each Ledger now asks by itself at most 8 times a day, and at most 12 times counting "Sync now" and "Check again". When figures are late it asks every three hours, not every hour. Settings, "SimpleFIN Sync" shows how many requests have been made today, and any warning SimpleFIN sends about requests.
+
 ## 0.2.8
 
 - Inside the iPhone and iPad app, Settings, "Apple Pay and Siri" lists what you can ask Siri. Settings search finds "Move this Ledger onto this iPhone".

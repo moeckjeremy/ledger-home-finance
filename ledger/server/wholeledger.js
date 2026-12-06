@@ -29,6 +29,7 @@ let DatabaseSync = null;
 try { ({ DatabaseSync } = await import('node:sqlite')); } catch { /* the phone's engine */ }
 import express from 'express';
 import { db, dbPath, getSetting, setSetting, forgetSettings, iso } from './db.js';
+import { secret, sealAll, open } from './secrets.js';
 
 // Never in a file, and never replaced by one.
 const NOT_DATA = ['sessions', 'people', 'passkeys', 'glance_keys', 'tap_keys', 'tap_log', 'family', 'family_emails', 'active_days', 'fly_days', 'repo_days', 'feedback'];
@@ -57,6 +58,13 @@ function writeCopy(file, withConnections, forApp = false) {
     for (const t of NOT_DATA) if (has.has(t)) d.exec(`DELETE FROM ${q(t)}`);
     const gone = withConnections ? STAYS : [...STAYS, ...CONNECTIONS];
     d.prepare(`DELETE FROM settings WHERE key IN (${gone.map(() => '?').join(',')})`).run(...gone);
+    // The file opens anywhere: the bank connection goes in plain (the file is locked with its own password, or the
+    // export refuses it unlocked) and is sealed again by whichever Ledger brings it in.
+    if (withConnections) {
+      const bank = secret('simplefin_access');
+      if (bank) d.prepare("UPDATE settings SET value = ? WHERE key = 'simplefin_access'").run(bank);
+      else d.prepare("DELETE FROM settings WHERE key = 'simplefin_access'").run();   // one this Ledger can't open isn't passed on
+    }
     if (!withConnections && has.has('gig_pay') && columnsOf(d, 'gig_pay').includes('ics')) d.exec("UPDATE gig_pay SET ics = ''");
     const mark = d.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
     mark.run('export_at', new Date().toISOString());
@@ -124,13 +132,16 @@ function bringIn(file, { keepBank = false } = {}) {
       const leave = seen.sameCopy ? keep : [...keep, 'simplefin_access'];
       db.prepare(`DELETE FROM main.settings WHERE key NOT IN (${STAYS.map(() => '?').join(',')})`).run(...STAYS);
       db.prepare(`INSERT OR REPLACE INTO main.settings (key, value) SELECT key, value FROM incoming.settings WHERE key NOT IN (${leave.map(() => '?').join(',')})`).run(...leave);
+      // A sealed bank connection this Ledger can't open is dropped, not stored as something nothing can use.
+      const bank = db.prepare("SELECT value FROM main.settings WHERE key = 'simplefin_access'").get()?.value || '';
+      if (open('simplefin_access', bank).state === 'unopenable') db.prepare("DELETE FROM main.settings WHERE key = 'simplefin_access'").run();
       for (const t of triggers) db.exec(t.sql);
       db.exec('COMMIT');
     } catch (e) { try { db.exec('ROLLBACK'); } catch { /* nothing open */ } throw e; }
   } finally {
     try { db.exec('DETACH DATABASE incoming'); } catch { /* not attached */ }
     db.exec('PRAGMA foreign_keys = ON');
-    forgetSettings();
+    sealAll();          // also forgets the kept settings
   }
   return { ...seen, bankLeftOut: seen.hasBank && !seen.sameCopy };
 }

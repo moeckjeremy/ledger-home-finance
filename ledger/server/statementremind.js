@@ -6,19 +6,23 @@
 // few days after the next one should be out, with nothing loaded for it, that debt is "due". The dashboard
 // shows one quiet line naming them and the summary email carries a line about once a month.
 //
-// It is deliberately easy to satisfy and easy to silence:
-//   * a debt with fewer than three loaded statements is never mentioned (there is no pattern to go on);
-//   * a debt whose newest statement is more than 75 days old is left alone, so a household that stops
-//     uploading is asked about two missed statements and then no more;
+// Reworked 2026-12-05 at the owner's request: the reminder names each debt's missing MONTHS, with the calendar
+// year as the benchmark ("it should reset after the new year"), so the upload pop-up can say what is wanted:
+//   * the months counted are this year's, from the debt's first statement loaded this year (or January, if it has
+//     earlier ones); months before anything was ever loaded are not asked for (Ledger can't know the debt existed);
+//   * in January and February last year's December is asked for too ("a reminder in January, and one more final
+//     reminder in February"); after that only this year's months;
+//   * one loaded statement is enough to start (it was three);
 //   * a debt that is paid off is skipped;
-//   * setting `stmt_remind` = '0' switches it off for the whole household (Settings, Alerts).
+//   * setting `stmt_remind` = '0' switches it off for the whole household (Settings, Notifications, "Statement
+//     reminders", or "Don't remind me" on the dashboard's notice). The old 75-day give-up is gone: that switch
+//     is the way to stop.
 import { db, iso, getSetting, setSetting } from './db.js';
 import './debtgraph.js';
 
 const DEBTS = ['credit', 'auto', 'mortgage', 'loan'];
 const WAIT_DAYS = 4;      // statements take a few days to appear online
 const NEAR_DAYS = 8;      // a loaded point this close to the expected day counts as that statement
-const GIVE_UP_DAYS = 75;
 
 const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
 const day = (d) => new Date(`${d}T12:00:00`);
@@ -47,37 +51,94 @@ function lastExpected(usual, now) {
 
 export const stmtRemindOn = () => getSetting('stmt_remind', '1') !== '0';
 
-/** Debts whose latest statement should be out by now and hasn't been uploaded. */
+/** The day a statement for month `m` (0-11) of year `y` would close, given the usual closing day. */
+function closeIn(usual, y, m) {
+  const dim = daysIn(y, m);
+  return new Date(y, m, usual === 'end' ? dim : Math.min(usual, dim), 12);
+}
+/** Debts with statements still to upload: each with `missing`, the months ('YYYY-MM') whose statement should be out. */
 export function statementsDue(now = new Date()) {
   if (!stmtRemindOn()) return [];
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const year = today.getFullYear();
   const accounts = db.prepare(`SELECT id, name, balance FROM accounts WHERE type IN (${DEBTS.map(() => '?').join(',')}) ORDER BY name`).all(...DEBTS);
   const out = [];
   for (const a of accounts) {
     if (!(a.balance < -0.005)) continue; // nothing owed
     const dates = db.prepare('SELECT date FROM debt_history WHERE account_id = ? AND extra = 0 ORDER BY date').all(a.id).map((r) => r.date);
-    if (dates.length < 3) continue;
-    const newest = day(dates[dates.length - 1]);
-    if (between(newest, today) > GIVE_UP_DAYS) continue;
-    const expected = lastExpected(usualDay(dates), today);
-    if (!expected) continue;
-    if (between(expected, today) < WAIT_DAYS) continue;          // too soon: it may not be online yet
-    if (between(newest, expected) <= NEAR_DAYS) continue;        // that statement is already in
-    out.push({ id: a.id, name: a.name, expected: iso(expected), last: dates[dates.length - 1] });
+    if (!dates.length) continue;
+    const usual = usualDay(dates);
+    const loaded = dates.map(day);
+    const first = loaded[0];
+    // The months to look at: last December while it is January or February, then this year's from January,
+    // or from the month of the first statement ever loaded if that came later.
+    const months = [];
+    if (today.getMonth() <= 1) months.push([year - 1, 11]);
+    const from = first.getFullYear() < year ? 0 : first.getMonth();
+    for (let m = from; m <= today.getMonth(); m++) months.push([year, m]);
+    const missing = [], closes = [];
+    for (const [y, m] of months) {
+      const close = closeIn(usual, y, m);
+      if (close < new Date(first.getFullYear(), first.getMonth(), 1, 12)) continue;   // before anything was loaded
+      if (between(close, today) < WAIT_DAYS) continue;                              // not out yet, or too soon to tell
+      if (loaded.some((d) => Math.abs(between(d, close)) <= NEAR_DAYS)) continue;    // that statement is in
+      // A close less than 20 days after the newest statement can't be a new one (statements are monthly): with one
+      // statement to learn from, the usual day may be a little off, and the reminder must not fire straight away.
+      const newest = loaded[loaded.length - 1];
+      if (close > newest && between(newest, close) < 20) continue;
+      missing.push(`${y}-${String(m + 1).padStart(2, '0')}`);
+      closes.push(iso(close));
+    }
+    if (!missing.length) continue;
+    out.push({ id: a.id, name: a.name, missing, closes, expected: iso(closeIn(usual, ...missing[missing.length - 1].split('-').map((x, i) => (i ? Number(x) - 1 : Number(x))))), last: dates[dates.length - 1] });
   }
   return out;
 }
 
-/** One plain sentence for the summary email, or '' when nothing is due. */
-export function statementReminderText() {
-  const due = statementsDue();
-  if (!due.length) return '';
-  const names = due.map((d) => d.name);
-  const list = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
-  return `New statements are likely out for ${list}. Uploading them on the Debt page ("Upload debt") keeps the debt graphs exact.`;
-}
-
 export function installStatementRemind(app) {
+  // A statement typed in by hand (2026-12-05, the owner: a way in for people without AI). It writes the same point a
+  // read statement does (server/statements.js), so the graph and this reminder both count it. Rate and minimum are
+  // left alone. No AI and nothing sent anywhere.
+  app.post('/api/debts/:id/statement', (req, res) => {
+    const acc = db.prepare('SELECT id, type FROM accounts WHERE id = ?').get(Number(req.params.id));
+    if (!acc || !DEBTS.includes(acc.type)) return res.status(404).json({ error: "That isn't a debt Ledger knows." });
+    const b = req.body || {};
+    const date = String(b.date || '');
+    const when = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T12:00:00`) : null;
+    if (!when || Number.isNaN(when.getTime()) || iso(when) !== date) return res.status(400).json({ error: 'Enter the statement date.' });
+    if (when > new Date() || when.getFullYear() < 2000) return res.status(400).json({ error: "That date can't be right for a statement." });
+    const money = (v, need) => {
+      if (v === undefined || v === null || v === '') return need ? NaN : null;
+      const n = typeof v === 'number' ? v : Number(String(v).replace(/[$,\s]/g, ''));
+      return Number.isFinite(n) && n >= 0 && n < 10_000_000 ? Math.round(n * 100) / 100 : NaN;
+    };
+    const balance = money(b.balance, true), payment = money(b.payment), interest = money(b.interest);
+    if (Number.isNaN(balance)) return res.status(400).json({ error: 'Enter the closing balance from the statement.' });
+    if (Number.isNaN(payment)) return res.status(400).json({ error: 'Enter the payment as an amount, or leave it blank.' });
+    if (Number.isNaN(interest)) return res.status(400).json({ error: 'Enter the interest as an amount, or leave it blank.' });
+    const paid = payment ?? 0, charged = interest ?? 0;
+    if (charged > balance + paid) return res.status(400).json({ error: 'The interest is more than the balance and payment together. Check the figures.' });
+    const firstRec = db.prepare('SELECT MIN(date) d FROM debt_history WHERE account_id = ? AND extra = 0').get(acc.id)?.d;
+    if (firstRec && when < new Date(new Date(`${firstRec}T12:00:00`).setFullYear(new Date(`${firstRec}T12:00:00`).getFullYear() - 3))) return res.status(400).json({ error: "That date is years before this debt's other statements. Check the year." });
+    // Typing a month again replaces what is there for it (a statement within NEAR_DAYS), so a typo is fixed by retyping.
+    const near = db.prepare('SELECT date FROM debt_history WHERE account_id = ? AND extra = 0').all(acc.id).map((r) => r.date)
+      // Only the one statement for the same month: the nearest point within NEAR_DAYS whose month is the typed one,
+      // so a date typed a week off never swallows the neighbouring month's statement (the main builder, 2026-12-05).
+      .filter((x) => x.slice(0, 7) === date.slice(0, 7) && Math.abs(between(day(x), when)) <= NEAR_DAYS)
+      .sort((a, b) => Math.abs(between(day(a), when)) - Math.abs(between(day(b), when)))
+      .slice(0, 1);
+    const replaced = near.length > 0;
+    // On a card the payment is what came off the balance; on a loan, what went to principal is the payment less interest.
+    const principal = acc.type === 'credit' ? paid : Math.max(0, Math.round((paid - charged) * 100) / 100);
+    db.exec('BEGIN');
+    try {
+      for (const x of near) db.prepare('DELETE FROM debt_history WHERE account_id = ? AND extra = 0 AND date = ?').run(acc.id, x);
+      db.prepare('INSERT INTO debt_history (account_id, date, extra, principal, interest, balance) VALUES (?,?,0,?,?,?) ON CONFLICT(account_id, date, extra) DO UPDATE SET principal = excluded.principal, interest = excluded.interest, balance = excluded.balance')
+        .run(acc.id, date, principal, charged, balance);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    res.json({ ok: true, replaced, due: statementsDue() });
+  });
   app.get('/api/statements/remind', (_req, res) => res.json({ on: stmtRemindOn(), due: statementsDue() }));
   app.put('/api/statements/remind', (req, res) => {
     setSetting('stmt_remind', req.body?.on === false ? '0' : '1');

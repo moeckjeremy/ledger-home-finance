@@ -21,6 +21,14 @@ export const JUST_ADDED: [title: string, text: string, more?: { date: string; go
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-12-05', [
+    'Reconnecting a bank at SimpleFIN no longer lists its accounts twice. If it already did, Ledger combines them on its next update.',
+    'Tap to pay asks "Which card is this?" once when two cards share a name in Wallet, then remembers.',
+    'Debt statements can be typed in, a month at a time, with no AI needed. With AI on, they can also be dragged onto the window, or photographed on a phone.',
+    'Statement reminders list each debt with the months still to upload this year, and can be switched off with "Don\'t remind me".',
+    'When a bank stops sending new figures, Ledger says so more accurately: SimpleFIN can show a connection as OK while nothing newer comes through.',
+    'Ledger asks SimpleFIN for new figures less often, to stay inside the limit SimpleFIN sets on how often an app may ask.',
+  ]],
   ['2026-12-04', [
     'In the iPhone and iPad app, Settings, "Apple Pay and Siri" now lists what you can ask Siri, such as what is left before payday, which bills are due, or to add a purchase.',
     'Two more narrated films under "Show me how": getting an Anthropic key, and sharper logos.',

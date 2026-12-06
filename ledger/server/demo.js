@@ -42,13 +42,14 @@ const ALLOWED = [
   /^\/gig(\/more|\/jobs(\/\d+|\/match)?)?$/, /^\/gigs(\/\d+)?$/,
   /^\/deductions(\/\d+)?$/, /^\/deposits\/review$/, /^\/rules\/forget$/,
   /^\/tax\/(more|on|preparer|hints\/(answer|ask|asked|clear|use)|pack\/notes(\/[\w-]+)?)$/,
-  /^\/highlight\/(seen|ignore|another)$/, /^\/vehicles\/\d+\/odometer$/, /^\/budget-month$/, /^\/settings$/, /^\/statements\/remind$/, /^\/ai\/(names|private)$/, /^\/recap\/refresh$/,
+  /^\/highlight\/(seen|ignore|another)$/, /^\/vehicles\/\d+\/odometer$/, /^\/budget-month$/, /^\/settings$/, /^\/statements\/remind$/, /^\/debts\/\d+\/statement$/, /^\/ai\/(names|private)$/, /^\/recap\/refresh$/,
   /^\/setup\/(account|done|budgets\/(apply|suggest))$/,
 ];
 // Reading these would reach another site or hand over something the demo shouldn't.
 // Each ends at a slash or the end, so "/repo" does not also catch "/reports" (it did for a day: the demo's
 // Reports page was refused).
-const NO_READ = [/^\/team\/site(\/|$)/, /^\/gig\/pay(\/|$)/, /^\/repo(\/|$)/, /^\/fly(\/|$)/, /^\/tax\/docs(\/|$)/, /^\/export\/ledger(\/|$)/];
+// /errors: one visitor's problem notes must not show to the next (its POST is refused, being off ALLOWED).
+const NO_READ = [/^\/errors(\/|$)/, /^\/team\/site(\/|$)/, /^\/gig\/pay(\/|$)/, /^\/repo(\/|$)/, /^\/fly(\/|$)/, /^\/tax\/docs(\/|$)/, /^\/export\/ledger(\/|$)/];
 
 let changes = 0, firstChange = 0;
 // Visits, for whoever runs the demo (2026-11-27). A visit is the page itself being opened from an address

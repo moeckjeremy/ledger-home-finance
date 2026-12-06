@@ -6,6 +6,20 @@ import './styles.css';
 import { applyLook, readLook } from './appearance';
 import { busyFor } from './lib';
 
+// The private error log (server/errorlog.js): the page's own errors are noted on this copy, never sent anywhere else.
+// Only errors from Ledger's own scripts (not a browser extension's), at most one a second.
+{
+  let last = 0;
+  const note = (message: string, file?: string) => {
+    if (file && !file.startsWith(location.origin)) return;
+    if (/ResizeObserver loop/.test(message)) return;
+    const now = Date.now(); if (now - last < 1000) return; last = now;
+    fetch(at('/api/errors'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'page', where: location.hash || '#', message: message.slice(0, 300) }) }).catch(() => {});
+  };
+  addEventListener('error', (e) => note(e.message || 'A page error', e.filename));
+  addEventListener('unhandledrejection', (e) => note(String((e.reason && e.reason.message) || e.reason || 'A page error')));
+}
+
 // The holiday backdrop is a standalone file (public/seasonal-backdrop.js) so it can be
 // reused elsewhere. On its own it appears only around holidays, not for the plain seasons; the
 // choice on the Connections page is remembered on this device.

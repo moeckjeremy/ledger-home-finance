@@ -95,17 +95,28 @@ function toAmount(v) {
 const FILLER = new Set(['card', 'debit', 'credit', 'visa', 'mastercard', 'the', 'bank', 'account', 'and']);
 const words = (s) => (String(s || '').toLowerCase().match(/[a-z]{3,}/g) || []).filter((w) => !FILLER.has(w));
 
-/** The account a Wallet card belongs to: the one whose name shares the most words with the card's, else the key's own account. */
+/**
+ * The account a Wallet card belongs to: the one whose name shares the most words with the card's, else the key's own
+ * account. `tied` lists the accounts when two or more share the best score (2026-12-05: two people in one household had
+ * cards of the same name, told apart only by the last four, and Wallet's card name carried no digits, so one person's
+ * tap landed on the other's card). Four digits in the card's name that end one of the tied accounts' names settle it.
+ */
 function accountFor(card, fallbackId) {
   const theirs = new Set(words(card));
-  let best = null;
+  let top = [], score = 0;
   if (theirs.size) {
-    for (const a of db.prepare("SELECT id, name, bank_name, institution, type, manual FROM accounts WHERE type IN ('credit', 'checking', 'savings')").all()) {
-      const score = new Set(words(`${a.name} ${a.bank_name || ''} ${a.institution}`).filter((w) => theirs.has(w))).size;
-      if (score > (best?.score ?? 0)) best = { ...a, score };
+    for (const a of db.prepare("SELECT id, name, bank_name, institution, type, manual, owner FROM accounts WHERE type IN ('credit', 'checking', 'savings')").all()) {
+      const s = new Set(words(`${a.name} ${a.bank_name || ''} ${a.institution}`).filter((w) => theirs.has(w))).size;
+      if (s > score) { score = s; top = [a]; } else if (s && s === score) top.push(a);
     }
   }
-  return best ?? db.prepare('SELECT id, name, type, manual FROM accounts WHERE id = ?').get(fallbackId);
+  if (top.length > 1) {
+    const last4 = String(card || '').match(/\d{4}(?!.*\d)/)?.[0];
+    const byDigits = last4 ? top.filter((a) => new RegExp(`\\b${last4}\\b`).test(a.name)) : [];
+    if (byDigits.length === 1) return { account: byDigits[0], tied: [] };
+  }
+  if (top.length) return { account: top[0], tied: top.length > 1 ? top : [] };
+  return { account: db.prepare('SELECT id, name, type, manual FROM accounts WHERE id = ?').get(fallbackId), tied: [] };
 }
 
 let wrong = [];
@@ -113,9 +124,14 @@ let wrong = [];
 // purchase never showed up and nothing on the server could say whether the phone had even tried).
 // A wrong key's report keeps no merchant or amount. The last 200 are kept.
 db.exec('CREATE TABLE IF NOT EXISTS tap_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, outcome TEXT NOT NULL, phone TEXT, merchant TEXT, amount REAL, detail TEXT)');
-function noteTap(outcome, { phone = null, merchant = null, amount = null, detail = null } = {}) {
+// `paid_at` (when the phone says the purchase happened) and `account_id` let a repeated report be told from a second
+// purchase of the same thing (2026-12-05, see the repeat check in /api/tap).
+for (const [col, type] of [['paid_at', 'INTEGER'], ['account_id', 'INTEGER']]) {
+  if (!db.prepare('PRAGMA table_info(tap_log)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE tap_log ADD COLUMN ${col} ${type}`);
+}
+function noteTap(outcome, { phone = null, merchant = null, amount = null, detail = null, paidAt = null, accountId = null } = {}) {
   try {
-    db.prepare('INSERT INTO tap_log (at, outcome, phone, merchant, amount, detail) VALUES (?,?,?,?,?,?)').run(Date.now(), outcome, phone, merchant, amount, detail);
+    db.prepare('INSERT INTO tap_log (at, outcome, phone, merchant, amount, detail, paid_at, account_id) VALUES (?,?,?,?,?,?,?,?)').run(Date.now(), outcome, phone, merchant, amount, detail, paidAt, accountId);
     db.prepare('DELETE FROM tap_log WHERE id <= (SELECT MAX(id) FROM tap_log) - 200').run();
   } catch { /* a note must never get in the way of the purchase */ }
 }
@@ -132,7 +148,20 @@ export function installTapEndpoint(app) {
     const merchant = String(b.merchant || b.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!merchant) { noteTap('nothing to record', { phone: key.name, detail: 'The phone sent no merchant name.' }); return res.status(400).json({ error: 'No merchant was sent.' }); }
     if (!(amount > 0) || amount > 20000) { noteTap('nothing to record', { phone: key.name, merchant, detail: `The phone sent no usable amount (${String(b.amount ?? '').slice(0, 30) || 'blank'}).` }); return res.status(400).json({ error: 'No amount was sent.' }); }
-    const account = accountFor(b.card, key.account_id);
+    const found = accountFor(b.card, key.account_id);
+    let account = found.account;
+    if (found.tied.length) {
+      // A card name that fits more than one account. The phone's own answer for this card (`account_id`, remembered on
+      // that phone, since in a shared Ledger each person's card of the same name is a different account) is taken only
+      // when it is one of the tied accounts. Otherwise an app that can ask (`canAsk`) is asked; an older one, or the
+      // web-address shortcut, gets the key's own account when it is among them, else the first, as before.
+      const chosen = found.tied.find((a) => a.id === Number(b.account_id));
+      if (chosen) account = chosen;
+      else if (b.canAsk === true) {
+        noteTap('asked', { phone: key.name, merchant, amount, detail: `which card: ${found.tied.length} accounts fit` });
+        return res.json({ ok: true, added: false, ask: 'account', message: 'Which card is this?', choices: found.tied.map((a) => ({ id: a.id, name: a.name, owner: a.owner || '' })) });
+      } else account = found.tied.find((a) => a.id === key.account_id) || found.tied[0];
+    }
     if (!account) { noteTap('nothing to record', { phone: key.name, merchant, amount, detail: "The key's account no longer exists." }); return res.status(400).json({ error: "This key's account no longer exists. Make a new key in Settings." }); }
     // The phone's app can hold a purchase made out of reach of home and send it later, with the moment
     // it happened (`at`, in milliseconds). Believed only for the last ten days and never for the future.
@@ -142,16 +171,40 @@ export function installTapEndpoint(app) {
     const date = then ? `${then.getFullYear()}-${String(then.getMonth() + 1).padStart(2, '0')}-${String(then.getDate()).padStart(2, '0')}` : today();
     // A purchase said to Siri comes the same way and is labeled as what it was (the app sends `via: 'voice'`).
     const how = b.via === 'voice' ? 'Added by voice' : 'Apple Pay';
-    // A phone can send the same payment twice; the second one within ten minutes is ignored.
-    const twin = db.prepare("SELECT 1 FROM transactions WHERE account_id = ? AND date = ? AND abs(amount + ?) < 0.005 AND lower(merchant) = lower(?) AND notes LIKE ? AND id > (SELECT COALESCE(MAX(id), 0) - 40 FROM transactions)").get(account.id, date, amount, merchant, `${how}%`);
+    // A phone can report the same payment twice (Shortcuts running an automation again). Until 2026-12-05 any second
+    // report of the same shop and amount on the same day was dropped, which silently lost real second purchases (two
+    // coffees at one café). Now it is a repeat only when it is also close in time: purchases whose time the phone sent
+    // (`at`, the app's reports, including ones delivered late from its queue) within 2 minutes of each other; reports
+    // without one (the web-address shortcut) within 10 minutes of being received. Anything else is a second purchase.
+    const paidAt = held ? at : null;
+    const twin = paidAt
+      ? db.prepare("SELECT 1 FROM tap_log WHERE outcome = 'recorded' AND account_id = ? AND abs(amount - ?) < 0.005 AND lower(merchant) = lower(?) AND paid_at IS NOT NULL AND abs(paid_at - ?) <= 120000").get(account.id, amount, merchant, paidAt)
+      : db.prepare("SELECT 1 FROM tap_log WHERE outcome = 'recorded' AND account_id = ? AND abs(amount - ?) < 0.005 AND lower(merchant) = lower(?) AND paid_at IS NULL AND at >= ?").get(account.id, amount, merchant, Date.now() - 600000);
     db.prepare('UPDATE tap_keys SET last_used = ?, uses = uses + 1 WHERE id = ?').run(Date.now(), key.id);
-    if (twin) { noteTap('already recorded', { phone: key.name, merchant, amount, detail: account.name }); return res.json({ ok: true, added: false, message: 'Already recorded.' }); }
+    // A held purchase is never a second run of Shortcuts (the app keeps one per card, shop and minute), so it skips this
+    // rule and gets the question below instead: two coffees at the same shop are common.
+    if (twin && b.held !== true) { noteTap('already recorded', { phone: key.name, merchant, amount, detail: account.name }); return res.json({ ok: true, added: false, message: 'Already recorded.' }); }
+    // A purchase the person finished by typing its amount later (the app held it because Wallet sent none, and
+    // sends `held`, 2026-12-05): if its account already has that amount on that day or the next, the bank or
+    // someone else in a shared Ledger got there first, and a second entry would never be settled.
+    // Two real purchases of the same amount are common (two coffees), so this is never a silent refusal: the app is
+    // told to ask (`ask`), keeps the purchase waiting meanwhile, and sends it again with `force` if the answer is yes.
+    if (b.held === true && b.force !== true) {
+      const d = new Date(`${date}T12:00:00`); d.setDate(d.getDate() + 1);
+      const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const there = db.prepare('SELECT date FROM transactions WHERE account_id = ? AND date >= ? AND date <= ? AND abs(amount + ?) < 0.005 ORDER BY date LIMIT 1').get(account.id, date, next, amount);
+      if (there) {
+        const day = new Date(`${there.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        noteTap('asked', { phone: key.name, merchant, amount, detail: `${account.name} already has that amount` });
+        return res.json({ ok: true, added: false, ask: true, message: `Ledger already has ${cents(amount)} on your ${account.name} for ${day}. Is this a second purchase?` });
+      }
+    }
     // On a bank-fed account it waits for the bank's own entry, like a purchase typed in; on Apple Card it simply stays.
     const waiting = account.type !== 'cash' && !account.manual ? 1 : 0;
     db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting) VALUES (?,?,?,?,?,?,1,?)')
       .run(account.id, date, merchant, -amount, makeCategorizer()(merchant, -amount, account.type), `${how}, ${key.name}${date !== today() ? ', sent when the phone was back in reach' : ''}`, waiting);
     refreshBalances();
-    noteTap('recorded', { phone: key.name, merchant, amount, detail: account.name });
+    noteTap('recorded', { phone: key.name, merchant, amount, detail: account.name, paidAt, accountId: account.id });
     res.json({ ok: true, added: true, message: `${merchant} ${cents(amount)} recorded on ${account.name}.` });
   });
 }

@@ -7,7 +7,8 @@
 //
 //   Never reported: balances, transactions, budgets, merchants, any dollar figure of theirs, what
 //   they ask the CFO, which pages they look at, or counts that hint at their finances (accounts,
-//   debts). The welcome email promises "nobody else can see what you put in it"; keep it true.
+//   debts), or anything from the copy's problem notes (server/errorlog.js, kept on the copy only).
+//   The welcome email promises "nobody else can see what you put in it"; keep it true.
 //   About says what the host can see. If something is added here, add it there too.
 import fs from 'node:fs';
 import path from 'node:path';

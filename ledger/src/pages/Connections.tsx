@@ -1,4 +1,5 @@
 import { WholeLedger, BringInLedger } from '../WholeLedger';
+import { Problems, problemsWhere } from '../Problems';
 import { AiModels } from '../AiModels';
 import { WeekTipSettings } from '../WeekTip';
 import { PhoneApp, MoveHere, canMoveHere, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord, appSignIn, justTyped, SiriList, siriHere } from '../PhoneApp';
@@ -332,7 +333,9 @@ function updatedAgo(at?: number | null) {
  * when it was last updated. An account that is merely quiet under a healthy bank gets a hollow light and
  * "No recent changes", so it reads as normal. Amber, never red: a dropped bank is a nuisance, not a danger.
  */
-function SyncedAccounts({ accounts, banks, left = [], onChanged }: { accounts: any[]; banks: { institution: string; state: 'ok' | 'again' | 'failed' | 'quiet'; days: number }[]; left?: { name: string; institution: string; at: number; how: 'removed' | 'hand' }[]; onChanged: () => void }) {
+// "A", "A and B", "A, B and C", "A, B and 3 more".
+const namesList = (names: string[]) => (names.length <= 3 ? names.slice(0, -1).join(', ') + (names.length > 1 ? ' and ' : '') + names[names.length - 1] : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`);
+function SyncedAccounts({ accounts, banks, left = [], onChanged }: { accounts: any[]; banks: { institution: string; state: 'ok' | 'again' | 'failed' | 'quiet'; days: number }[]; left?: { name: string; institution: string; at: number; how: 'removed' | 'hand' | 'combined' }[]; onChanged: () => void }) {
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState('');
   const says = (b: { state: string; days: number }) => (b.state === 'again' ? 'Needs you to sign in again' : b.state === 'failed' ? "Last update didn't go through" : b.state === 'quiet' ? `No new figures in ${b.days} days` : 'Up to date');
@@ -345,16 +348,24 @@ function SyncedAccounts({ accounts, banks, left = [], onChanged }: { accounts: a
     try { await api(`/api/accounts/${a.id}/type`, { method: 'PATCH', body: { type } }); setErr(''); onChanged(); } catch (e: any) { setErr(e.message || 'Could not save that.'); }
   };
   // A copy whose server has not sent bank states yet shows one plain group per bank.
+  const combined = left.filter((n) => n.how === 'combined');
+  const gone = left.filter((n) => n.how !== 'combined');
   const groups = (banks.length ? banks : [...new Set(accounts.map((a) => a.institution))].map((institution) => ({ institution, state: 'ok' as const, days: 0 })));
   return (
     <section className="card synced" data-go="synced">
       <p className="sub first">How each bank's connection is doing, and each account's type. The type decides where an account appears and whether it counts as debt.</p>
       {err && <p className="error">{err}</p>}
-      {left.length > 0 && (
+      {combined.length > 0 && (
+        <div className="sync-left" data-go="sync-combined">
+          <b>{`Combined ${combined.length} ${combined.length === 1 ? 'account' : 'accounts'} that showed up twice`}</b>
+          <span>After your bank was reconnected, {combined.length === 1 ? 'this' : 'these'} appeared twice: {namesList(combined.map((n) => n.name))}. Each kept its history, goals and notes.</span>
+        </div>
+      )}
+      {gone.length > 0 && (
         <div className="sync-left" data-go="sync-left">
           <b>No longer listed by your bank connection</b>
           <ul>
-            {left.map((n, i) => (
+            {gone.map((n, i) => (
               <li key={i}>{n.name}{n.institution ? ` (${n.institution})` : ''}: {n.how === 'removed'
                 ? 'removed, since it held nothing.'
                 : 'still in Ledger with everything it held, now kept by hand at its last balance. Change its balance on the Accounts page; if you connect it again at SimpleFIN, it carries on by itself.'}
@@ -376,7 +387,7 @@ function SyncedAccounts({ accounts, banks, left = [], onChanged }: { accounts: a
             {off && (
               <div className="sync-fix">
                 <span className="grow">Figures for these accounts may be out of date.<span className="sync-narrow"> Reconnect the bank at SimpleFIN.</span></span>
-                <a className="sync-btn" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Reconnect<span className="sync-wide"> at SimpleFIN</span> ↗</a>
+                <a className="sync-btn" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Reconnect<span className="sync-wide">{'\u00a0'}at SimpleFIN</span>{'\u00a0'}↗</a>
                 {b.state !== 'again' && <button type="button" className="sync-btn" disabled={checking} onClick={again}>{checking ? 'Checking…' : 'Check again'}</button>}
               </div>
             )}
@@ -403,8 +414,6 @@ function SyncedAccounts({ accounts, banks, left = [], onChanged }: { accounts: a
 function Alerts() {
   const { data: a, reload } = useData('/api/alerts');
   const { data: stubs, reload: reloadStubs } = useData<{ remindOn?: boolean }>('/api/paystub');
-  const { data: stmts, reload: reloadStmts } = useData<{ on?: boolean }>('/api/statements/remind');
-  const remindStmts = async (on: boolean) => { try { await api('/api/statements/remind', { method: 'PUT', body: { on } }); setErr(''); reloadStmts(); window.dispatchEvent(new Event('ledger-refresh')); } catch (e: any) { setErr(e.message); } };
   const [err, setErr] = useState('');
   if (!a) return null;
   const remind = async (on: boolean) => { try { await api('/api/paystub/remind', { method: 'PUT', body: { on } }); setErr(''); reloadStubs(); window.dispatchEvent(new Event('ledger-refresh')); } catch (e: any) { setErr(e.message); } };
@@ -420,10 +429,6 @@ function Alerts() {
       {stubs && <>
         <label className="row check"><span className="grow">Remind us to add pay stubs</span><input type="checkbox" checked={stubs.remindOn !== false} onChange={(e) => remind(e.target.checked)} /></label>
         <Tuck q="When this reminds you">A notice on the dashboard, and a line in the summary email about once a month, when someone with wages has no recent pay stub in for the tax estimate. Off here is off for everyone in the household, on every device.</Tuck>
-      </>}
-      {stmts && <>
-        <label className="row check"><span className="grow">Remind us to upload statements</span><input type="checkbox" checked={stmts.on !== false} onChange={(e) => remindStmts(e.target.checked)} /></label>
-        <Tuck q="When this reminds you">A notice on the dashboard, and a line in the summary email about once a month, a few days after a debt's statement should be out and hasn't been uploaded. Ledger learns each debt's usual day from the statements already uploaded, so a debt with fewer than three says nothing. Off here is off for everyone in the household, on every device.</Tuck>
       </>}
       {a.now.length > 0 && <><div className="group-head"><span>True right now</span><span className="num">{a.now.length}</span></div>{a.now.map((t: string) => <p key={t} className="sub">{t}</p>)}</>}
       {(err || a.error) && <p className="error" role="alert">{err || a.error}</p>}
@@ -2125,6 +2130,26 @@ function Appearance() {
 const tapsForVoice = () => inPhoneApp() && !inMacApp();
 const tapsTitle = () => tapsForVoice() ? 'Apple Pay and Siri' : 'Apple Pay purchases';
 
+/** What this phone has learned from "Which card is this?": which account each Wallet card name means. Kept on the
+ *  phone only (each person's card of the same name is a different account); Forget asks again next time. */
+function KnownCards({ cards, accounts }: { cards: { card: string; id: string }[]; accounts: any[] }) {
+  const [all, setAll] = useState(false);
+  const name = (id: string) => accounts.find((a: any) => String(a.id) === id)?.name || 'an account no longer in Ledger';
+  const shown = all ? cards : cards.slice(0, 4);
+  return (
+    <div className="tap-known" data-go="tap-known">
+      <p className="sub">Cards this {deviceWord()} knows</p>
+      {shown.map((c) => (
+        <div className="row" key={c.card}>
+          <span className="grow wrap">{c.card} → {name(c.id)}</span>
+          <button type="button" onClick={() => tellApp({ type: 'tap-forget-card', card: c.card })}>Forget</button>
+        </div>
+      ))}
+      {cards.length > 4 && !all && <button type="button" className="link" onClick={() => setAll(true)}>Show all {cards.length}</button>}
+    </div>
+  );
+}
+
 function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   const [state, setState] = useState(appTaps());
   const [account, setAccount] = useState('');
@@ -2148,10 +2173,14 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   const cut = last.lastIndexOf(': ');
   const when = cut > 0 ? last.slice(0, cut).replace(/, \d{4}/, '') : '';
   const missing = cut > 0 ? last.slice(cut + 2).split(', ').filter((x: string) => x.endsWith('missing')).map((x: string) => x.replace(' missing', '')) : [];
+  // "amount waiting": the purchase came without its amount and the app asked for it (src/HeldAmount.tsx), not a fault.
+  const askedAmount = /amount waiting/.test(last);
   // A report with none of the three details is what pressing the play button in Shortcuts sends: a test run,
   // not a purchase that needs fixing (his own box read "needs a fix" after one, 2026-12-04).
   const test = cut > 0 && missing.length === 3;
   const heard = cut > 0 && !test, whole = heard && missing.length === 0;
+  // Kept and still waiting: amber "On" with what is waiting, not "needs a fix" (the main builder, 2026-12-05).
+  const keptNow = askedAmount && !!state.held?.length;
   const steps = (
     <ol className="tap-app-steps">
       <li>On this iPhone, open <b>Shortcuts</b> and start a new automation: tap <b>+</b> and choose an automation, as the film does, or tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Wallet automation, open it and skip to step 3.)</li>
@@ -2169,7 +2198,7 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   );
   return (
     <div className="app-taps" data-go="app-taps">
-      <AiBox title={`This ${deviceWord()}`} state={!state.on ? 'Off' : <span className={`tap-state ${whole ? 'ok' : 'wait'}`}><i aria-hidden="true" />{whole ? 'On' : heard ? 'On, needs a fix' : 'On, not finished'}</span>}>
+      <AiBox title={`This ${deviceWord()}`} state={!state.on ? 'Off' : <span className={`tap-state ${whole && !keptNow ? 'ok' : 'wait'}`}><i aria-hidden="true" />{whole ? 'On' : heard ? 'On, needs a fix' : 'On, not finished'}</span>}>
         {!state.on ? (
           <>
             <p className="sub">Add a purchase to Ledger each time you tap to pay with Apple Pay. If Ledger can't be reached, the app keeps them and sends them later.</p>
@@ -2183,7 +2212,7 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
           </>
         ) : whole ? (
           <>
-            <p className="sub">Working. Last purchase arrived {when}, complete.</p>
+            {!keptNow && <p className="sub">{askedAmount ? `Working. The last purchase (${when}) arrived without its amount; nothing is waiting now.` : `Working. Last purchase arrived ${when}, complete.`}</p>}
             {state.pending > 0 && <p className="sub">{state.pending} {state.pending === 1 ? 'purchase is' : 'purchases are'} waiting. {state.pending === 1 ? 'It goes' : 'They go'} to Ledger when the app next opens.</p>}
             <Reveal label="Set it up again">{setUp}</Reveal>
           </>
@@ -2202,6 +2231,18 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
             {setUp}
           </>
         )}
+        {!!state.held?.length && (() => {
+          // Waiting for an amount, or for "Which card is this?" (two accounts fit the card's name).
+          const n = state.held!.length, cards = state.held!.filter((h) => h.choices?.length).length;
+          const what = cards === n ? (n === 1 ? 'its card' : 'their card') : cards ? 'your answer' : (n === 1 ? 'its amount' : 'their amount');
+          return (
+            <div className="held-line" data-go="held-line">
+              <p className="sub">{n === 1 ? `1 purchase is waiting for ${what}.` : `${n} purchases are waiting for ${what}.`}{!state.on && ' Turn this on to add them.'}</p>
+              <div className="add-actions"><button type="button" className="primary" onClick={() => dispatchEvent(new Event('ledger-held'))}>{cards === n ? 'Choose the card' : cards ? 'Answer' : 'Add the amount'}</button></div>
+            </div>
+          );
+        })()}
+        {state.on && !!state.cards?.length && <KnownCards cards={state.cards} accounts={accounts} />}
         {state.on && <div className="add-actions tap-off"><button type="button" onClick={async () => { if (state.pending > 0 && !(await sure(`Turn this off? ${state.pending} waiting ${state.pending === 1 ? 'purchase' : 'purchases'} won't be sent.`))) return; tellApp({ type: 'tap-off' }); }}>Turn this off</button></div>}
         {state.on && <p className="sub tap-try"><small>Try: "Hey Siri, add a purchase in Ledger."</small></p>}
         {err && <p className="error" role="alert">{err}</p>}
@@ -2310,6 +2351,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
   const { data: mailSt, reload: reloadMail } = useData<any>('/api/mail');
   const { data: alertSt, reload: reloadAlerts } = useData<any>('/api/alerts');
   const { data: tipSt, reload: reloadTips } = useData<any>('/api/highlight');
+  const { data: stmtSt, reload: reloadStmt } = useData<{ on?: boolean }>('/api/statements/remind');
   const { data: aiRow } = useData<any>('/api/ai');
   const { data: recapSt } = useData<any>('/api/recap/settings');
   const { data: allowSt, reload: reloadAllow } = useData<any>('/api/allowance');
@@ -2457,7 +2499,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
           <>
             <p className="sub first">
               {r ? `Last synced ${ago(r.at)}: ${r.added} new transaction${r.added === 1 ? '' : 's'} across ${r.accounts} account${r.accounts === 1 ? '' : 's'}.` : 'Not synced yet.'}{' '}
-              Ledger syncs by itself about twice a day while it's running.
+              {s.asks ? `Ledger checks for new figures every few hours while it's running, up to ${s.asks.most} times a day (${s.asks.all} so far today).` : 'Ledger checks by itself every few hours while it\'s running.'}
             </p>
             <div className="add-actions">
               <button className="primary" disabled={!!busy} onClick={() => run('Syncing…', () => api('/api/simplefin/sync', { method: 'POST' }))}>Sync now</button>
@@ -2465,9 +2507,17 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
             </div>
           </>
         )}
+        {s.asks && <Tuck q="Why only 12?"><p>SimpleFIN asks apps to check no more than 24 times a day, and can switch off one that checks too often. A household can have two Ledgers on one SimpleFIN connection, so each keeps to half.</p></Tuck>}
         {busy && <p className="sub" role="status">{busy}</p>}
-        {err && <p className="error" role="alert">{err}</p>}
+        {/* Today's checks used up is not a failure: said quietly, not in red. */}
+        {err && (/today's \d+ checks with SimpleFIN/.test(err) ? <p className="sub" role="status">{err}</p> : <p className="error" role="alert">{err}</p>)}
         {!err && s.lastError && <p className="error">The last automatic sync failed: {s.lastError}</p>}
+        {s.limitNote && Date.now() - s.limitNote.at < 14 * 86400000 && (
+          <div className="advice advice-warn">
+            <p><b>Warning from SimpleFIN · {new Date(s.limitNote.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b></p>
+            <p>{s.limitNote.text}</p>
+          </div>
+        )}
         {r?.messages?.length > 0 && (
           <div className="advice">
             <p><b>Messages from SimpleFIN</b></p>
@@ -2510,6 +2560,10 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {needsPassword ? null : <DeviceNotify />}
       {needsPassword ? null : <Fold id="alerts" title="Email alerts" note="Emails when checking runs low, a bill is due, a budget tips over or a bank connection drops, and the pay stub reminder" toggle={alertSt ? { on: !!alertSt.on, label: 'Alerts', disabled: !alertSt.canSend && !alertSt.on, why: 'Set up the summary email first', set: (on) => { flip('/api/alerts', { on }, reloadAlerts)(); } } : undefined}><Alerts /></Fold>}
       {needsPassword ? null : <Fold id="email" title="Summary email" note={mailSt?.on ? `Sent ${mailSt.schedule}` : mailReady ? 'A short summary sent on the days you choose' : 'Not set up yet: open to add the sending address'} toggle={mailSt ? { on: !!mailSt.on, label: 'Summary email', disabled: !mailReady && !mailSt.on, why: 'Set it up first: open this row', set: (on) => { flip('/api/mail', { on }, reloadMail)(); } } : undefined}><WeeklyEmail /></Fold>}
+      {needsPassword ? null : <Fold id="stmt-remind" go="stmt-remind" title="Statement reminders" note="Reminds you of this year's statements not yet uploaded" toggle={stmtSt ? { on: stmtSt.on !== false, label: 'Statement reminders', set: (on) => { flip('/api/statements/remind', { on }, reloadStmt)(); } } : undefined}>
+        <p className="sub first">A notice on the dashboard for each debt with statements you haven't uploaded this year. Never by email.</p>
+        <Tuck q="How Ledger knows which ones">It learns each debt's usual statement day from the statements already uploaded, so it starts once one is in. It asks for this year's months, and in January and February also for last December's. Off here is off for everyone in the household, on every device.</Tuck>
+      </Fold>}
       {needsPassword ? null : <Fold id="tips" title="Feature of the week" note="One suggestion a week in the side menu, on a computer" toggle={tipSt ? { on: tipSt.on !== false, label: 'Feature of the week', set: (on) => { flip('/api/highlight', { on }, reloadTips)(); } } : undefined}><WeekTipSettings /></Fold>}
 
       <h3 className="group-title">Look</h3>
@@ -2558,6 +2612,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
         </section>
       </Fold>}
       {needsPassword || (window as any).ledgerApp?.icloud || auth.demo ? null : <Fold id="bring-in" title="Bring in a Ledger" note="Replace this Ledger with one from a file"><BringInLedger /></Fold>}
+      {needsPassword || auth.demo ? null : <Fold id="problems" go="problems" title="Problem notes" note={problemsWhere()}><Problems /></Fold>}
       {needsPassword || !update?.offered ? null : <Fold id="updates" title="Updates" note={!update.on ? 'Checking is switched off' : update.newer ? `Ledger ${update.latest} is available` : `Running Ledger ${update.current}`}><UpdateSettings /></Fold>}
       {needsPassword || !auth.canErase ? null : <Fold id="erase" title="Delete everything" note="Wipe your copy of Ledger for good"><EraseEverything hasPassword={!!auth.passwordSet} /></Fold>}
 

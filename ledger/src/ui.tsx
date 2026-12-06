@@ -636,9 +636,9 @@ export function openFold(id: string, at?: string) { goTo({ fold: id, at }); }
  * calls `onClose`; not on a click outside, so a slip of the hand can't throw away what was typed.
  */
 /** Says what was just removed and, with a token from the server, offers to put it back (server/undo.js). */
-export const offerUndo = (text: string, token?: string) => dispatchEvent(new CustomEvent('ledger-undo', { detail: { text, token } }));
+export const offerUndo = (text: string, token?: string, run?: () => void) => dispatchEvent(new CustomEvent('ledger-undo', { detail: { text, token, run } }));
 export function UndoToast() {
-  const [t, setT] = useState<{ text: string; token?: string } | null>(null);
+  const [t, setT] = useState<{ text: string; token?: string; run?: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const on = (e: Event) => setT((e as CustomEvent).detail);
@@ -647,18 +647,20 @@ export function UndoToast() {
   }, []);
   useEffect(() => {
     if (!t) return;
-    const id = setTimeout(() => setT(null), t.token ? 12000 : 4500);
+    const id = setTimeout(() => setT(null), t.token || t.run ? 12000 : 4500);
     return () => clearTimeout(id);
   }, [t]);
   if (!t) return null;
   const undo = async () => {
+    // Something kept on the device (a purchase waiting for its amount) is put back there, not by the server.
+    if (t.run) { t.run(); setT({ text: 'Put back.' }); return; }
     setBusy(true);
     try { await api('/api/undo', { method: 'POST', body: { token: t.token } }); setT({ text: 'Put back.' }); dispatchEvent(new CustomEvent('ledger-refresh')); }
     catch (e: any) { setT({ text: e.message }); }
     setBusy(false);
   };
   return createPortal(
-    <div className="toast undo-toast" role="status"><span>{t.text}</span>{t.token && <button type="button" disabled={busy} onClick={undo}>Undo</button>}</div>, document.body);
+    <div className="toast undo-toast" role="status"><span>{t.text}</span>{(t.token || t.run) && <button type="button" disabled={busy} onClick={undo}>Undo</button>}</div>, document.body);
 }
 
 /**

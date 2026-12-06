@@ -1,4 +1,6 @@
+import { createPortal } from 'react-dom';
 import { WeekTip } from './WeekTip';
+import { HeldAmount } from './HeldAmount';
 import { NotifyOffer, inPhoneApp, tellApp, appSignIn, justTyped, deviceWord } from './PhoneApp';
 import { setPage as goPage } from './base';
 import { PayAsk } from './PayAsk';
@@ -11,7 +13,7 @@ import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, setAddAccou
 import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession } from './lib';
 import { HolidayGreeting } from './Greeting';
 import { applyLook, holidays, setHolidays } from './appearance';
-import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck, useTap, sure } from './ui';
+import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck, useTap, sure, offerUndo } from './ui';
 import { setFoundLogos, setLogoVersion } from './logos';
 import Dashboard from './pages/Dashboard';
 import Cfo, { CfoSeal } from './pages/Cfo';
@@ -253,6 +255,8 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
       depth = 0; setDropping(false);
       // A file box under the pointer takes its own drop (Import a file, a logo, a tax document).
       if ((e.target as HTMLElement | null)?.closest?.('input[type="file"]')) return;
+      // The statement window takes its own drops (src/pages/Statements.tsx).
+      if (document.querySelector('.statement-reader')) return;
       e.preventDefault();
       const picture = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
       if (picture) arrivedRef.current(picture);
@@ -268,7 +272,13 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
   };
   return (
     <div className="fab-wrap">
-      {dropping && <div className="drop-hint" aria-hidden="true"><span>Drop a receipt's picture to read it</span></div>}
+      {dropping && (() => {
+        // Over the statement window the drop reads statements; without AI there it reads nothing, so no hint.
+        const st = document.querySelector('.statement-reader');
+        if (st && st.getAttribute('data-can-read') !== '1') return null;
+        // Drawn under <body> so it sits above an open pop-up (the statement window is one).
+        return createPortal(<div className={`drop-hint${st ? ' over-stmt' : ''}`} aria-hidden="true"><span>{st ? 'Drop your statements here' : "Drop a receipt's picture to read it"}</span></div>, document.body);
+      })()}
       {/* Always in the page (so the picture has somewhere to arrive even if the menu has closed), and invisible rather than removed, which a phone needs before it will open the camera for it. */}
       <input ref={camera} id="ledger-camera" className="camera-box" type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={snapped} />
       {open && (
@@ -544,6 +554,8 @@ type BankNeeds = { again: string[]; stale: string[]; failed: string; days?: numb
 function BankAttention({ a, slim }: { a?: BankNeeds | null; slim?: boolean }) {
   const [, redraw] = useState(0);
   const [checking, setChecking] = useState(false);
+  // Said when "Check again" is refused because today's checks with SimpleFIN are used up; stays until the page changes.
+  const [said, setSaid] = useState('');
   if (!a) return null;
   const key = JSON.stringify([a.again, a.stale, !!a.failed]);
   try { const h = JSON.parse(localStorage.getItem('ledger-bank-attention') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
@@ -565,17 +577,21 @@ function BankAttention({ a, slim }: { a?: BankNeeds | null; slim?: boolean }) {
       <span className="grow">
         {a.again.length > 0 && <><b>{a.again.length === 1 ? 'A bank needs you to sign in again' : `${a.again.length} banks need you to sign in again`}:</b> {list(a.again)}. Until you do, at SimpleFIN, {a.again.length === 1 ? 'its' : 'their'} figures here stay as they were. </>}
         {a.failed && <><b>The last bank update didn't go through.</b> Ledger will keep trying. </>}
-        {a.stale.length > 0 && !a.again.length && <><b>No new figures in {days}</b> for {list(a.stale)}. The bank's connection has probably dropped: sign in at SimpleFIN and reconnect it. </>}
+        {a.stale.length > 0 && !a.again.length && <><b>No new figures from {list(a.stale)} in {days}.</b> SimpleFIN hasn't sent anything newer, even if its site shows the connection as OK. If nothing arrives by tomorrow, check {a.stale.length === 1 ? 'that bank' : 'those banks'} at SimpleFIN and sign in again if it asks. </>}
       </span>
       {(a.again.length > 0 || a.stale.length > 0) && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN</a>}
       <button className="link" disabled={checking} onClick={async () => {
         // Asks the bank service again now, for someone who has just signed back in over there.
         setChecking(true);
-        try { await api('/api/simplefin/sync', { method: 'POST' }); } catch { /* the notice will say if it failed */ }
+        try { await api('/api/simplefin/sync', { method: 'POST' }); setSaid(''); } catch (e: any) {
+          // A real failure shows in the notice itself; today's checks used up is said quietly beneath it.
+          if (/checks with SimpleFIN/.test(e?.message || '')) setSaid(e.message);
+        }
         setChecking(false); dispatchEvent(new CustomEvent('ledger-refresh'));
       }}>{checking ? 'Checking…' : 'Check again'}</button>
       <a href="#connections" onClick={jump(GO.bank)}>Details</a>
       <button className="link" onClick={() => { try { localStorage.setItem('ledger-bank-attention', JSON.stringify({ key, until: Date.now() + 7 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>Hide for a week</button>
+      {said && <p className="bank-said" role="status">{said}</p>}
     </div>
   );
 }
@@ -643,22 +659,32 @@ function SignInTip() {
  * it comes back sooner if what it says changes.
  */
 /** Statements that should be out by now and haven't been uploaded (server/statementremind.js). One quiet line, like the pay stub one. */
-function StatementReminder({ due }: { due?: { id: number; name: string; expected: string }[] | null }) {
+type StmtDue = { id: number; name: string; expected: string; missing: string[] };
+function StatementReminder({ due }: { due?: StmtDue[] | null }) {
   const [, redraw] = useState(0);
   if (!due || !due.length) return null;
-  const key = due.map((d) => `${d.id}:${d.expected}`).join(',');
+  // Keyed on which debts, not which months: a new month coming due must not undo "Hide for a month" (the main builder).
+  const key = due.map((d) => d.id).join(',');
   try { const h = JSON.parse(localStorage.getItem('ledger-stmt-remind') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
   const names = due.map((d) => d.name);
-  const list = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+  const list = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  // "Don't remind me" (the owner, 2026-12-05: some won't want to upload statements at all and shouldn't be asked
+  // every month): off for the household, the same switch as Settings, Notifications, "Statement reminders".
+  const stop = async () => {
+    const set = async (on: boolean) => { try { await api('/api/statements/remind', { method: 'PUT', body: { on } }); } catch { /* the notice stays */ } dispatchEvent(new Event('ledger-refresh')); };
+    await set(false);
+    offerUndo('Statement reminders are off for everyone in this household. You can turn them back on in Settings, Notifications.', undefined, () => { set(true); });
+  };
   const go = () => {
     try { sessionStorage.setItem('ledger-upload-debt', '1'); } catch { /* private window: the page still opens */ }
     if (location.hash === '#debt') dispatchEvent(new Event('ledger-upload-debt')); else goPage('#debt');
   };
   return (
     <div className="bank-attention" role="status">
-      <span className="grow"><b>{due.length === 1 ? 'A new statement is' : 'New statements are'} likely out for {list}.</b> Uploading {due.length === 1 ? 'it' : 'them'} keeps your debt graphs exact.</span>
+      <span className="grow"><b>{due.length === 1 && due[0].missing?.length === 1 ? 'A statement is' : 'Statements are'} likely out for {list}.</b></span>
       <button className="button-link" onClick={go}>Upload debt</button>
       <button className="link" onClick={() => { try { localStorage.setItem('ledger-stmt-remind', JSON.stringify({ key, until: Date.now() + 30 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>Hide for a month</button>
+      <button className="link" data-go="stmt-stop" onClick={stop}>Don't remind me</button>
     </div>
   );
 }
@@ -818,8 +844,11 @@ function AccessNote() {
 /** On a device that shares its Ledger with the household's other devices through iCloud: a small marker, only when
  *  this device may not be up to date (iCloud couldn't be reached, or a change here hasn't gone up yet). The app
  *  says which; nothing shows when all is well. */
+// Where a store-installed app sends someone to update; empty until Ledger has its App Store page.
+const STORE_LINK = '';
 function ShareNote() {
-  const read = () => (window as any).ledgerApp?.share as { state: string; at: number } | undefined;
+  type Peer = { device: string; version: string; data: number };
+  const read = () => (window as any).ledgerApp?.share as { state: string; at: number; by?: string; peers?: { here: string; data: number; ahead: Peer[]; behind: Peer[] } | null } | undefined;
   // "A change wasn't kept" stays until the person has read what to do: the app's next look would otherwise clear it.
   const kept = () => { try { return sessionStorage.getItem('ledger-share-dropped') != null; } catch { return false; } };
   // What wasn't kept, in words, when Ledger could tell ("the $42.10 purchase at Kroger you added at 3:12 PM").
@@ -827,6 +856,12 @@ function ShareNote() {
   const [s, setS] = useState(read);
   const [dropped, setDropped] = useState(kept);
   const [busy, setBusy] = useState(false);
+  // Careful mode (the app's CrashGuard): sharing and backups paused after openings that didn't finish.
+  const [paused, setPaused] = useState<false | 'shared' | 'alone'>(() => (window as any).ledgerApp?.paused || false);
+  useEffect(() => {
+    const on = () => setPaused((window as any).ledgerApp?.paused || false);
+    addEventListener('ledger-app-changed', on); return () => removeEventListener('ledger-app-changed', on);
+  }, []);
   useEffect(() => {
     const on = () => {
       const now = read();
@@ -836,6 +871,17 @@ function ShareNote() {
     addEventListener('ledger-share', on); return () => removeEventListener('ledger-share', on);
   }, []);
   if (!inPhoneApp()) return null;
+  if (paused) {
+    // Wording from the designer and marketing (2026-12-05).
+    const shared = paused === 'shared';
+    return (
+      <div className="view-only-note share-note share-update">
+        <span><b>{shared ? 'Sharing and backups are paused' : 'Backups are paused'} on this {deviceWord()}</b></span>
+        <button type="button" className="primary share-what" onClick={() => tellApp({ type: 'resume-sharing' })}>Turn them back on</button>
+        <div className="share-why"><Tuck q="Why">{`Ledger had trouble opening the last few times, so it paused ${shared ? 'sharing, backups' : 'backups'} and notifications here. Turn them back on${shared ? ' to catch up with your other devices' : ''}. If Ledger has trouble again, it will pause them again.`}</Tuck></div>
+      </div>
+    );
+  }
   if (dropped) {
     const explain = async () => {
       const what = [...new Set(names())];
@@ -852,6 +898,64 @@ function ShareNote() {
         <button type="button" className="share-what" onClick={explain}>What to do</button>
       </div>
     );
+  }
+  // Another device saved this Ledger with data this one can't open yet: it has to update to keep sharing. The button
+  // follows how the app was installed: TestFlight now, the App Store once it is there, none for a build from the Mac.
+  const from = (window as any).ledgerApp?.from as string | undefined;
+  const update = from === 'testflight' ? { href: 'itms-beta://', label: 'Open TestFlight' } : from === 'store' && STORE_LINK ? { href: STORE_LINK, label: 'Open App Store' } : null;
+  // A copy from an older Ledger was set down here and is brought up to date at the next start (the iPhone's engine
+  // can't restart while it runs): at most once per update per household.
+  if (s?.state === 'restart') {
+    return (
+      <div className="view-only-note share-note share-update">
+        <span><b>To finish updating, close Ledger and open it again.</b></span>
+        <div className="share-why"><Tuck q="How">Swipe up from the bottom and pause to see your open apps, then swipe Ledger away. Open it again from the home screen.</Tuck></div>
+      </div>
+    );
+  }
+  // This device's own Ledger failed SQLite's check when a backup or a save was made: nothing was made or thinned,
+  // and it says so until a later copy passes (the main builder's review, 2026-12-05). Wording from the designer and
+  // marketing: amber, "needs repairing", never "damaged" or "corrupt" on screen, and say what a restore costs. On a
+  // shared Ledger the newest good copy another device saved comes first, so nobody else's changes are thrown away.
+  if (s?.state === 'damaged') {
+    const from = s.by === 'this' ? 'the last copy this ' + deviceWord() + ' saved' : s.by ? `the copy from ${s.by}` : '';
+    return (
+      <div className="view-only-note share-note share-update">
+        <span><b>Your Ledger on this {deviceWord()} needs repairing</b></span>
+        {from && <button type="button" className="primary share-what" onClick={() => tellApp({ type: 'share-repair' })}>Get {from}</button>}
+        <button type="button" className={`${from ? '' : 'primary '}share-what`} onClick={() => tellApp({ type: 'icloud', part: 'backups' })}>Restore a backup</button>
+        <div className="share-why"><Tuck q="What happened">{from
+          ? `Your earlier backups are safe. Until this is fixed, this ${deviceWord()} won't back up or share, so the problem can't spread. Getting ${from} keeps everyone's changes, and anything added here is made again on top. Restoring an older backup instead would lose what was added since it was made, here and on your other devices.`
+          : `Your earlier backups are safe. Until this is fixed, this ${deviceWord()} won't back up or share, so the problem can't spread. Restoring the newest backup brings back everything up to when it was made. Anything added since that backup will need entering again.`}</Tuck></div>
+      </div>
+    );
+  }
+  if (s?.state === 'update') {
+    return (
+      <div className="view-only-note share-note share-update">
+        <span><b>Update Ledger on this {deviceWord()} to keep sharing</b></span>
+        {update && <a className="share-what" href={update.href}>{update.label}</a>}
+        <div className="share-why"><Tuck q="Why">Ledger on {s.by || 'another of your devices'} is newer. Until this {deviceWord()} is updated, it can't take in changes. Nothing you add here is lost; it goes through after the update.</Tuck></div>
+      </div>
+    );
+  }
+  // This device is a version behind another that shares the Ledger, but still syncs: one quiet line, put away per
+  // pairing of versions. Another device behind is only mentioned when it truly can't sync (the main builder: a
+  // line about someone else's phone that changes nothing is noise).
+  if (s?.state === 'ok' && s.peers) {
+    const p = s.peers, ahead = p.ahead?.[0], stuck = (p.behind || []).find((b) => (b.data ?? 1) < p.data);
+    const key = ahead ? `a:${ahead.device}:${ahead.version}:${p.here}` : stuck ? `s:${stuck.device}:${stuck.version}:${p.here}` : '';
+    let hidden = false; try { hidden = !!key && localStorage.getItem('ledger-peer-note') === key; } catch { /* shown */ }
+    if (key && !hidden) {
+      const line = ahead ? `${ahead.device} has a newer Ledger. Update this ${deviceWord()} when you can.` : `${stuck!.device} can't sync until Ledger is updated on it.`;
+      const hide = () => { try { localStorage.setItem('ledger-peer-note', key); } catch { /* fine */ } setS({ ...s, peers: null }); };
+      return (
+        <div className={`view-only-note share-note${ahead ? '' : ' share-update'}`}>
+          <span>{line}</span>
+          <button type="button" className="view-only-refresh" aria-label="Hide this note" title="Hide" onClick={hide}>×</button>
+        </div>
+      );
+    }
   }
   if (!s || s.state === 'ok' || s.state === 'dropped') return null;
   const at = s.at ? new Date(s.at) : null;
@@ -940,7 +1044,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
     if (bank && bank.connected && !bank.attention) { try { localStorage.removeItem('ledger-bank-attention'); } catch { /* private window */ } }
   }, [bank]);
   const { data: stubs } = useData<{ remind?: StubNeed }>('/api/paystub');
-  const { data: stmts } = useData<{ due?: { id: number; name: string; expected: string }[] }>('/api/statements/remind');
+  const { data: stmts } = useData<{ due?: StmtDue[] }>('/api/statements/remind');
   // Logos Claude has found for merchants; set before the pages draw so every row can use them.
   const { data: foundLogos, reload: reloadLogos } = useData<{ found: Record<string, string>; chosen: Record<string, string> }>('/api/logos/found');
   if (foundLogos) setFoundLogos(foundLogos);
@@ -1137,6 +1241,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
       <GuideHost />
       <SearchAll />
       <PayAsk />
+      <HeldAmount />
       <Tour />
 
       {cfoEver && (

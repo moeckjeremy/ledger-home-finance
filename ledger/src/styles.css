@@ -234,6 +234,7 @@ button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .advice { margin: 14px 0 10px; padding: 12px 14px; border-radius: var(--r-m); background: var(--hover); }
 .advice p { margin: 0 0 8px; }
 .advice p:last-child { margin: 0; }
+.advice.advice-warn { border-left: 3px solid var(--warn); }
 .debt { border-top: 1px solid var(--line); padding: 12px 0; }
 .group-head + .debt { border-top: 0; }
 .debt-main { display: flex; align-items: center; gap: var(--s-3); }
@@ -1309,9 +1310,11 @@ a.button-link:hover { border-color: var(--accent); }
 .cfo-seal .ring { fill: var(--ink); font-family: var(--font, system-ui), system-ui, sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
 .cfo-seal .mid { fill: var(--ink); font-family: var(--display); font-size: 19px; font-weight: 700; letter-spacing: 0.02em; }
 .cfo-button { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); margin: 14px auto 0; padding: 8px 14px 10px; border-radius: var(--r-l); color: var(--ink2); text-decoration: none; font-family: var(--display); font-size: var(--t-head); transition: background 0.2s, transform 0.2s; }
-.cfo-button:hover, .cfo-button.on { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
-.cfo-button:hover .cfo-seal { transform: rotate(-8deg) scale(1.04); }
-.cfo-button .cfo-seal { width: 108px; height: 108px; flex: none; transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+/* No box behind it on hover or while the panel is open: only the seal turns a little, and stays turned while the panel is open (the owner, 2026-12-05). */
+.cfo-button:hover, .cfo-button.on { color: var(--ink); }
+.cfo-button:hover .cfo-seal, .cfo-button.on .cfo-seal { transform: rotate(-8deg); }
+.cfo-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cfo-button .cfo-seal { width: 108px; height: 108px; flex: none; transition: transform 0.25s ease; }
 .cfo { max-width: 760px; display: flex; flex-direction: column; gap: var(--s-4); }
 .cfo-intro { text-align: center; padding: 28px 22px; }
 .cfo-intro h2 { font-family: var(--display); font-size: var(--t-title); margin: 12px 0 4px; }
@@ -1353,7 +1356,7 @@ a.button-link:hover { border-color: var(--accent); }
 .cfo-ask button { min-height: 46px; padding: 0 20px; border-radius: var(--r-l); }
 .cfo-foot { color: var(--ink3); font-size: var(--t-fine); margin: 0; }
 @media (max-width: 760px) { .cfo-turn { max-width: 94%; } .cfo-ask { bottom: 84px; } }
-@media (prefers-reduced-motion: reduce) { .cfo-dots i { animation: none; opacity: 0.6; } .cfo-button:hover .cfo-seal { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cfo-dots i { animation: none; opacity: 0.6; } .cfo-button:hover .cfo-seal, .cfo-button.on .cfo-seal { transform: none; transition: none; } }
 
 /* Ledger's own category icons: a line drawing on a tile tinted with the category's color. */
 .emoji.glyph { background: color-mix(in srgb, var(--tint) 20%, transparent); color: color-mix(in srgb, var(--tint) 72%, var(--ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 38%, transparent); }
@@ -2673,6 +2676,7 @@ small button.link, .sub button.link { color: var(--ink2); }
 .over-how:empty { display: none; }
 /* Notices that aren't errors: the plain card with a colored left edge, not a tinted fill. */
 .bank-attention { border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--panel); }
+.bank-attention .bank-said { flex-basis: 100%; margin: 0; font-size: var(--t-fine); color: var(--ink2); }
 .bank-attention.news-notice { border-left-color: var(--accent); }
 html[data-season] .bank-attention { background: color-mix(in srgb, var(--panel) 82%, transparent); }
 /* Setup guide: Back and Continue stay at the foot of the window, in the same place on every step. */
@@ -3494,3 +3498,43 @@ html:not([data-season]) .main .cfo-ask { padding-top: 12px; background: linear-g
 .siri-list .siri-row small { color: var(--ink2); font-size: var(--t-fine); }
 .ai-box[data-go="phone-siri"] { margin-bottom: 14px; }
 .siri-needs { display: grid; gap: 6px; }
+
+/* Inside the iPhone app the page can't see the keyboard (the web view is resized, its visible area never shrinks), so
+   the app says when it is up (`app-keyboard`, LedgerScreen.swift) and the Menu pill and the + step aside meanwhile. */
+@media (max-width: 760px) { html.app-keyboard .pmenu-btn, html.app-keyboard .fab-wrap { visibility: hidden; } }
+/* "Add the amount" (src/HeldAmount.tsx). */
+.held-amount .held-what { margin: 0 0 var(--s-3); }
+.held-amount .held-match { margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.held-amount .held-match p { margin: 0 0 var(--s-2); }
+.held-amount .held-choices { display: flex; flex-direction: column; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.held-amount .held-choices button { width: 100%; height: auto; min-height: 44px; padding-top: var(--s-2); padding-bottom: var(--s-2); text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.held-amount .held-choices button small { color: var(--ink2); font-weight: 400; }
+.held-amount .held-quiet { margin: var(--s-4) 0 0; }
+.app-taps .tap-known { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.app-taps .tap-known p { margin: 0 0 var(--s-2); }
+/* "Still to upload" in the statement pop-up (src/pages/Statements.tsx). */
+.still-upload { margin: var(--s-3) 0 var(--s-4); }
+.still-upload .still-row { gap: var(--s-3); align-items: center; padding: 6px 0; }
+.still-upload .still-row .sub { margin: 0; white-space: nowrap; }
+
+/* "Still to upload": the whole row opens "Type it in" (2026-12-05). */
+.still-upload button.still-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--s-3); width: 100%; padding: 10px 2px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.still-upload button.still-row:hover .still-type, .still-upload button.still-row.open .still-type { color: var(--ink); }
+.still-upload button.still-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-s); }
+.still-upload .still-row .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.still-upload .still-name { overflow-wrap: anywhere; }
+.still-upload .still-type { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-size: var(--t-body); white-space: nowrap; flex: none; }
+.still-upload .type-stmt { padding: var(--s-3) 0 var(--s-4); border-bottom: 1px solid var(--line); display: grid; gap: var(--s-3); }
+html[data-season] .still-upload button.still-row { background: none !important; border: 0 !important; border-bottom: 1px solid var(--line) !important; border-radius: 0 !important; box-shadow: none !important; backdrop-filter: none !important; }
+.statement-reader:has(.type-stmt) .pick-statements { display: none; }
+.still-upload .type-stmt-head { font-size: var(--t-head); }
+.statement-reader label.quiet-cam { background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-weight: 500; }
+.statement-reader label.quiet-cam:hover { background: var(--hover); }
+.drop-hint.over-stmt { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.share-note.share-update { border-left: 3px solid var(--warn); }
+/* The sharing notes can run to a sentence: let them wrap inside the screen, as a rounded box, not a pill. */
+.view-only-note.share-note { white-space: normal; max-width: 100%; box-sizing: border-box; border-radius: var(--r-m); padding: 6px 6px 6px 12px; flex-wrap: wrap; }
+.view-only-note.share-note > span { flex: 1 1 12em; min-width: 0; }
+.view-only-note.share-note .share-what, .view-only-note.share-note .view-only-refresh { flex: none; white-space: nowrap; }
+.share-note .share-why { flex-basis: 100%; }
+.share-note .share-why .tuck { margin: 0; }

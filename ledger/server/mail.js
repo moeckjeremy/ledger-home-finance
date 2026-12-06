@@ -11,7 +11,6 @@ import { db, getSetting, setSetting } from './db.js';
 import { periodOf } from './period.js';
 import { outlook } from './cashflow.js';
 import { stubReminderText } from './paystub.js';
-import { statementReminderText } from './statementremind.js';
 
 const DAY = 86400000;
 const round = (n) => Math.round(n * 100) / 100;
@@ -267,15 +266,16 @@ ${foot ? `<tr><td align="center" style="padding:8px 0 0 0;font-family:${FONT};fo
 /** Turns a mail server's complaint into something that says what to do. */
 function readable(e) {
   if (e.code === 'EAUTH' || e.responseCode === 535) return "Gmail didn't accept that address and app password. Check both; an app password is 16 letters and isn't your normal Gmail password.";
-  if (['ESOCKET', 'ECONNECTION', 'ETIMEDOUT', 'EDNS', 'ECONNREFUSED'].includes(e.code)) return "Couldn't reach Gmail's mail server. Check the NAS's internet connection and try again.";
+  if (['ESOCKET', 'ECONNECTION', 'ETIMEDOUT', 'EDNS', 'ECONNREFUSED'].includes(e.code)) return "Couldn't reach Gmail's mail server. Check your internet connection, then try again.";
   return `The email couldn't be sent: ${String(e.message || e).slice(0, 200)}`;
 }
 
 // The pay stub reminder rides along with the summary email, but only about once a month: said every
 // morning it would be a nag. Setting `stub_mail_last` holds the day it last went out.
 const STUB_EVERY_DAYS = 30;
-// The reminder card's text: the pay stub line and, when statements are due, the statements line.
-const reminderText = () => [stubReminderText(), statementReminderText()].filter(Boolean).join(' ');
+// The reminder card's text: the pay stub line. Statement reminders are not emailed (the owner, 2026-12-05: "Users
+// shouldn't be getting emails unless they opt into emails, we don't want to spam them"): they stay in the app.
+const reminderText = () => stubReminderText();
 function stubNote() {
   const text = reminderText();
   if (!text) return '';
