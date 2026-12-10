@@ -43,13 +43,14 @@ document.addEventListener('click', (e) => {
 });
 
 // The Mac and iPad apps' menus and keyboard shortcuts come in through this one door
-// (`window.ledgerGo('budgets')`, 'add', 'deposit', 'transfer', 'scan', 'cfo'), so the apps never need
+// (`window.ledgerGo('budgets')`, 'add', 'deposit', 'transfer', 'scan', 'cfo', 'miles'), so the apps never need
 // to know how the pages are wired.
 (window as any).ledgerGo = (what: string) => {
   const to = String(what || '').replace(/[^a-z]/g, '');
   if (!to) return;
   if (to === 'cfo') { dispatchEvent(new Event('ledger-cfo')); return; }
   if (to === 'search') { dispatchEvent(new Event('ledger-search')); return; }
+  if (to === 'miles') { dispatchEvent(new Event('ledger-miles')); return; }
   if (['add', 'deposit', 'scan', 'transfer'].includes(to)) {
     if (location.hash.slice(1).split('/')[0] === 'transactions') dispatchEvent(new CustomEvent('ledger-add', { detail: to }));
     else setPage(`#transactions/${to}`);

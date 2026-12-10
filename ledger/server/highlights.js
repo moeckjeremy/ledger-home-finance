@@ -30,7 +30,7 @@
 import { db, getSetting, setSetting, iso } from './db.js';
 import { demoMode } from './demo.js';
 import { apiKey } from './recap.js';
-import { viaHa } from './haai.js';
+import { viaPlain } from './plainai.js';
 
 /** The Monday that begins the week a date falls in, by the copy's own clock. */
 function monday(d = new Date()) {
@@ -43,7 +43,7 @@ const on = (key) => getSetting(key) === '1';
 const taxes = () => getSetting('taxes_off') !== '1';
 const children = () => { let more = 0; try { more = (JSON.parse(getSetting('tax_more') || '{}').dependents || []).length; } catch { /* none listed */ } return Math.max(Number(getSetting('kids', '0')) || 0, more); };
 const twoAdults = () => ['joint', 'separate'].includes(getSetting('filing_status', 'joint')) && !!getSetting('spouse_name');
-const aiOn = () => apiKey() !== '' || viaHa();
+const aiOn = () => apiKey() !== '' || viaPlain();
 const sideWork = () => /self|freelanc|tutor|contract|gig|side|driv|uber|lyft|doordash|etsy|consult|babysit|lessons/i.test(`${getSetting('work_you')} ${getSetting('work_spouse')}`);
 
 // In the order they are first offered: getting the basics in, then what the household's own answers point
@@ -85,6 +85,14 @@ const FEATURES = [
     go: { page: 'reports', at: '[data-go="flow"]' }, when: () => count('SELECT COUNT(*) n FROM transactions') > 30 },
   { id: 'plan-try', title: 'Try a different payoff plan', text: 'On the Debt page, see smallest balance first beside highest rate first, and what an extra payment each month would do.',
     go: { page: 'debt', fold: 'debt-try', at: '[data-go="plan-try"]' }, when: () => count("SELECT COUNT(*) n FROM accounts WHERE type IN ('credit', 'auto', 'loan') AND balance < 0 AND apr IS NOT NULL AND min_payment > 0 AND COALESCE(paid_full, 0) = 0") >= 2 },
+  { id: 'set-aside', title: 'Set aside, checked against the bank', text: 'Your sinking funds (carry-over budgets and goals tied to checking) now sit next to what\'s really in checking, so you can see what\'s free to use.',
+    go: { page: 'budgets', at: '[data-go="set-aside"], .tiles' },
+    when: () => count("SELECT COUNT(*) n FROM accounts WHERE type = 'checking' AND COALESCE(off_budget, 0) = 0") > 0
+      && (count("SELECT COUNT(*) n FROM categories WHERE kind = 'expense' AND rollover = 1") > 0 || count("SELECT COUNT(*) n FROM goals g JOIN accounts a ON a.id = g.account_id WHERE a.type = 'checking' AND COALESCE(a.off_budget, 0) = 0") > 0) },
+  { id: 'by-paycheck', title: 'Plan by paycheck', text: 'At the top of the Budgets page, switch to By paycheck to see which bills each coming paycheck covers and what\'s left after them.',
+    go: { page: 'budgets', at: '[data-go="by-paycheck"]' }, when: () => count('SELECT COUNT(*) n FROM pay_schedules') > 0 },
+  { id: 'gig-report', title: 'An expense report for your side gig', text: 'On the Taxes page, Expense report makes a PDF of a gig\'s claimed purchases, its miles and the receipt pictures, for the year you choose.',
+    go: { page: 'taxes', fold: 'tax-gig-report', at: '[data-go="gig-report"]' }, when: () => count("SELECT COUNT(*) n FROM transactions WHERE deduct_pct > 0 AND deduct_kind = 'vipkid'") >= 3 },
   { id: 'plan-ahead', title: 'Plan next month\'s budget early', text: 'At the top of the Budgets page you can open the coming month and set its amounts now. They start on the 1st.',
     go: { page: 'budgets', at: '[data-go="plan-ahead"]' }, when: () => (Number(one("SELECT COALESCE(SUM(budget), 0) n FROM categories WHERE kind = 'expense'")?.n) || 0) > 0 && new Date().getDate() >= 18 },
 ];

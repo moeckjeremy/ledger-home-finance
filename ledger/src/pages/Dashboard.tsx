@@ -477,6 +477,9 @@ function Outlook({ o, reload, plain = false, lead, chips }: { o: any; reload: ()
   const lowBal = lowAt ? Math.min(lowAt.balance, pay ? o.beforePayday : o.lowest.balance) : (pay ? o.beforePayday : o.lowest.balance);
   const lowDay = lowAt ? dayShort(lowAt.date) : '';
   const span = pay ? 'through payday' : 'for the weeks ahead';
+  // What the carry-over budgets and goals linked to checking hold (server/setaside.js): said in "What this figure counts"
+  // only when it is part of the figure. It stays counted; there is no switch to leave it out (the designer, 2026-12-09).
+  const aside = pay && o.setAside > 0.005 && o.beforePayday >= o.setAside ? o.setAside : 0;
   const status: [string, string] = lowBal < 0 ? ['bad', `Below zero${lowDay ? ` on ${lowDay}` : ''}`]
     : lowBal < lowLine ? ['warn', `Tight${lowDay ? ` on ${lowDay}` : ''}: lowest ${dollars(lowBal)}`]
     : ['good', `All clear ${span}`];
@@ -514,14 +517,16 @@ function Outlook({ o, reload, plain = false, lead, chips }: { o: any; reload: ()
           <small><a href="#transactions">See how this is worked out</a></small>
         </div>
       </div>}
-      {pay && (!lead || o.estimatedIncomeBeforePayday > 0 || o.taxHold?.active) && (() => {
+      {pay && (!lead || o.estimatedIncomeBeforePayday > 0 || o.taxHold?.active || aside > 0 || o.paidEarly > 0) && (() => {
         const words = <>
           What should be left in checking once the bills below come out{o.estimatedIncomeBeforePayday > 0 ? `, counting about ${money(o.estimatedIncomeBeforePayday)} expected from ${gig.name}` : ''}.
           {o.taxHold?.active && <> {gig.name} pay isn't counted: you move it to {o.taxHold.account} until that holds {money(o.taxHold.target)} for taxes (now {money(o.taxHold.saved)}).</>}
           {o.typicalSpendPerDay > 0 && o.daysToPayday > 0 && (
             <> Your usual day-to-day spending of about {money(o.typicalSpendPerDay)} a day would leave roughly{' '}
               <b className={tone(o.afterTypicalSpending)}>{o.afterTypicalSpending < 0 ? '-' : ''}{money(Math.abs(o.afterTypicalSpending))}</b>.</>
-          )}</>;
+          )}
+          {aside > 0 && <> {money(aside)} of this is set aside; it's still counted as yours to spend.</>}
+          {o.paidEarly > 0 && <> {o.paidEarly === 1 ? "1 bill is already paid, so it isn't" : `${o.paidEarly} bills are already paid, so they aren't`} taken out again; Recurring shows which payment counted.</>}</>;
         return lead ? <Tuck q="What this figure counts"><p className="sub" style={{ margin: 0 }}>{words}</p></Tuck> : <p className="sub first">{words}</p>;
       })()}
       {o.events.length === 0 && <p className="sub first">Nothing scheduled in the next three weeks.</p>}
@@ -574,7 +579,7 @@ function Recap({ month }: { month: string }) {
       )}
       {r && (
         <small>
-          {r.source === 'claude' ? 'Written by Claude' : r.source === 'ha' ? (r.by === 'Claude' ? 'Written by Claude, through Home Assistant' : "Written by your Home Assistant's AI") : 'Automatic summary'} · {new Date(r.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {r.source === 'claude' ? 'Written by Claude' : r.source === 'ha' ? (r.by === 'Claude' ? 'Written by Claude, through Home Assistant' : "Written by your Home Assistant's AI") : r.source === 'other' ? `Written by ${r.by || 'your AI'}` : 'Automatic summary'} · {new Date(r.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
           {r.error ? <> · <span className="bad">{r.error}</span></> : null}
           {!r.hasKey ? <> · <a href="#connections" onClick={jump(GO.ai)}>Turn on AI</a> for a recap written by Claude</> : null}
         </small>

@@ -19,7 +19,9 @@ import { db, forgetSettings } from './db.js';
 export const viewOnly = () => process.env.LEDGER_VIEW_ONLY === '1' && process.env.HOST === '127.0.0.1' && (process.env.LEDGER_LOCAL_SECRET || '').length >= 32;
 export const viewOnlyInfo = () => (viewOnly() ? { from: String(process.env.LEDGER_VIEW_FROM || '').slice(0, 60), at: Number(process.env.LEDGER_VIEW_AT) || 0 } : undefined);
 
-const GONE = ['simplefin_access', 'anthropic_api_key', 'mail_password', 'logodev_key', 'rentcast_key', 'vk_password', 'vk_user', 'vk_server',
+// ai_other_url too (2026-12-09, the main builder's review): an own model's address is a computer on the household's
+// network, left out of a whole-Ledger file made without its connections (server/wholeledger.js) for the same reason.
+const GONE = ['simplefin_access', 'anthropic_api_key', 'ai_other_key', 'ai_other_url', 'mail_password', 'logodev_key', 'rentcast_key', 'vk_password', 'vk_user', 'vk_server',
   'github_token', 'fly_token', 'cf_token', 'join_key', 'password_hash', 'reset_hash'];
 const OFF = ['mail_on', 'alerts_on', 'logo_finder', 'prices_on', 'update_check', 'ai_via'];
 

@@ -37,7 +37,8 @@ const STAYS = ['password_hash', 'reset_hash', 'reset_until', 'passkey_origins', 
   'access_team', 'access_aud', 'access_emails', 'access_login', 'ai_host_off',
   'cf_token', 'cf_config', 'join_url', 'join_key', 'join_notified', 'github_repo', 'github_token', 'fly_app', 'fly_org', 'fly_token', 'fly_checked', 'fly_error'];
 // In a file only when asked for.
-const CONNECTIONS = ['simplefin_access', 'anthropic_api_key', 'mail_password', 'logodev_key', 'rentcast_key', 'vk_password', 'gig_ics'];
+// ai_other_url too (2026-12-08): an own model's address means a computer on this household's network, not the next one's.
+const CONNECTIONS = ['simplefin_access', 'anthropic_api_key', 'ai_other_key', 'ai_other_url', 'mail_password', 'logodev_key', 'rentcast_key', 'vk_password', 'gig_ics'];
 const MARKS = ['export_at', 'export_copy', 'export_connections'];
 
 const inApp = () => !DatabaseSync || (process.env.HOST === '127.0.0.1' && (process.env.LEDGER_LOCAL_SECRET || '').length >= 32);

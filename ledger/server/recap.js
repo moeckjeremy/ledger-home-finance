@@ -13,7 +13,7 @@ import { periodOf, periodBounds, startDay, periodNote } from './period.js';
 import { outlook } from './cashflow.js';
 import { status as vipkidStatus } from './vipkid.js';
 import { gig } from './gig.js';
-import { viaHa, haAsk, aiName } from './haai.js';
+import { viaPlain, plainVia, plainAsk, aiName } from './plainai.js';
 import { hideNames, mask, unmask } from './hidenames.js';
 import { activeKey, familyCopy, forcedModel, modelFor, noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
 
@@ -221,11 +221,11 @@ async function writeWithClaude(facts) {
 const inFlight = new Map();
 async function recap(month, deps, force) {
   const facts = buildFacts(month, deps);
-  // Home Assistant's own AI, where the household chose it; otherwise Claude by key; otherwise fixed sentences.
-  const useHa = viaHa();
+  // Home Assistant's AI or another the household chose (server/plainai.js); otherwise Claude by key; otherwise fixed sentences.
+  const useHa = viaPlain();
   const useClaude = !useHa && apiKey() !== '';
   // The leading number changes whenever the recap's ingredients do, so old cached text isn't reused.
-  const key = `2|${facts.month}|${facts.is_current_month ? facts.today : 'final'}|${useHa ? 'ha' : useClaude ? model() : 'rules'}${currency() === 'USD' ? '' : `|${currency()}`}${startDay() === 1 ? '' : `|d${startDay()}`}${hideNames() ? '|hidden' : ''}`;   // a recap written in another currency is not reused (dollar households keep their cached one)
+  const key = `2|${facts.month}|${facts.is_current_month ? facts.today : 'final'}|${useHa ? `${plainVia()}:${getSetting('ai_other_model')}` : useClaude ? model() : 'rules'}${currency() === 'USD' ? '' : `|${currency()}`}${startDay() === 1 ? '' : `|d${startDay()}`}${hideNames() ? '|hidden' : ''}`;   // a recap written in another currency is not reused (dollar households keep their cached one)
   let cache = {};
   try { cache = JSON.parse(getSetting('recap_cache', '{}')); } catch { /* start fresh */ }
   if (!force && cache[key]) return cache[key];
@@ -234,10 +234,12 @@ async function recap(month, deps, force) {
     let result;
     if (useHa) {
       try {
-        const text = await haAsk('the dashboard recap', `${SYSTEM()}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}\n\nToday's figures:\n${mask(JSON.stringify(facts, null, 1))}`, 'recap', "this month's totals by category, bills due soon, the five largest purchases, and your debt and checking figures");
-        result = { text: unmask(text), source: 'ha', by: aiName(), at: Date.now() };
+        const text = await plainAsk('the dashboard recap', `${SYSTEM()}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}\n\nToday's figures:\n${mask(JSON.stringify(facts, null, 1))}`, 'recap', "this month's totals by category, bills due soon, the five largest purchases, and your debt and checking figures");
+        result = { text: unmask(text), source: plainVia(), by: aiName(), at: Date.now() };
       } catch (e) {
-        result = { text: writeFromRules(facts), source: 'automatic', error: e.message, at: Date.now() };
+        // Kept without the service's own words (2026-12-08, the security review): some repeat part of a key, and
+        // this cache is shown on the dashboard and goes into backups. Settings' check still shows them.
+        result = { text: writeFromRules(facts), source: 'automatic', error: String(e.message).replace(/ It said: ".*$/s, ''), at: Date.now() };
       }
     } else if (useClaude) {
       try {
@@ -259,9 +261,9 @@ async function recap(month, deps, force) {
 }
 
 export function installRecap(app, deps) {
-  const settings = () => ({ viaHa: viaHa(), aiName: aiName(), hasKey: apiKey() !== '', model: model(), models: MODELS, limitNote: limitMessage(), modelFixed: familyCopy() });
+  const settings = () => ({ viaHa: viaPlain(), via: plainVia(), aiName: aiName(), hasKey: apiKey() !== '', model: model(), models: MODELS, limitNote: limitMessage(), modelFixed: familyCopy() });
   // The review count is read fresh each time, so it drops as you categorize.
-  const reply = async (req, force) => ({ ...(await recap(req.query.month, deps, force)), hasKey: apiKey() !== '' || viaHa(), review: reviewFor(req.query.month) });
+  const reply = async (req, force) => ({ ...(await recap(req.query.month, deps, force)), hasKey: apiKey() !== '' || viaPlain(), review: reviewFor(req.query.month) });
   app.get('/api/recap', async (req, res) => res.json(await reply(req, false)));
   app.post('/api/recap/refresh', async (req, res) => res.json(await reply(req, true)));
   app.get('/api/recap/settings', (_req, res) => res.json(settings()));

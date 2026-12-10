@@ -23,7 +23,7 @@ your finances stay on a machine you own.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/readme/budgets.jpg" alt="The Budgets page, with suggestions for covering a category that has gone over"></td>
+    <td width="50%"><img src="docs/readme/budgets.jpg" alt="The Budgets page: each category's spending against its budget"></td>
     <td width="50%"><img src="docs/readme/debt.jpg" alt="The Debt page, with a payoff plan and a debt-free date"></td>
   </tr>
   <tr>
@@ -42,13 +42,13 @@ your finances stay on a machine you own.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/readme/team-school.jpg" alt="The dashboard in a high school's colors, with its logo in the side menu and its name across the top"></td>
-    <td width="33%"><img src="docs/readme/team-notre-dame.jpg" alt="The dashboard in Notre Dame's navy and gold"></td>
-    <td width="33%"><img src="docs/readme/team-lakers.jpg" alt="The dashboard in the Los Angeles Lakers' purple and gold"></td>
+    <td width="33%"><img src="docs/readme/team-school.jpg" alt="The dashboard in a made-up school's green and gold, with its logo in the side menu and its name across the top"></td>
+    <td width="33%"><img src="docs/readme/team-harbor.jpg" alt="The dashboard in a made-up college team's navy and gold"></td>
+    <td width="33%"><img src="docs/readme/team-gales.jpg" alt="The dashboard in a made-up professional team's purple and gold"></td>
   </tr>
   <tr>
-    <td align="center"><sub>A local high school, read from its website</sub></td>
-    <td align="center"><sub>A college team, found by name</sub></td>
+    <td align="center"><sub>A school</sub></td>
+    <td align="center"><sub>A college team</sub></td>
     <td align="center"><sub>A professional team</sub></td>
   </tr>
 </table>
@@ -58,10 +58,10 @@ your finances stay on a machine you own.
   &nbsp;
   <img src="docs/readme/team-phone-menu.jpg" width="210" alt="The phone's menu open, with the team's logo faintly behind it">
   &nbsp;
-  <img src="docs/readme/team-phone-lakers.jpg" width="210" alt="The dashboard on a phone in a professional team's colors">
+  <img src="docs/readme/team-phone-gales.jpg" width="210" alt="The dashboard on a phone in a professional team's colors">
 </p>
 
-<p align="center"><sub><b>Team Themes:</b> dress Ledger in your team's colors and logo. Find a college or professional team by name, give a school's website, or upload a logo. On a phone the logo becomes the add button and sits behind the menu.</sub></p>
+<p align="center"><sub><b>Team Themes:</b> dress Ledger in your team's colors and logo. Find a college or professional team by name, give a school's website, or upload a logo. On a phone the logo becomes the add button and sits behind the menu. The teams shown are made up.</sub></p>
 
 <p align="center"><img src="docs/readme/phone.jpg" width="250" alt="Ledger on a phone"><br><sub>On a phone, added to the home screen</sub></p>
 
@@ -97,7 +97,7 @@ what goes into it:
   the year, with pay stubs month by month, purchases that might be deductible, and a pack to hand to
   a tax preparer. **An estimate, not tax advice.**
 - **Savings goals, investments** (balances, and prices if you switch them on), **statement checks**.
-- **Ask your CFO** and other optional AI features, run on your own Anthropic API key, or, inside Home Assistant, on the AI you already have set up there (the basics; Claude by key does the most).
+- **Ask your CFO** and other optional AI features, on the AI you choose: Claude with your own Anthropic API key (it does the most); Grok, ChatGPT, Gemini, Mistral or OpenRouter with your own key; a model on your own computer; or, in Home Assistant, the AI you already use there. The badge reads Claude Financial Officer with Claude and Chief Financial Officer with any other AI.
 - Works on a phone and can be added to its home screen.
 
 ## Running it
@@ -215,8 +215,8 @@ Nothing, unless you switch it on:
 
 - **Bank connection**: Ledger asks SimpleFIN Bridge (a separate paid service you sign up for) for
   your balances and transactions. Your bank password never reaches Ledger.
-- **AI features**: what each one sends to Anthropic is described in the app (About, and Settings,
-  "What has been sent to Claude"). Off until you add a key.
+- **AI features**: what each one sends, and to which AI, is described in the app (About, and Settings,
+  "AI and logos", "What has been sent"). Off until you choose an AI.
 - **A booking calendar**, if you connect one for a side gig paid by the session: Ledger fetches that calendar's iCal address every few hours. Nothing is sent to it.
 - **Logos**: to show a shop's logo, Ledger asks an icon service (Google's, then DuckDuckGo's) for the icon of that shop's website, once per shop. This happens with or without an AI key, and can be switched off in Settings, "AI and logos"; shops then show as a letter. If you paste a free [Logo.dev](https://logo.dev) key of your own under "Sharper logos" there, Ledger asks Logo.dev first, sending the same website name and your key, and shows proper company logos. The app ships with no key. If someone picks a sports team as the look (Settings, Appearance, "Team Theme"), Ledger finds it in a list of college and professional teams that the server downloads about once a week from ESPN's public team lists, and loads the chosen logo from that site's picture server (a team the list lacks is looked up at TheSportsDB; a team's own website can be given instead, which the server reads once for its name, logo and colors; a logo can also simply be uploaded). The logo is kept in that person's browser. The app ships with no team's logo or colors.
 - **Investment prices**: ticker symbols only, off until switched on.

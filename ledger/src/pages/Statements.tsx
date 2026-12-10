@@ -1,7 +1,7 @@
 import { Hint } from '../GoLinks';
 import { GO, jump } from '../go';
 import { useEffect, useRef, useState } from 'react';
-import { api, cents, useData } from '../lib';
+import { api, cents, currencySymbol, useData } from '../lib';
 import { Modal, shrinkPicture, Few, Tuck, Logo } from '../ui';
 
 // Reading statements (server/statements.js): choose several PDF statements, or photos of them, at once.
@@ -40,7 +40,7 @@ function TypeItIn({ d, onDone, onCancel }: { d: Due; onDone: (date: string, repl
   };
   const box = (k: keyof typeof f, label: string, opt?: boolean) => (
     <label className="field"><span>{opt ? `${label} (optional)` : label}</span>
-      <input type={k === 'date' ? 'date' : 'text'} inputMode={k === 'date' ? undefined : 'decimal'} value={f[k]} placeholder={k === 'date' ? '' : '$0.00'} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
+      <input type={k === 'date' ? 'date' : 'text'} inputMode={k === 'date' ? undefined : 'decimal'} value={f[k]} placeholder={k === 'date' ? '' : `${currencySymbol()}0.00`} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
   );
   return (
     <form className="type-stmt" onSubmit={save}>

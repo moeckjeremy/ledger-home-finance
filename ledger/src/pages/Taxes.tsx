@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, cents, money, pct, useData } from '../lib';
 import { NumField, Skeleton, Fold, Modal, openFold, Tuck, sure } from '../ui';
 import { FederalParts, TaxMore, TaxPack, WhereToFind } from './TaxMore';
+import { GigReport } from './GigReport';
 import { TaxHints } from './TaxHints';
 
 /**
@@ -787,6 +788,9 @@ export default function Taxes() {
       <Fold id="tax-deductions" title="Deductions" note={`${money(Object.values(t.deductionTotals as Record<string, number>).reduce((x, y) => x + y, 0))} claimed or entered for ${t.year}`}>
       <Deductions t={t} reload={reload} />
       </Fold>
+      {gigOn && <Fold id="tax-gig-report" go="gig-report-fold" title="Expense report" note={`${t.gigs.length > 1 ? 'Each side gig\'s' : `${t.gig.name}'s`} purchases, miles and receipts, as a PDF`}>
+      <GigReport onChange={reload} />
+      </Fold>}
       {gigOn && <Fold id="tax-savings" title="Tax savings" note="What's put aside against the bill"><section className="card">
           <div className="card-head"><h2>Tax savings</h2></div>
           <div className="row">

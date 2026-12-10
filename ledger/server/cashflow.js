@@ -350,8 +350,24 @@ function outlookNow(opts = {}) {
   };
 }
 
+// What is set aside in checking (server/setaside.js, which reads this file, so it is handed over from server/index.js).
+// Only the total goes with the forecast, for one sentence in "What this figure counts"; the forecast's own figures don't change.
+let setAsideSource = null;
+export const setSetAsideSource = (fn) => { setAsideSource = fn; };
+
 export function installCashflow(app) {
-  app.get('/api/cashflow', (_req, res) => res.json(outlook()));
+  app.get('/api/cashflow', (_req, res) => {
+    let setAside = 0;
+    try { setAside = setAsideSource ? setAsideSource() : 0; } catch { /* the forecast stands without it */ }
+    // Bills Ledger took as already paid, which the forecast no longer takes out (server/recurring.js, latestPayments):
+    // counted in "What this figure counts" so a wrong match can be noticed (the main builder's review, 2026-12-09).
+    let paidEarly = 0;
+    try {
+      // The same bills Recurring marks "Paid …" with "That wasn't it": a match that changed when the bill comes out.
+      paidEarly = getRecurrings().filter((r) => r.paid_by).length;
+    } catch { /* the forecast stands without it */ }
+    res.json({ ...outlook(), setAside, paidEarly });
+  });
   // Type over one row's amount in the outlook, or send no amount to go back to the app's figure.
   app.put('/api/cashflow/amount', (req, res) => {
     const { kind, name, date, amount, to } = req.body || {};

@@ -5,6 +5,7 @@ import { installLocalMark, installLocalReplay } from './localmark.js';
 import { CURRENCIES, currency, validCurrency, validLocale } from './money.js';
 import { installGigPay } from './gigpay.js';
 import { installHaAi } from './haai.js';
+import { installOtherAi } from './otherai.js';
 import { installHaSensors } from './hasensors.js';
 import express from 'express';
 import path from 'node:path';
@@ -24,13 +25,14 @@ import { installRecap } from './recap.js';
 import { installAi } from './ai.js';
 import { installCfo } from './cfo.js';
 import { installMail } from './mail.js';
-import { installTap, installTapEndpoint, setStart } from './tap.js';
+import { installTap, installTapEndpoint, setStart, refreshBalances } from './tap.js';
 import { installGlance, installGlanceEndpoint } from './glance.js';
 import { nameLoanPayments } from './loans.js';
 import { applyNames, installNames } from './names.js';
 import { installScan } from './scan.js';
 import { installPasskeys } from './passkeys.js';
-import { installCashflow, setTaxHoldSource, onceFor } from './cashflow.js';
+import { installCashflow, setTaxHoldSource, setSetAsideSource, onceFor } from './cashflow.js';
+import { installSetAside, setAsideTotal } from './setaside.js';
 import { installVipkid } from './vipkid.js';
 import { gig, extraGigs, installGig } from './gig.js';
 import { installDeposits } from './deposits.js';
@@ -70,6 +72,8 @@ import { installDemoCfo } from './democfo.js';
 import { installHideNames } from './hidenames.js';
 import { installPrices } from './prices.js';
 import { installZero, zeroFor } from './zero.js';
+import { installPaychecks } from './paychecks.js';
+import { installGigReport, gigCosts } from './gigreport.js';
 import { installAllowance } from './allowance.js';
 import { installSetup } from './setup.js';
 import { goals, installGoals, setTaxTarget } from './goals.js';
@@ -164,7 +168,7 @@ const validMonth = (m) => (/^\d{4}-\d{2}$/.test(m || '') ? m : periodOf());
 export const NEEDS_REVIEW = "(c.name = 'Other' OR (c.kind = 'transfer' AND (t.merchant LIKE '%Venmo%' OR t.merchant LIKE '%Cash App%')))";
 
 const TX_SELECT = `
-  SELECT t.id, t.date, t.merchant, t.amount, t.notes, t.category_id, t.account_id, t.manual, t.pending, t.waiting, t.settled_at, t.deduct_pct, t.deduct_kind,
+  SELECT t.id, t.date, t.merchant, t.amount, t.notes, t.category_id, t.account_id, t.manual, t.pending, t.waiting, t.settled_at, t.deduct_pct, t.deduct_kind, t.gig_id, t.cost_kind,
          -- A split purchase (server/splits.js): how many parts it has, and the whole amount the bank charged.
          t.split_of, (SELECT COUNT(*) FROM transactions k WHERE k.split_of = t.id) parts, t.left_out IS NOT NULL left_out, (t.acct_out IS NOT NULL AND t.acct_out != t.category_id) acct_out, a.off_budget acct_off,
          (SELECT 1 FROM receipts r WHERE r.transaction_id = COALESCE(t.split_of, t.id)) receipt,
@@ -476,9 +480,9 @@ app.post('/api/transactions', (req, res) => {
       AND date >= date(?, '-1 day') AND date <= date(?, '+${WAITING_DAYS} days') ORDER BY date LIMIT 1`).get(Number(account_id), signed, date, date);
     if (dup) return res.status(409).json({ error: `The bank already lists a charge for this amount: ${dup.merchant} on ${dup.date}. Nothing was added.`, duplicate: true });
   }
-  const rule = cat.kind === 'expense' && signed < 0 ? db.prepare('SELECT pct, kind FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1').get(name) : null;
-  const r = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting, deduct_pct, deduct_kind) VALUES (?,?,?,?,?,?,1,?,?,?)')
-    .run(Number(account_id), date, name, signed, Number(category_id), String(notes || '').slice(0, 500), waiting, rule?.pct ?? 0, rule?.kind ?? 'vipkid');
+  const rule = cat.kind === 'expense' && signed < 0 ? db.prepare('SELECT pct, kind, gig_id FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1').get(name) : null;
+  const r = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting, deduct_pct, deduct_kind, gig_id) VALUES (?,?,?,?,?,?,1,?,?,?,?)')
+    .run(Number(account_id), date, name, signed, Number(category_id), String(notes || '').slice(0, 500), waiting, rule?.pct ?? 0, rule?.kind ?? 'vipkid', rule?.gig_id ?? null);
   if (cat.kind === 'income' && signed > 0) db.prepare('UPDATE transactions SET income_ok = 1 WHERE id = ?').run(Number(r.lastInsertRowid));
   // The account a purchase was last typed onto, for the whole household: a device that has never added one starts
   // its form there, not on Cash (his wife's first purchases on a shared Ledger landed on Cash, which the forecast
@@ -517,13 +521,15 @@ app.post('/api/transactions/deduct', (req, res) => {
   const pct = Number(req.body?.pct);
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return res.status(400).json({ error: 'Enter a share from 0 to 100.' });
   const kind = req.body?.kind === 'teaching' ? 'teaching' : 'vipkid';
+  // Which side gig it is for (server/gigreport.js): none for the first gig, else an extra gig's id.
+  const gigFor = kind === 'vipkid' && Number(req.body?.gig) > 0 && db.prepare('SELECT 1 FROM extra_gigs WHERE id = ?').get(Number(req.body.gig)) ? Number(req.body.gig) : null;
   let changed = 0;
   if (applyToMerchant) {
-    changed = db.prepare('UPDATE transactions SET deduct_pct = ?, deduct_kind = ? WHERE merchant = ? AND amount < 0').run(pct, kind, applyToMerchant).changes;
-    if (pct > 0) db.prepare('INSERT INTO deduct_rules (merchant, pct, kind) VALUES (?, ?, ?) ON CONFLICT(merchant) DO UPDATE SET pct = excluded.pct, kind = excluded.kind').run(applyToMerchant, pct, kind);
+    changed = db.prepare('UPDATE transactions SET deduct_pct = ?, deduct_kind = ?, gig_id = ? WHERE merchant = ? AND amount < 0').run(pct, kind, gigFor, applyToMerchant).changes;
+    if (pct > 0) db.prepare('INSERT INTO deduct_rules (merchant, pct, kind, gig_id) VALUES (?, ?, ?, ?) ON CONFLICT(merchant) DO UPDATE SET pct = excluded.pct, kind = excluded.kind, gig_id = excluded.gig_id').run(applyToMerchant, pct, kind, gigFor);
     else db.prepare('DELETE FROM deduct_rules WHERE merchant = ?').run(applyToMerchant);
   } else {
-    changed = db.prepare('UPDATE transactions SET deduct_pct = ?, deduct_kind = ? WHERE id = ? AND amount < 0').run(pct, kind, Number(id)).changes;
+    changed = db.prepare('UPDATE transactions SET deduct_pct = ?, deduct_kind = ?, gig_id = ? WHERE id = ? AND amount < 0').run(pct, kind, gigFor, Number(id)).changes;
   }
   res.json({ changed });
 });
@@ -578,6 +584,36 @@ app.get('/api/merchant-count',(req, res) => {
   res.json(db.prepare('SELECT COUNT(*) n FROM transactions WHERE merchant = ?').get(String(req.query.merchant || '')));
 });
 
+// Kinds of account a purchase is never paid from: a value typed by hand, or a loan.
+const NOT_PAID_FROM = ['property', 'insurance', 'auto', 'mortgage', 'loan'];
+/** Moves a typed entry to another account, keeping balances, "waiting for the bank" and "left out of the budget" true. */
+function moveEntry(t, to) {
+  const from = db.prepare('SELECT * FROM accounts WHERE id = ?').get(t.account_id) || {};
+  // An account kept by hand counts typed entries newer than its starting balance (server/tap.js). One older than that
+  // was already in the balance typed then, so it is taken out of that starting balance as it leaves.
+  if (from.manual && from.base_date != null && (from.base_id != null ? t.seq != null && t.seq <= from.base_id : t.date <= from.base_date)) {
+    db.prepare('UPDATE accounts SET base_balance = base_balance - ? WHERE id = ?').run(t.amount, from.id);
+  }
+  // On the new account it is the newest entry, so one kept by hand counts it once from here on.
+  db.exec('UPDATE tx_seq SET n = n + 1');
+  db.prepare('UPDATE transactions SET seq = (SELECT n FROM tx_seq) WHERE id = ?').run(t.id);
+  if (to.manual && to.base_date != null && to.base_id == null && t.date <= to.base_date) {
+    db.prepare('UPDATE accounts SET base_balance = base_balance + ? WHERE id = ?').run(t.amount, to.id);
+  }
+  // Waiting for the bank where the bank will list it, an ordinary entry elsewhere, as when it is typed (POST above).
+  const waiting = to.type !== 'cash' && !to.manual ? 1 : 0;
+  db.prepare('UPDATE transactions SET account_id = ?, waiting = ? WHERE id = ?').run(to.id, waiting, t.id);
+  // Left out of the budget follows the account it is now on (server/offbudget.js).
+  const TRANSFER = "(SELECT id FROM categories WHERE kind = 'transfer' ORDER BY COALESCE(key, name) = 'Transfer' DESC, id LIMIT 1)";
+  if (!from.off_budget && to.off_budget) {
+    db.prepare('UPDATE transactions SET acct_out = category_id WHERE id = ?').run(t.id);
+    db.prepare(`UPDATE transactions SET category_id = ${TRANSFER} WHERE id = ? AND category_id IN (SELECT id FROM categories WHERE kind = 'expense')`).run(t.id);
+  } else if (from.off_budget && !to.off_budget) {
+    db.prepare(`UPDATE transactions SET category_id = acct_out WHERE id = ? AND acct_out IS NOT NULL AND category_id = ${TRANSFER} AND acct_out IN (SELECT id FROM categories)`).run(t.id);
+    db.prepare('UPDATE transactions SET acct_out = NULL WHERE id = ?').run(t.id);
+  }
+}
+
 app.patch('/api/transactions/:id', (req, res) => {
   if (req.body?.notes !== undefined) db.prepare('UPDATE transactions SET notes = ? WHERE id = ?').run(String(req.body.notes ?? '').slice(0, 500), Number(req.params.id));
   // Correcting something you typed in: its name, amount or date. Only entries added by hand, and not
@@ -593,6 +629,22 @@ app.patch('/api/transactions/:id', (req, res) => {
     if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Enter an amount above 0.' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: 'Choose a date.' });
     db.prepare('UPDATE transactions SET merchant = ?, amount = ?, date = ? WHERE id = ?').run(name, round(t.amount < 0 ? -amt : amt), date, t.id);
+  }
+  // Another account: a typed purchase put on the wrong card (his ask, 2026-12-05: "On the edit button, it needs to allow
+  // the ability to edit payment"). It then behaves as if it had been typed there in the first place.
+  if (req.body?.account_id !== undefined) {
+    const t = db.prepare('SELECT * FROM transactions WHERE id = ?').get(Number(req.params.id));
+    if (!t || !t.manual) return res.status(400).json({ error: 'Only purchases you added yourself can be moved. Your bank decides where its own entries go.' });
+    if (t.split_of || db.prepare('SELECT 1 FROM transactions WHERE split_of = ?').get(t.id)) return res.status(400).json({ error: 'Undo the split first, then change it.' });
+    const kind = (id) => db.prepare('SELECT kind FROM categories WHERE id = ?').get(id)?.kind;
+    if (t.pair != null || (kind(t.category_id) === 'transfer' && (t.acct_out == null || kind(t.acct_out) === 'transfer'))) return res.status(400).json({ error: "A transfer can't be moved to another account. Remove it and record it again." });
+    const to = db.prepare('SELECT * FROM accounts WHERE id = ?').get(Number(req.body.account_id));
+    if (!to || NOT_PAID_FROM.includes(to.type)) return res.status(400).json({ error: "A purchase can't be recorded on that account. Choose the one it was paid from." });
+    if (to.id !== t.account_id) {
+      db.exec('BEGIN');
+      try { moveEntry(t, to); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+      refreshBalances();
+    }
   }
   // "Keep" on an entry the bank never listed: it stays as an ordinary hand-added transaction.
   if (req.body?.waiting === false) {
@@ -883,15 +935,17 @@ function taxEstimateNow() {
     return { total: round(r.total), count: r.n };
   };
   const claimedPurchases = { business: claimedFor('vipkid'), teaching: claimedFor('teaching') };
+  // Each gig's claimed purchases (and its miles, if the household chose to count them) come off that gig (server/gigreport.js).
+  const costsByGig = gigCosts(TAX_YEAR);
   const deductionTotals = {
-    business: round(sum('business') + claimedPurchases.business.total), teaching: round(sum('teaching') + claimedPurchases.teaching.total),
+    business: round(sum('business') + (costsByGig.get(null) || 0)), teaching: round(sum('teaching') + claimedPurchases.teaching.total),
     adjustment: sum('adjustment'), itemized: sum('itemized'),
   };
-  // Every gig, with whose it is. Business expenses claimed on purchases come off the first one.
+  // Every gig, with whose it is. Business expenses claimed on purchases come off the gig they were claimed for.
   const first = Math.max(0, vipkidIncome - deductionTotals.business);
   const gigs = !g.on ? [] : [
     { name: g.name, who: g.who, income: vipkidIncome, costs: deductionTotals.business, profit: round(first), received: round(ytd.total) },
-    ...extraGigs().map((x) => { const r = received(x.categoryId); const income = round(r.total / Math.min(1, elapsed) + x.cash); return { id: x.id, name: x.name, who: x.who, income, costs: x.costs, profit: round(Math.max(0, income - x.costs)), received: round(r.total) }; }),
+    ...extraGigs().map((x) => { const r = received(x.categoryId); const income = round(r.total / Math.min(1, elapsed) + x.cash); const costs = round(x.costs + (costsByGig.get(x.id) || 0)); return { id: x.id, name: x.name, who: x.who, income, costs, profit: round(Math.max(0, income - costs)), received: round(r.total) }; }),
   ];
   const two = s.filing_status === 'joint' || s.filing_status === 'separate';
   const profitOf = (who) => gigs.filter((x, i) => (two ? x.who : 'you') === who).reduce((a, x) => a + x.profit, 0);
@@ -1322,6 +1376,7 @@ installAi(app);
 installHideNames(app);
 installCushion(app);
 installHaAi(app);
+installOtherAi(app);
 installHoldings(app);
 installReconcile(app);
 installDemoCfo(app, { summaryFor, debtPlan });   // a public demo's example answers; nothing on any other copy
@@ -1358,6 +1413,8 @@ app.get('/api/currencies', (_req, res) => res.json({ currency: currency(), list:
 installUpdateCheck(app);
 installPrices(app);
 installZero(app);
+installPaychecks(app);
+installGigReport(app);
 installAllowance(app);
 installTaxHints(app, {
   kids: () => Math.max(Number(getSetting('kids', '0')) || 0, taxMore().dependents.filter((d) => d.kind === 'child').length),
@@ -1368,6 +1425,8 @@ installTaxHints(app, {
 });
 installSetup(app);
 installGoals(app);
+installSetAside(app);   // "Set aside" beside checking, on Budgets (2026-12-09)
+setSetAsideSource(setAsideTotal);
 installSplits(app);
 installFamily(app);
 // The publisher's own look at the project on GitHub (server/repostats.js) is not part of the public copy.
@@ -1417,9 +1476,19 @@ app.post('/api/simplefin/connect', async (req, res) => {
   if (!claimed() && openToNetwork()) return res.status(400).json({ error: 'Set a password first, since other devices on your network can open this app.' });
   try {
     await simplefin.connect(req.body?.token);
-    res.json({ ok: true, result: await simplefin.sync('connect') });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return res.status(400).json({ error: e.message });   // nothing was kept: the token box stays as it was
+  }
+  // The token is traded and kept from here on. If the first reading fails (a bank still to sign in to at SimpleFIN,
+  // say), the failure is kept like any other update's, so setup and Settings can say so and offer another token
+  // (2026-12-06, a tester: a mistaken token "still locks it in" until setup is finished).
+  try {
+    const result = await simplefin.sync('connect');
+    setSetting('simplefin_last_error', '');
+    res.json({ ok: true, result });
+  } catch (e) {
+    setSetting('simplefin_last_error', e.message);
+    res.status(400).json({ error: e.message, connected: true });
   }
 });
 app.post('/api/simplefin/sync', async (_req, res) => {
@@ -1436,6 +1505,7 @@ app.post('/api/simplefin/sync', async (_req, res) => {
 });
 app.post('/api/simplefin/disconnect', (_req, res) => {
   simplefin.disconnect();
+  setSetting('simplefin_last_error', '');   // a failure belonged to the connection just removed
   res.json({ ok: true });
 });
 // ---- File import ------------------------------------------------------------

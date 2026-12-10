@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.11
+
+- A team website or side-gig calendar that sends back just over the size Ledger reads is turned down with "That is too large to read." Before, it could stop Ledger until it restarted.
+- "Set up AI" in the CFO's panel now opens the AI settings where you can see them. Before, the panel stayed in front of them, so the button seemed to do nothing.
+- Another AI can run the basics, with a key of your own: Grok, ChatGPT, Gemini, Mistral, OpenRouter, or a model on your own computer (Ollama, LM Studio; not on a copy someone else hosts). Settings, "AI and logos", "Use a different AI". It writes the recap, suggests categories and answers the CFO's questions. Receipts, statements, pay stubs, logos and the full CFO still need an Anthropic key. Claude stays the default.
+- Using another AI is safer after a security review: a saved key is only ever sent to the address it was saved with; addresses containing "?" or "#" are turned down; replies that are far too large are refused; a Ledger restored from a file without its connections won't use another AI until you add the key again.
+- Apple Pay purchases, in the iPhone app: the first "Turn this on" opens a card saying the Shortcuts automation comes first, with the film and an "Open Shortcuts" button. Once it works, "Two things Wallet does" explains that Wallet sends a card's name, not its last four digits, and that if a card is slow to send the payment details, Ledger asks for the amount.
+- A bill you added yourself now leaves the forecast once your bank shows it paid, even if it was paid early. Before, it stayed until its usual day, so the forecast could show you short when you weren't. Recurring shows the payment that counted under the bill (for example "Paid Dec 7 · City Water, $84.20"), with "That wasn't it" to put the bill back in the forecast, and "What this figure counts" says how many bills are already paid. A word shared with many shops (a town's name) or a round amount on its own isn't taken as a payment. Stores the charges marked "That wasn't it" (database change 3).
+- In the iPhone and iPad apps, the strip behind the clock and camera takes the color of your look (a team, a color theme, a holiday scene) when the phone is set to dark. Before, it stayed black. Update the app to see it.
+- Ledger's new logo: on the app icon, the wordmark in the app and on the sign-in and welcome screens, the README, the icon a browser shows for Ledger, and the small mark in emails.
+- Budgets shows what's set aside beside checking. Under the tiles, "Checking · set aside · free to use" appears once a category that carries over has money left in it or a savings goal is linked to a checking account. Set aside is what's left this month in those categories plus what those goals hold; the line or its "?" lists them, largest first. If more is set aside than checking shows, the line turns amber and says "short by" how much (a transfer still on its way can do this). The forecast's "What this figure counts" says how much of it is set aside; it's still counted as yours to spend. Nothing is stored and nothing moves.
+- Budgets can be read by paycheck. Once a payday is set up, "By month" and "By paycheck" switch the Budgets page: each coming paycheck lists the bills it covers and what's left after them, in amber as "Short by" when they come to more. A bill's ⋯ can move it to an earlier paycheck. Stores which bills were moved (a new table; database change 1).
+- Side gigs: each claimed purchase can be for one gig and have a kind (supplies, equipment, meals and so on), and "Log miles" in the + menu keeps a gig's miles. The Taxes page makes a year's expense report for a gig, as a PDF with the receipt pictures or as a spreadsheet, and a gig's claims now come off that gig in the tax estimate. Stores the gig and kind on a purchase and a miles log (database change 2).
+- The Budgets Income tile says "$X over income" in amber when the budget is more than income, instead of a minus before "unbudgeted".
+
+## 0.2.10
+
+- Edit can change a typed purchase's account ("Paid with", or "Into" for money in), so a purchase put on the wrong card can be moved to the right one. A purchase still waiting for the bank keeps waiting on its new account.
+- Tap to pay: once a complete purchase has come through this phone's automation, Settings no longer says it "needs a fix". A run that arrives with nothing in it is kept as "A purchase at" its time, and Ledger asks for the rest. Two runs for one tap within two minutes are kept as one.
+- In the iPhone and Mac apps, Settings opens with a line for each thing behind the amber dot (a purchase waiting for its amount or card, a bank to sign in to again, checking that may run low), with a link straight to it; a purchase waiting for its amount also shows on the dashboard. The dot clears as soon as it's dealt with, not at the next refresh. Needs the next app version.
+- Setup no longer locks in a mistaken SimpleFIN token. "Used the wrong token? Paste a different one" removes the connection and brings the token box back. If the first reading of your banks fails, setup says so in plain words, with "Open SimpleFIN" and "Check again", and the failure no longer lingers after the connection is removed.
+- Setup asks "About you" (your name and household) on its own screen before the questions about work.
+- On an iPhone with its clock and camera in a strip down one side (the iPhone Duo's outer screen), Ledger's colors reach the edge and the Menu and + buttons sit in that strip. Text boxes on any iPhone stay at a size iOS doesn't zoom into, opened or closed. Needs the next app version.
+
 ## 0.2.9
 
 - A bank disconnected and connected again at SimpleFIN no longer doubles its accounts: each carries on in the account Ledger already has. A Ledger already doubled combines them on its next update, keeping their history, goals and notes; Settings, "Synced accounts" says how many.

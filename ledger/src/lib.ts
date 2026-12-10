@@ -1,6 +1,10 @@
 import './base';
 import { useCallback, useEffect, useState } from 'react';
 
+/** A SimpleFIN reading's failure in plain words: a failure of the network itself arrives as the engine's own
+ *  ("fetch failed") and is said plainly instead. Setup and Settings use the same words. */
+export const bankFailWords = (raw: string) => /fetch failed|network|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket/i.test(raw) ? "Ledger couldn't reach SimpleFIN. Try again in a few minutes." : raw;
+
 export async function api<T = any>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
   // Inside the App Store app once its free trial has ended (`ledgerApp.access`, set by the app): everything can
   // still be seen and downloaded, and nothing can be changed until Ledger is unlocked. Signing in still works.
@@ -24,7 +28,18 @@ export async function api<T = any>(url: string, init?: { method?: string; body?:
     if (told?.viewOnly) window.dispatchEvent(new Event('ledger-view-only'));
     throw new Error(told?.error || "Couldn't reach the app's server.");
   }
+  if ((init?.method ?? 'GET') !== 'GET') askAppToCount();
   return res.json();
+}
+
+/** Inside the apps: after a change is saved (Sync now, a bank signed back in, a purchase edited), the app counts what
+ *  needs fixing again, so the amber dot and the icon's number clear at once. One ask for a burst of changes. */
+let countSoon: ReturnType<typeof setTimeout> | undefined;
+function askAppToCount() {
+  const h = (window as any).webkit?.messageHandlers?.ledger;
+  if (!h || !(window as any).ledgerApp?.notify) return;
+  clearTimeout(countSoon);
+  countSoon = setTimeout(() => { try { h.postMessage({ type: 'notify-refresh' }); } catch { /* not inside the app */ } }, 1500);
 }
 
 // The last answer for each address, kept while the app is open. Going back to a
@@ -204,13 +219,14 @@ export async function setTaxes(on: boolean) {
 }
 
 /**
- * How the AI features are reached here. `claude` is false only where the household uses the AI set up in
- * its Home Assistant and that AI isn't Claude: the app then drops Claude's name, and the CFO is the
- * "Chief Financial Officer". `plain` means the CFO answers through Home Assistant's AI, the basic way.
+ * How the AI features are reached here. `claude` is false only where the household uses another AI (the one set up
+ * in its Home Assistant, or a service chosen in Settings with its own key, `via` 'ha' or 'other') and that AI isn't
+ * Claude: the app then drops Claude's name, and the CFO is the "Chief Financial Officer" (the owner, 2026-12-06).
+ * `plain` means the CFO answers the basic way, through that other AI.
  */
 export function useAi() {
-  const { data } = useData<{ ready: boolean; plain?: boolean; claude?: boolean; aiName?: string }>('/api/cfo');
-  return { claude: data ? data.claude !== false : true, plain: !!data?.plain, name: data?.aiName || 'Claude' };
+  const { data } = useData<{ ready: boolean; plain?: boolean; claude?: boolean; aiName?: string; via?: '' | 'ha' | 'other'; to?: string }>('/api/cfo');
+  return { claude: data ? data.claude !== false : true, plain: !!data?.plain, name: data?.aiName || 'Claude', via: data?.via || '', to: data?.to || 'Anthropic' };
 }
 
 export function useGig() {

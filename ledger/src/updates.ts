@@ -13,14 +13,33 @@
 // device remembers what it has seen.
 export type NewsGo = { page?: string; fold?: string; at?: string; open?: 'cfo' };
 export const JUST_ADDED: [title: string, text: string, more?: { date: string; go?: NewsGo }][] = [
+  ['Set aside, checked against the bank', 'Your sinking funds (carry-over budgets and goals tied to checking) now sit next to what\'s really in checking, so you can see what\'s free to use.', { date: '2026-12-09', go: { page: 'budgets', at: '[data-go="set-aside"], .tiles' } }],
+  ['Use the AI you prefer', 'In Settings, "AI and logos", choose "Use a different AI" to use Grok, ChatGPT, Gemini and others with your own key, or a model on your own computer. Claude is still the default and does the most.', { date: '2026-12-09', go: { page: 'connections', fold: 'ai', at: '[data-go="ai-other-fold"]' } }],
   ['A fresh look', 'Ledger has a fresh design: the answer comes first, there\'s less on screen at once, and every page works the same way. Your dashboard now opens on the Ledger forecast, and lists drag into your own order by six dots.', { date: '2026-11-30', go: { page: 'dashboard', at: '[data-mod="outlook"]' } }],
   ['Your balance on every day ahead', 'On the Recurring page, switch to Calendar: each coming day shows your projected checking balance after that day\'s bills and paychecks, and "Test a purchase" shows what spending an amount on a chosen day would do first.', { date: '2026-11-27', go: { page: 'recurring', at: '[data-go="cal-test"], [data-go="cal-balance"], [data-go="bills-view"]' } }],
   ['Your home in your net worth', 'Add your home, a vehicle or other property on the Accounts page, at a value you type, so your net worth counts what your mortgage and car loans paid for. Reports also has a new picture of where the month\'s money went, and Recurring a calendar of your bills.', { date: '2026-11-27', go: { page: 'accounts', at: '[data-go="add-by-hand"]' } }],
-  ['Try a different payoff plan', 'On the Debt page, "Try a different plan" sets smallest balance first beside highest rate first, and lets you try another monthly extra or a one-time amount to see what it would do. Nothing changes until you decide.', { date: '2026-11-27', go: { page: 'debt', fold: 'debt-try', at: '[data-go="plan-try"]' } }],
-  ['Your own order and groups', 'On the Budgets page, move categories up and down, put them in groups of your own, merge two together or hide one you no longer use. Accounts and savings goals can be reordered too.', { date: '2026-11-26', go: { page: 'budgets', at: '[data-go="cat-organize"], [data-go="cat-group"]' } }],
 ];
 
 export const UPDATES: [date: string, items: string[]][] = [
+  ['2026-12-09', [
+    'Use another AI with your own key: Grok, ChatGPT, Gemini, Mistral, OpenRouter, or a model on your own computer. It writes the recap, suggests categories and answers your CFO\'s questions.',
+    '"Set up AI" in the CFO panel now takes you straight to the AI settings.',
+    'Turning on Apple Pay purchases now starts with a short guide: the film, and a button that opens Shortcuts.',
+    'Paid a bill early? It now leaves the forecast as soon as your bank shows it paid.',
+    'In the iPhone and iPad apps, the strip behind the clock now matches your team or color theme when your phone is set to dark. Update the app to see it.',
+    'Ledger has its new logo throughout the app. Update the app to see the new icon.',
+    'Set aside, checked against the bank: on Budgets, your sinking funds (carry-over budgets and goals tied to checking) now sit next to what\'s really in checking, so you can see what\'s free to use.',
+    'Plan by paycheck: on Budgets, switch to By paycheck to see which bills each coming paycheck covers and what\'s left after them. A bill\'s ⋯ moves it to an earlier paycheck.',
+    'Side gigs: claim each purchase for its gig and give it a kind, log miles from the + menu, and make a year\'s expense report on the Taxes page.',
+  ]],
+  ['2026-12-06', [
+    'Put a purchase on the wrong card? Edit can now move it to the right account.',
+    'Tap to pay: if your bank leaves out the amount or shop, Ledger keeps the purchase and asks you. If the automation runs twice, it\'s kept once.',
+    'In the app, Settings now says what the amber dot is for, with a link straight to it. The dot clears once it\'s dealt with.',
+    'Setup: pasted the wrong SimpleFIN token? You can now take it out and paste another right there. If your banks can\'t be read yet, setup says why and offers Check again.',
+    'Setup asks about you on its own screen, before your work.',
+    'On iPhone Duo, Ledger now fills the outer screen, with the Menu and + buttons in the strip beside the clock. Needs the next app version.',
+  ]],
   ['2026-12-05', [
     'Reconnecting a bank at SimpleFIN no longer lists its accounts twice. If it already did, Ledger combines them on its next update.',
     'Tap to pay asks "Which card is this?" once when two cards share a name in Wallet, then remembers.',

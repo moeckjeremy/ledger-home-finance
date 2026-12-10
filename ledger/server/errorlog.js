@@ -36,15 +36,18 @@ export function noteError(kind, where, error) {
   } catch { /* the log must never be the thing that fails */ }
 }
 
-// A page that throws in a loop must not fill the log: twenty a minute at most from the pages.
-let minute = 0, count = 0;
+// A page that throws in a loop must not fill the log: twenty in any 60 seconds at most from the pages. Counted over the
+// last 60 seconds, not per clock minute: a burst across the turn of a minute let forty through (2026-12-09, a test that
+// failed only when it ran across one).
+const recent = [];
 
 /** After every route: the routes to read and clear the log, and the last error handler. Behind the sign-in gate. */
 export function installErrorLog(app) {
   app.post('/api/errors', (req, res) => {
-    const now = Math.floor(Date.now() / 60000);
-    if (now !== minute) { minute = now; count = 0; }
-    if (++count > 20) return res.json({ ok: true, kept: false });
+    const now = Date.now();
+    while (recent.length && recent[0] <= now - 60000) recent.shift();
+    if (recent.length >= 20) return res.json({ ok: true, kept: false });
+    recent.push(now);
     const kind = req.body?.kind === 'engine' ? 'engine' : 'page';
     noteError(kind, req.body?.where || '', req.body?.message || '');
     res.json({ ok: true, kept: true });

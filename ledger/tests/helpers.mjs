@@ -1,7 +1,7 @@
 // Starts a throwaway Ledger with the sample household for a test, on a free port, in a temporary folder that is
 // removed afterward. Never touches a real Ledger. Used by every *.test.mjs here (`npm test`).
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -43,4 +43,19 @@ export async function startLedger(env = {}, opts = {}) {
     if (!keep) rmSync(dir, { recursive: true, force: true });
   };
   return { url, dir, call, stop, errors: () => errors };
+}
+
+// Every route the server's files declare (`app.get('/api/…', …)` and the like), read from the source, so a test that
+// walks them all also walks a route added tomorrow. join.js is the separate request service and is left out unless
+// asked for. A path's `:name` parts become 1, which is enough to reach the route's door.
+export function serverRoutes({ files = null } = {}) {
+  const dir = path.join(root, 'server');
+  const out = [];
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.js') && (files ? files.includes(f) : f !== 'join.js'))) {
+    const src = readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/app\.(get|post|put|patch|delete)\(\s*['"`](\/[^'"`]*)['"`]/g)) {
+      out.push({ method: m[1].toUpperCase(), path: m[2], url: m[2].replace(/:[A-Za-z_]+\??/g, '1'), file: f });
+    }
+  }
+  return out;
 }

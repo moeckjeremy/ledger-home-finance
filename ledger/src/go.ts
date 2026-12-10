@@ -40,6 +40,8 @@ export const CFO_PLACES: Record<string, Go | { run: string }> = {
   transactions: { page: 'transactions', at: '.page-title' },
   budgets: { page: 'budgets', at: '[data-go="cat-list"]' },
   'plan-next-month': { page: 'budgets', at: '[data-go="plan-ahead"]' },
+  'by-paycheck': { page: 'budgets', at: '[data-go="by-paycheck"]' },
+  'expense-report': { page: 'taxes', fold: 'tax-gig-report', at: '[data-go="gig-report"]' }, 'log-miles': { run: 'miles' },
   debt: { page: 'debt', at: '.page-title' },
   'payoff-order': { page: 'debt', at: '[data-go="pay-off"]' },
   'try-payoff-plan': { page: 'debt', fold: 'debt-try', at: '[data-go="plan-try"]' },
@@ -103,6 +105,9 @@ export function goTo(go: Go) {
     } catch { /* private window: the sections are still asked to open below */ }
   }
   const here = location.hash.slice(1).split('/')[0] || 'dashboard';
+  // Going to a page puts the CFO's panel away. Until 2026-12-06 its "Set up AI" button opened Settings underneath the
+  // panel, which stayed in front, and a tester reported that nothing happened.
+  if (go.page && go.open !== 'cfo') dispatchEvent(new Event('ledger-cfo-close'));
   if (go.page && here !== go.page) setPage(`#${go.page}`);
   if (go.open === 'cfo') dispatchEvent(new Event('ledger-cfo'));
   const unfold = () => folds.forEach((f) => dispatchEvent(new CustomEvent('ledger-fold-open', { detail: f })));

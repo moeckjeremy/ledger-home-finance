@@ -11,6 +11,7 @@
 // `ai_usage` with its estimated cost, which is what the limit is checked against.
 import { db, getSetting, setSetting } from './db.js';
 import { STATES, stateOf } from './states.js';
+import { sentTo } from './otherai.js';
 
 /** The state the household lives in, by name, for prompts that read bank descriptions or talk about tax. */
 export const homeState = () => { const c = stateOf(getSetting('tax_state')); return STATES[c].unset ? 'the United States' : STATES[c].name; };
@@ -176,7 +177,7 @@ export function installAi(app) {
   app.get('/api/ai', (_req, res) => res.json(aiStatus()));
   // What was sent lately, and which categories are kept away from Claude.
   const sentView = () => ({
-    log: db.prepare('SELECT at, feature, sent FROM ai_usage ORDER BY id DESC LIMIT 40').all().map((r) => ({ at: r.at, feature: FEATURES[r.feature] || r.feature, sent: r.sent || '' })),
+    log: db.prepare('SELECT at, feature, sent, source, model FROM ai_usage ORDER BY id DESC LIMIT 40').all().map((r) => ({ at: r.at, feature: FEATURES[r.feature] || r.feature, sent: r.sent || '', to: r.source === 'ha' ? "Home Assistant's AI" : r.source === 'other' ? sentTo(r.model) : 'Claude' })),
     private: privateCats(),
     categories: db.prepare("SELECT id, name, icon FROM categories WHERE kind = 'expense' AND hidden = 0 ORDER BY sort, name").all(),
   });

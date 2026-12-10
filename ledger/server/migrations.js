@@ -16,6 +16,20 @@ db.exec('CREATE TABLE IF NOT EXISTS migrations (n INTEGER PRIMARY KEY, name TEXT
 /** [number, name, function]. Append only. */
 const STEPS = [
   // [1, 'what it does', () => { db.exec('...'); }],
+  [1, 'plan by paycheck: the bills moved to an earlier paycheck, and the set-asides made', () => {
+    db.exec(`CREATE TABLE IF NOT EXISTS paycheck_moves (name TEXT NOT NULL, period TEXT NOT NULL, back INTEGER NOT NULL, PRIMARY KEY (name, period));
+      CREATE TABLE IF NOT EXISTS paycheck_aside (name TEXT NOT NULL, period TEXT NOT NULL, PRIMARY KEY (name, period))`);
+  }],
+  [2, 'a side gig\'s expense report: which gig a claim is for and its kind, a miles log, and the gig in a claim rule', () => {
+    const has = (t, c) => db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name = ?`).get(c);
+    if (!has('transactions', 'gig_id')) db.exec('ALTER TABLE transactions ADD COLUMN gig_id INTEGER');
+    if (!has('transactions', 'cost_kind')) db.exec('ALTER TABLE transactions ADD COLUMN cost_kind TEXT');
+    if (!has('deduct_rules', 'gig_id')) db.exec('ALTER TABLE deduct_rules ADD COLUMN gig_id INTEGER');
+    db.exec('CREATE TABLE IF NOT EXISTS gig_miles (id INTEGER PRIMARY KEY, gig_id INTEGER, date TEXT NOT NULL, miles REAL NOT NULL, note TEXT NOT NULL DEFAULT \'\')');
+  }],
+  [3, 'a charge the household said did not pay a bill ("That wasn\'t it" on Recurring)', () => {
+    db.exec('CREATE TABLE IF NOT EXISTS bill_unpaired (tx_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tx_id, name))');
+  }],
 ];
 
 export function runMigrations(steps = STEPS) {

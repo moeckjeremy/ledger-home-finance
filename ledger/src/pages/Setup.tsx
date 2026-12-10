@@ -5,8 +5,8 @@
 import { CurrencyPick } from '../Currency';
 import { useEffect, useState, type ReactNode } from 'react';
 import { deviceWord, tellApp } from '../PhoneApp';
-import { api, cents, forgetLoaded, money, setTaxes, useData, useTaxes } from '../lib';
-import { MoneyInput, NumField, Tuck } from '../ui';
+import { api, bankFailWords, cents, forgetLoaded, money, setTaxes, useData, useTaxes } from '../lib';
+import { MoneyInput, NumField, sure, Tuck } from '../ui';
 import { CatIcon } from '../icons';
 import { BalanceLine, dollars } from './Dashboard';
 import { dayShort } from '../lib';
@@ -97,6 +97,46 @@ function Household({ part }: { part: 'home' | 'who' | 'work' }) {
   );
 }
 
+/** Setup's bank step once a token is in: what came of it, and always a way back to the token box. Before
+ *  2026-12-06 a mistaken token (or one whose first reading failed) "still locks it in", a tester found: the step said
+ *  the banks were connected and the only way out was to finish setup and disconnect in Settings. */
+function BankDone({ onChanged, onRemoved }: { onChanged: () => void; onRemoved: () => void }) {
+  const { data: s, reload } = useData('/api/simplefin');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  // A failure from the network itself arrives as the engine's own words ("fetch failed"): said plainly instead.
+  const raw: string = s?.lastError || '';
+  const failed = bankFailWords(raw);
+  const again: string[] = s?.attention?.again || [];
+  const check = async () => {
+    setBusy('Checking again…'); setErr('');
+    try { await api('/api/simplefin/sync', { method: 'POST' }); } catch (e: any) { setErr(e.message); }
+    setBusy(''); forgetLoaded(); reload(); onChanged();
+  };
+  const other = async () => {
+    if (!(await sure("Remove this connection so you can paste a different token? Your SimpleFIN account isn't changed.", { yes: 'Remove it' }))) return;
+    setErr('');
+    try { await api('/api/simplefin/disconnect', { method: 'POST' }); forgetLoaded(); onRemoved(); } catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <div className="setup-bank-done">
+      {/* Amber, not red: the connection worked and only its reading waits (the designer, 2026-12-06). */}
+      {failed ? <div role="status"><p className="sub over"><b>Connected,</b> but the first reading didn't work.</p><p className="fine">{failed}</p></div>
+        : again.length ? <p className="sub over" role="status"><b>Connected.</b> Sign in to {again.join(', ')} again at SimpleFIN so {again.length === 1 ? 'its' : 'their'} figures can come through.</p>
+        : <p className="good" role="status">Your banks are connected. Ledger reads them every few hours.</p>}
+      {err && <p className="error" role="alert">{err}</p>}
+      {busy && <p className="sub" role="status">{busy}</p>}
+      {(failed || again.length > 0) && (
+        <p className="add-actions">
+          <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN ↗</a>
+          <button type="button" disabled={!!busy} onClick={check}>Check again</button>
+        </p>
+      )}
+      <p className="sub"><button type="button" className="link" disabled={!!busy} onClick={other}>Used the wrong token? Paste a different one</button></p>
+    </div>
+  );
+}
+
 /** Step 2: where the money is. A bank connection, accounts kept by hand, or both. */
 function Accounts({ part }: { part: 'money' | 'own' }) {
   const { data: st, reload } = useData('/api/setup');
@@ -121,12 +161,17 @@ function Accounts({ part }: { part: 'money' | 'own' }) {
   const [err, setErr] = useState('');
   // The first screen is one choice: let the banks report, or keep accounts yourself. Both can be used later.
   const [way, setWay] = useState<'bank' | 'hand'>('bank');
+  // After "Paste a different one" the token box comes back with the cursor in it.
+  const [again, setAgain] = useState(false);
   if (!st) return null;
   const connect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token.trim()) return setErr('Paste the setup token from SimpleFIN.');
     setBusy('Connecting and reading your accounts. This can take a minute…'); setErr('');
-    try { await api('/api/simplefin/connect', { method: 'POST', body: { token } }); setToken(''); forgetLoaded(); reload(); } catch (e: any) { setErr(e.message); }
+    // A token SimpleFIN took is kept even when the first reading then fails, so the step is read again either way:
+    // it then shows what went wrong, with "Check again" and a way to paste a different token.
+    try { await api('/api/simplefin/connect', { method: 'POST', body: { token } }); setToken(''); } catch (e: any) { setErr(e.message); }
+    forgetLoaded(); reload();
     setBusy('');
   };
   const add = async (e: React.FormEvent) => {
@@ -153,7 +198,7 @@ function Accounts({ part }: { part: 'money' | 'own' }) {
         </div>
       )}
       {part === 'money' && way === 'bank' && <>
-      {st.bankConnected ? <p className="good" role="status">Your banks are connected. Ledger reads them every few hours.</p> : (
+      {st.bankConnected ? <BankDone onChanged={() => { setErr(''); forgetLoaded(); reload(); }} onRemoved={() => { setErr(''); setAgain(true); forgetLoaded(); reload(); }} /> : (
         <>
           <p className="sub"><b>Before you pay, search for your bank</b> to make sure SimpleFIN supports it. Then make an account there, connect your banks, and paste the setup token it gives you below. The token is a one-time code that links SimpleFIN to this Ledger.</p>
           <Tuck q="What SimpleFIN is, and what it sees">SimpleFIN Bridge is a separate service ($1.50 a month or $15 a year, paid to them) that reads banks, credit cards, mortgages and more in the U.S. and Canada. Your bank passwords go to SimpleFIN, never to Ledger. Allow up to 24 hours for your accounts to catch up. It can also be set up later in Settings.</Tuck>
@@ -163,7 +208,7 @@ function Accounts({ part }: { part: 'money' | 'own' }) {
             <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN ↗</a>
           </p>
           <form onSubmit={connect} noValidate className="token-form">
-            <label className="field grow"><span>SimpleFIN setup token</span><input type="text" value={token} autoComplete="off" placeholder="Paste the long token from SimpleFIN here" onChange={(e) => { setToken(e.target.value); setErr(''); }} /></label>
+            <label className="field grow"><span>SimpleFIN setup token</span><input type="text" value={token} autoFocus={again} autoComplete="off" placeholder="Paste the long token from SimpleFIN here" onChange={(e) => { setToken(e.target.value); setErr(''); }} /></label>
             <button type="submit" className="primary" disabled={!!busy}>Connect</button>
           </form>
         </>
@@ -391,7 +436,9 @@ const SCREENS: { step: (typeof STEPS)[number]; title: string; skip?: boolean }[]
   { step: 'Welcome', title: 'Welcome to Ledger' },
   { step: 'Your household', title: 'Where do you live?' },
   { step: 'Your household', title: 'Who is in your household?' },
-  { step: 'Your household', title: 'What do you do for work?', skip: true },
+  // Names come first on this screen, so its title covers both (2026-12-06, a tester: "When it asks for your name,
+  // the question on top is about your job").
+  { step: 'Your household', title: 'About you', skip: true },
   { step: 'Your accounts', title: 'How do you want to get your money in?', skip: true },
   { step: 'Your accounts', title: 'Do you own a home or a car?', skip: true },
   { step: 'Paydays', title: "See what's left before payday", skip: true },

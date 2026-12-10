@@ -395,6 +395,18 @@ export function MoneyInput({ value, onChange, placeholder, label, autoFocus }: {
 
 /** True at phone width, where the side menu is gone and rows are pared down. */
 export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+/** isPhone() that draws again when the width crosses the phone line: an iPhone Duo folded or unfolded is not
+ *  reloaded, so a page drawn at one width must follow when the screen changes (2026-12-06). */
+export function usePhone() {
+  const [phone, setPhone] = useState(isPhone);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const q = matchMedia('(max-width: 760px)'); const on = () => setPhone(q.matches);
+    q.addEventListener('change', on); on();
+    return () => q.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
 
 /**
  * A titled section that shows only its title until opened; which ones are open is remembered on the

@@ -39,37 +39,72 @@ export function webAddress(text) {
   try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); return ['http:', 'https:'].includes(u.protocol) && u.hostname.includes('.') && !u.username ? u : null; } catch { return null; }
 }
 
+// The Home Assistant app's own port, on any address: with a port opened on the host, the host's own address and that
+// port reach this same Ledger, which the loopback and Supervisor-network refusals alone would not catch (2026-12-09,
+// the main builder's review of the own-model address in server/otherai.js).
+const ownPort = () => String(Number(process.env.PORT) || 4317);
+const portOf = (u) => u.port || (u.protocol === 'https:' ? '443' : '80');
+
+/** The rules on an address before anything connects to it. Throws a plain error (marked `refused`) when it may not be used. */
+export function checkAddress(url) {
+  const no = (m) => { throw Object.assign(new Error(m), { refused: true }); };
+  if (HOSTED() && url.protocol !== 'https:') no('Use an address that starts with https://.');
+  if (HOSTED() && url.port && url.port !== '443') no(NOT_ALLOWED);
+  if (ADDON() && (/^(supervisor|hassio|homeassistant|localhost)$/i.test(url.hostname) || portOf(url) === ownPort())) no(NOT_ALLOWED);
+}
+
+/**
+ * One request under these rules, with no redirect followed: { status, location, type, body } (body a Buffer). The
+ * address actually connected to is checked as the connection is made. The answer is read in pieces and dropped as soon
+ * as it passes `most` bytes (an error marked `tooLarge`); `timeout` is how long the line may stay silent (an error
+ * marked `timedOut`). With `onlyOk`, an answer other than 200 is not read at all. Shared by guardedGet and the own-model
+ * address of server/otherai.js in the Home Assistant app.
+ */
+export async function guardedRequest(url, { method = 'GET', headers = {}, body = null, most = 3_000_000, timeout = 20000, onlyOk = false } = {}) {
+  checkAddress(url);
+  const bare = url.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(bare) && refused(bare)) throw Object.assign(new Error(NOT_ALLOWED), { refused: true });
+  return new Promise((resolve, reject) => {
+    const lib = url.protocol === 'https:' ? https : http;
+    const lookup = (host, opts, cb) => dns.lookup(host, { ...opts, all: true }).then((list) => {
+      const bad = list.find((x) => refused(x.address));
+      if (bad || !list.length) return cb(Object.assign(new Error(NOT_ALLOWED), { refused: true }));
+      return opts.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
+    }, cb);
+    const payload = body == null ? null : Buffer.from(body);
+    const req = lib.request(url, { method, lookup, timeout, headers: { ...headers, ...(payload ? { 'Content-Length': String(payload.length) } : {}) } }, (r) => {
+      const status = r.statusCode || 0;
+      if (status >= 300 && status < 400 && r.headers.location) { r.resume(); return resolve({ status, location: r.headers.location }); }
+      if (onlyOk && status !== 200) { r.resume(); return resolve({ status }); }
+      // Over the limit: refused here and the connection dropped without an error of its own. Passing the error to
+      // req.destroy() left it with no listener when the last piece arrived with the end, which stopped the whole
+      // server, and the empty body was handed back as if it were the page (found 2026-12-06 by tests/safefetch).
+      const chunks = []; let size = 0, over = false;
+      r.on('data', (c) => {
+        if (over) return;
+        size += c.length;
+        if (size <= most) return void chunks.push(c);
+        over = true; reject(Object.assign(new Error('That is too large to read.'), { plain: true, tooLarge: true })); req.destroy();
+      });
+      r.on('end', () => { if (!over) resolve({ status, type: String(r.headers['content-type'] || '').split(';')[0].trim().toLowerCase(), body: Buffer.concat(chunks) }); });
+      r.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('That site took too long to answer.'), { plain: true, timedOut: true })));
+    req.on('error', reject);
+    req.end(payload || undefined);
+  });
+}
+
 /** What is at an address: { type, body } (a Buffer). At most `most` bytes, 20 seconds, five redirects. */
 export async function guardedGet(start, { most = 3_000_000, accept = '*/*' } = {}) {
   let url = start;
   for (let hop = 0; hop < 6; hop++) {
-    if (HOSTED() && url.protocol !== 'https:') throw new Error('Use an address that starts with https://.');
-    if (HOSTED() && url.port && url.port !== '443') throw new Error(NOT_ALLOWED);
-    if (ADDON() && /^(supervisor|hassio|homeassistant|localhost)$/i.test(url.hostname)) throw new Error(NOT_ALLOWED);
     const here = url;
-    const res = await new Promise((resolve, reject) => {
-      const lib = here.protocol === 'https:' ? https : http;
-      const lookup = (host, opts, cb) => dns.lookup(host, { ...opts, all: true }).then((list) => {
-        const bad = list.find((x) => refused(x.address));
-        if (bad || !list.length) return cb(Object.assign(new Error(NOT_ALLOWED), { refused: true }));
-        return opts.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
-      }, cb);
-      const bare = here.hostname.replace(/^\[|\]$/g, '');
-      if (net.isIP(bare) && refused(bare)) return reject(Object.assign(new Error(NOT_ALLOWED), { refused: true }));
-      const req = lib.get(here, { lookup, timeout: 20000, headers: { Accept: accept, 'User-Agent': 'Ledger-home-finance/1 (self-hosted personal finance app; team look)' } }, (r) => {
-        if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) { r.resume(); return resolve({ redirect: r.headers.location }); }
-        if (r.statusCode !== 200) { r.resume(); return resolve({ status: r.statusCode }); }
-        const chunks = []; let size = 0;
-        r.on('data', (c) => { size += c.length; if (size > most) req.destroy(Object.assign(new Error('That is too large to read.'), { plain: true })); else chunks.push(c); });
-        r.on('end', () => resolve({ type: String(r.headers['content-type'] || '').split(';')[0].trim().toLowerCase(), body: Buffer.concat(chunks) }));
-        r.on('error', reject);
-      });
-      req.on('timeout', () => req.destroy(Object.assign(new Error('That site took too long to answer.'), { plain: true })));
-      req.on('error', reject);
-    }).catch((e) => { throw e.refused || e.plain ? new Error(e.message) : new Error("Ledger couldn't reach that address."); });
-    if (res.body) return res;
-    if (res.status) throw new Error(`That site answered with an error (${res.status}).`);
-    let next; try { next = new URL(res.redirect, here); } catch { throw new Error("Ledger couldn't follow where that address led."); }
+    const res = await guardedRequest(here, { most, timeout: 20000, onlyOk: true, headers: { Accept: accept, 'User-Agent': 'Ledger-home-finance/1 (self-hosted personal finance app; team look)' } })
+      .catch((e) => { throw e.refused || e.plain ? new Error(e.message) : new Error("Ledger couldn't reach that address."); });
+    if (res.body) return { type: res.type, body: res.body };
+    if (!res.location) throw new Error(`That site answered with an error (${res.status}).`);
+    let next; try { next = new URL(res.location, here); } catch { throw new Error("Ledger couldn't follow where that address led."); }
     if (!['http:', 'https:'].includes(next.protocol)) throw new Error(NOT_ALLOWED);
     url = next;
   }

@@ -9,7 +9,8 @@
     "build": "vite build",
     "start": "NODE_ENV=production node server/index.js",
     "reset-sample-data": "node server/db.js --reset",
-    "test": "node --test --test-concurrency=3 tests/*.test.mjs"
+    "test": "node --test --test-concurrency=3 tests/*.test.mjs",
+    "coverage": "node scripts/check/coverage.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

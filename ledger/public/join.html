@@ -29,17 +29,17 @@
   #answer { max-width: 6em; }
   #human { margin-top: 1.1em; min-height: 65px; }
   /* The Ledger wordmark, the same drawing as in the app (Logo in src/App.tsx), built up once on arrival. */
-  .wordmark { display: block; height: 5.2em; width: auto; overflow: visible; color: var(--ink); margin: 0 0 1.1em -0.5em; }
+  .wordmark { display: block; height: 5.2em; width: auto; overflow: visible; color: var(--ink); margin: 0 0 1.1em -0.19em; }
   .wordmark .bar { fill: #4a93ea; transform-box: fill-box; transform-origin: 50% 100%; }
-  .wordmark .ell, .wordmark .ink { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
-  .wordmark .ell { stroke-width: 11; } .wordmark .ink { stroke-width: 4.6; }
+  .wordmark .ell, .wordmark .ink { fill: none; stroke: currentColor; stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
   @keyframes logo-bar { from { transform: scaleY(0); opacity: 0.4; } }
   @keyframes logo-draw { 0% { stroke-dashoffset: 1; opacity: 0; } 6% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
   @media (prefers-reduced-motion: no-preference) {
     .wordmark .s1 { animation: logo-bar 0.34s cubic-bezier(0.2, 0.9, 0.25, 1.2) 0.25s both; }
     .wordmark .s2 { animation: logo-bar 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.2) 0.51s both; }
     .wordmark .s3 { animation: logo-draw 0.40s ease-out 0.79s both; }
-    .wordmark .s4 { animation: logo-draw 1.38s linear 1.17s both; }
+    .wordmark .s4 { animation: logo-draw 0.86s linear 1.17s both; }
+    .wordmark .s4b { animation: logo-draw 0.33s linear 2.22s both; }
     .wordmark .s5 { animation: logo-draw 0.30s ease-out 1.23s both; }
     .wordmark .s6 { animation: logo-draw 0.34s ease-out 1.49s both; }
     .wordmark .s7 { animation: logo-draw 0.36s ease-out 1.77s both; }
@@ -51,16 +51,17 @@
 <body>
 <main>
   <div class="card">
-    <svg class="wordmark" viewBox="0 0 216 100" role="img" aria-label="Ledger">
-      <rect class="bar s1" x="10" y="52" width="11" height="26" rx="5.5" />
-      <rect class="bar s2" x="29" y="36" width="11" height="42" rx="5.5" />
-      <path class="ell s3" pathLength="1" d="M53.5 72.5V14" />
-      <defs><mask id="ledger-g-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="216" height="100"><rect width="216" height="100" fill="#fff"/><path d="M143 64V80A10 10 0 0 1 125 88" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round"/></mask></defs><g mask="url(#ledger-g-gap)"><path class="ell s4" pathLength="1" d="M53.5 72.5H206" /></g>
-      <path class="ink s5" pathLength="1" d="M66 52H86A10 10 0 1 0 83.1 59.1" />
-      <path class="ink s6" pathLength="1" d="M113 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M113 24V62" />
-      <path class="ink s7" pathLength="1" d="M143 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M143 42V80A10 10 0 0 1 125 88" />
-      <path class="ink s8" pathLength="1" d="M152 52H172A10 10 0 1 0 169.1 59.1" />
-      <path class="ink s9" pathLength="1" d="M181 42V62M181 52A10 10 0 0 1 197.5 44.5" />
+    <svg class="wordmark" viewBox="133 472 1014 375" role="img" aria-label="Ledger">
+      <rect class="bar s1" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077" />
+      <rect class="bar s2" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077" />
+      <path class="ell s3" pathLength="1" d="M277.183 500.04V736.644" />
+      <path class="ell s4" pathLength="1" d="M277.183 736.644H763.994" />
+      <path class="ell s4b" pathLength="1" d="M868.638 736.644H1054.232" />
+      <path class="ink s5" pathLength="1" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532" />
+      <path class="ink s6" pathLength="1" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421" />
+      <path class="ink s7" pathLength="1" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036" />
+      <path class="ink s8" pathLength="1" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532" />
+      <path class="ink s9" pathLength="1" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086" />
     </svg>
     <div id="loading"><p>One moment…</p></div>
 

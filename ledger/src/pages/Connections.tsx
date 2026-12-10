@@ -1,10 +1,13 @@
 import { WholeLedger, BringInLedger } from '../WholeLedger';
 import { Problems, problemsWhere } from '../Problems';
 import { AiModels } from '../AiModels';
+import { OtherAi } from '../OtherAi';
 import { WeekTipSettings } from '../WeekTip';
 import { PhoneApp, MoveHere, canMoveHere, DeviceNotify, inPhoneApp, inMacApp, tellApp, appTaps, SharingRows, deviceWord, appSignIn, justTyped, SiriList, siriHere } from '../PhoneApp';
+import { tapState, tapIntroDue, tapIntroSeen } from '../tapState';
 import { GO, jump } from '../go';
 import { SettingsSearch } from '../SettingsSearch';
+import { NeedsBox } from '../NeedsBox';
 import { CurrencySettings } from '../Currency';
 import { BudgetMonth, budgetDayWords } from '../BudgetMonth';
 import { ChangeAhead } from '../ChangeAhead';
@@ -18,10 +21,10 @@ import { AllowanceSwitch } from './Allowance';
 import { at } from '../base';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Fold, Logo, MoneyInput, NumField, Tuck, sure, Empty, AiBox, Reveal, Few } from '../ui';
+import { Fold, Logo, MoneyInput, NumField, Tuck, sure, Empty, AiBox, Reveal, Few, Modal } from '../ui';
 import { StatementReader } from './Statements';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { api, cents, forgetLoaded, money, useData, useGig } from '../lib';
+import { api, bankFailWords, cents, forgetLoaded, money, useData, useGig } from '../lib';
 import { choosePhoto, photoUrl, readPhotoMeta, removePhoto, savePhotoMeta, type PhotoMeta, framing, photoTone } from '../photo';
 import { ACCENTS, COLORWAYS, STANDARD_LOOK, FONTS, INKS, readLook, saveLook, type Look, SIZES, readSize, saveSize, HOLIDAY_NAMES, holidays, setHolidays, applyLook } from '../appearance';
 import { GuideLink, showGuide } from '../GuideLink';
@@ -1451,8 +1454,8 @@ function AiRecap() {
     <section className="card ai-card">
       <p className="sub first">AI writes your recap, reads receipts and answers your CFO questions. Nothing is sent until you add a key.</p>
       <div className="look-folds">
-        <Fold plain id="ai-key" go="ai-key-fold" startOpen={!aiOn} title={s.viaHa ? 'Which AI Ledger uses' : 'Your Anthropic key'}
-          note={s.viaHa ? "Home Assistant's AI" : own ? 'Saved' : inc?.on ? 'Included with this copy' : 'Not set up yet'}>
+        <Fold plain id="ai-key" go="ai-key-fold" startOpen={!aiOn} title={s.via === 'ha' ? 'Which AI Ledger uses' : 'Your Anthropic key'}
+          note={s.via === 'ha' ? "Home Assistant's AI" : own ? 'Saved' : inc?.on ? 'Included with this copy' : 'Not set up yet'}>
       <AiRoute onChange={() => { reload(); reloadAi(); }} />
       {inc && (
         <div className="ai-choice ai-box">
@@ -1500,9 +1503,16 @@ function AiRecap() {
           {note && <p className="good" role="status">{note}</p>}
           {err && <p className="error" role="alert">{err}</p>}
         </Fold>
+        <OtherAi onChange={() => { reload(); reloadAi(); }} />
         {ai?.models && !ai.models.fixed && (own || !inc) && (
           <Fold plain id="ai-models" go="ai-models-fold" title="Which model does what"
-            note={`${jobs.filter((j) => j.on === 'haiku').length} on Haiku · ${jobs.filter((j) => j.on === 'sonnet').length} on Sonnet`}>
+            note={(() => {
+              // While another AI runs the basics, those three jobs are counted under it, not under Claude's models.
+              const basic = s.via ? ['recap', 'categories', 'cfo'] : [];
+              const claude = jobs.filter((j) => !basic.includes(j.id));
+              const other = s.via === 'ha' ? "Home Assistant's AI" : s.aiName === 'your AI' ? 'your own choice' : s.aiName;
+              return `${claude.filter((j) => j.on === 'haiku').length} on Haiku · ${claude.filter((j) => j.on === 'sonnet').length} on Sonnet${basic.length ? ` · ${basic.length} on ${other}` : ''}`;
+            })()}>
             {!canChoose && <p className="sub first">Add a key first.</p>}
             <div className={canChoose ? '' : 'needs-key'} {...(canChoose ? {} : { inert: '' as any })}>
               <AiModels models={ai.models} onChange={reloadAi} />
@@ -1568,7 +1578,7 @@ function AiSent({ disabled = false }: { disabled?: boolean }) {
         </AiBox>
         <AiBox title="What has been sent" state={data.log.length ? `The last ${data.log.length}` : 'Nothing yet'} go="ai-sent">
           <p className="sub first">A plain description of each request. The content itself isn't kept, and only this Ledger can see the list.</p>
-          <Few items={data.log as any[]} word="requests">{(r: any, i: number) => <div key={i} className="row"><span className="grow wrap">{r.feature}<small>{r.sent || 'Sent before Ledger began noting what a request carried.'}</small></span><small>{when(r.at)}</small></div>}</Few>
+          <Few items={data.log as any[]} word="requests">{(r: any, i: number) => <div key={i} className="row"><span className="grow wrap">{r.feature}{r.to && r.to !== 'Claude' ? ` · to ${r.to}` : ''}<small>{r.sent || 'Sent before Ledger began noting what a request carried.'}</small></span><small>{when(r.at)}</small></div>}</Few>
         </AiBox>
       </div>
     </Fold>
@@ -2150,10 +2160,28 @@ function KnownCards({ cards, accounts }: { cards: { card: string; id: string }[]
   );
 }
 
+/** The card the first "Turn this on" opens on a device (his ask, 2026-12-07): the automation in Shortcuts comes first,
+ *  with the film and a button into Shortcuts. The app hands a shortcuts: link to the Shortcuts app itself. */
+function TapIntro({ close }: { close: () => void }) {
+  return (
+    <Modal title="One step in Shortcuts first" onClose={close}>
+      <div className="tap-intro">
+        <p className="sub first">To log each purchase when you tap to pay with Apple Pay, Ledger needs one automation in the Shortcuts app. It takes about two minutes, and you only do it once.</p>
+        <div className="add-actions">
+          <button type="button" className="primary" onClick={() => { close(); showGuide('apple-pay'); }}>▶ Watch how to set it up (1:44)</button>
+          <a className="button-link" href="shortcuts://" onClick={close}>Open Shortcuts</a>
+        </div>
+        <p className="sub"><small>Then tap to pay once with Apple Pay. Come back here to see whether it worked.</small></p>
+      </div>
+    </Modal>
+  );
+}
+
 function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   const [state, setState] = useState(appTaps());
   const [account, setAccount] = useState('');
   const [err, setErr] = useState('');
+  const [intro, setIntro] = useState(false);
   useEffect(() => {
     const changed = () => setState(appTaps() ? { ...appTaps()! } : null);
     addEventListener('ledger-app-changed', changed);
@@ -2165,22 +2193,14 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
     try {
       const r = await api('/api/taps', { method: 'POST', body: { name: 'Ledger app on this phone', account_id: Number(account || accounts[0]?.id) } });
       tellApp({ type: 'tap-on', key: r.key, server: location.origin });
+      // iPhone only: an iPad can't tap to pay in a shop, so there is no Wallet automation to make on it.
+      if (deviceWord() === 'iPhone' && tapIntroDue(!!state.proven)) { tapIntroSeen(); setIntro(true); }
       done();
     } catch (x: any) { setErr(x.message); }
   };
-  // "Dec 3, 2026 at 4:59 PM: merchant received, amount missing, ..." as the app keeps it: when, and what came.
-  const last: string = state.last || '';
-  const cut = last.lastIndexOf(': ');
-  const when = cut > 0 ? last.slice(0, cut).replace(/, \d{4}/, '') : '';
-  const missing = cut > 0 ? last.slice(cut + 2).split(', ').filter((x: string) => x.endsWith('missing')).map((x: string) => x.replace(' missing', '')) : [];
-  // "amount waiting": the purchase came without its amount and the app asked for it (src/HeldAmount.tsx), not a fault.
-  const askedAmount = /amount waiting/.test(last);
-  // A report with none of the three details is what pressing the play button in Shortcuts sends: a test run,
-  // not a purchase that needs fixing (his own box read "needs a fix" after one, 2026-12-04).
-  const test = cut > 0 && missing.length === 3;
-  const heard = cut > 0 && !test, whole = heard && missing.length === 0;
-  // Kept and still waiting: amber "On" with what is waiting, not "needs a fix" (the main builder, 2026-12-05).
-  const keptNow = askedAmount && !!state.held?.length;
+  // What the app's last report says, and whether this phone's automation is proven (src/tapState.ts).
+  const proven = !!state.proven;
+  const { when, missing, leftOut, askedAmount, test, heard, whole, keptNow, label, ok } = tapState(state.last || '', state.held?.length ?? 0, proven);
   const steps = (
     <ol className="tap-app-steps">
       <li>On this iPhone, open <b>Shortcuts</b> and start a new automation: tap <b>+</b> and choose an automation, as the film does, or tap <b>Automation</b> at the bottom, then <b>+</b>. (If you already have a Wallet automation, open it and skip to step 3.)</li>
@@ -2192,13 +2212,14 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
   );
   const setUp = (
     <>
-      <div className="add-actions"><button type="button" className={whole ? undefined : 'primary'} onClick={() => showGuide('apple-pay')}>▶ Watch how to set it up (1:44)</button></div>
+      <div className="add-actions"><button type="button" className={whole ? undefined : 'primary'} onClick={() => showGuide('apple-pay')}>▶ Watch how to set it up (1:44)</button><a className="button-link" href="shortcuts://">Open Shortcuts</a></div>
       <Reveal label="Prefer written steps?">{steps}</Reveal>
     </>
   );
   return (
     <div className="app-taps" data-go="app-taps">
-      <AiBox title={`This ${deviceWord()}`} state={!state.on ? 'Off' : <span className={`tap-state ${whole && !keptNow ? 'ok' : 'wait'}`}><i aria-hidden="true" />{whole ? 'On' : heard ? 'On, needs a fix' : 'On, not finished'}</span>}>
+      {intro && <TapIntro close={() => setIntro(false)} />}
+      <AiBox title={`This ${deviceWord()}`} state={!state.on ? 'Off' : <span className={`tap-state ${ok ? 'ok' : 'wait'}`}><i aria-hidden="true" />{label}</span>}>
         {!state.on ? (
           <>
             <p className="sub">Add a purchase to Ledger each time you tap to pay with Apple Pay. If Ledger can't be reached, the app keeps them and sends them later.</p>
@@ -2212,13 +2233,18 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
           </>
         ) : whole ? (
           <>
-            {!keptNow && <p className="sub">{askedAmount ? `Working. The last purchase (${when}) arrived without its amount; nothing is waiting now.` : `Working. Last purchase arrived ${when}, complete.`}</p>}
+            {keptNow && proven && <p className="sub">Your bank didn't send this purchase's details. Add the amount below.</p>}
+            {!keptNow && <p className="sub">{askedAmount ? `Working. The last purchase (${when}) arrived without its amount; nothing is waiting now.` : missing.length ? `Working. The last purchase (${when}) came without its ${leftOut === 'shop' ? 'shop name' : leftOut}. Your bank left it out.` : `Working. Last purchase arrived ${when}, complete.`}</p>}
             {state.pending > 0 && <p className="sub">{state.pending} {state.pending === 1 ? 'purchase is' : 'purchases are'} waiting. {state.pending === 1 ? 'It goes' : 'They go'} to Ledger when the app next opens.</p>}
+            <Tuck q="Two things Wallet does">
+              <p>Wallet gives Ledger a card's name, not its last four digits. If two of your cards have the same name, Ledger asks which one paid the first time, then remembers it on this {deviceWord()}.</p>
+              <p>If a card is slow to send the payment details to Ledger, Ledger asks you to fill in the amount.</p>
+            </Tuck>
             <Reveal label="Set it up again">{setUp}</Reveal>
           </>
         ) : heard ? (
           <>
-            <p className="sub">The last purchase ({when}) arrived without its {missing.map((m: string) => m === 'merchant' ? 'shop' : m).join(' and ')}.</p>
+            <p className="sub">The last purchase ({when}) arrived without its {leftOut}.</p>
             <p className="sub over">Fix: in your Shortcuts automation, fill {missing.map((m: string) => m === 'card' ? 'Card or Pass' : m[0].toUpperCase() + m.slice(1)).join(' and ')} from <b>Transaction</b>.</p>
             {setUp}
           </>
@@ -2238,7 +2264,7 @@ function AppTaps({ accounts, done }: { accounts: any[]; done: () => void }) {
           return (
             <div className="held-line" data-go="held-line">
               <p className="sub">{n === 1 ? `1 purchase is waiting for ${what}.` : `${n} purchases are waiting for ${what}.`}{!state.on && ' Turn this on to add them.'}</p>
-              <div className="add-actions"><button type="button" className="primary" onClick={() => dispatchEvent(new Event('ledger-held'))}>{cards === n ? 'Choose the card' : cards ? 'Answer' : 'Add the amount'}</button></div>
+              <div className="add-actions"><button type="button" className="primary" onClick={() => dispatchEvent(new Event('ledger-held'))}>{cards === n ? 'Choose the card' : cards ? 'Answer' : state.held![0].merchant ? 'Add the amount' : 'Add the details'}</button></div>
             </div>
           );
         })()}
@@ -2383,7 +2409,16 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
   const connect = (e: React.FormEvent) => {
     e.preventDefault();
     if (!token.trim()) return setErr('Paste your SimpleFIN setup token.');
-    run('Connecting and reading your accounts…', async () => { await api('/api/simplefin/connect', { method: 'POST', body: { token } }); setToken(''); });
+    run('Connecting and reading your accounts…', async () => {
+      try { await api('/api/simplefin/connect', { method: 'POST', body: { token } }); }
+      catch (e) {
+        // The token can be taken and only the first reading fail (a bank still to sign in to at SimpleFIN): the
+        // connection is kept, and the section below says so instead of an error beside a token that won't work twice.
+        const now = await api<any>('/api/simplefin').catch(() => null);
+        if (!now?.connected) throw e;
+      }
+      setToken('');
+    });
   };
   // Signing out. On a copy that opens with the web address's sign-in alone, leaving Ledger isn't enough: the
   // Google or email check is still passed, so Ledger would let the device straight back in. So that check is
@@ -2456,6 +2491,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
 
   return (
     <div className="stack narrow">
+      <NeedsBox banks={s.banks || []} />
       <SettingsSearch />
       {/* How the app looks is a different kind of setting from the connections below, so it sits at the top beside the password. */}
       {/* The groups run in the order of setting Ledger up, then everyday changes, then what is rarely touched.
@@ -2511,7 +2547,14 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
         {busy && <p className="sub" role="status">{busy}</p>}
         {/* Today's checks used up is not a failure: said quietly, not in red. */}
         {err && (/today's \d+ checks with SimpleFIN/.test(err) ? <p className="sub" role="status">{err}</p> : <p className="error" role="alert">{err}</p>)}
-        {!err && s.lastError && <p className="error">The last automatic sync failed: {s.lastError}</p>}
+        {!err && s.lastError && (s.connected && !r ? (
+          // Connected, but nothing read yet: amber like setup's, with the same way to use a different token (2026-12-06).
+          <div role="status">
+            <p className="sub over"><b>Connected,</b> but the first reading didn't work.</p>
+            <p className="fine">{bankFailWords(s.lastError)}</p>
+            <p className="sub"><button type="button" className="link" disabled={!!busy} onClick={async () => (await sure("Remove this connection so you can paste a different token? Your SimpleFIN account isn't changed.", { yes: 'Remove it' })) && run('', () => api('/api/simplefin/disconnect', { method: 'POST' }))}>Used the wrong token? Paste a different one</button></p>
+          </div>
+        ) : <p className="error">The last automatic sync failed: {s.lastError}</p>)}
         {s.limitNote && Date.now() - s.limitNote.at < 14 * 86400000 && (
           <div className="advice advice-warn">
             <p><b>Warning from SimpleFIN · {new Date(s.limitNote.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b></p>

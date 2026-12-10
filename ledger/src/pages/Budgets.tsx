@@ -1,11 +1,12 @@
 import { CatIcon, EmojiPick } from '../icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, budgetStartDay, currentPeriod, forgetLoaded, money, monthLong, periodLong, useData } from '../lib';
 import { BudgetMonth, budgetDayWords } from '../BudgetMonth';
 import { Fold, Meter, Modal, More, Skeleton, Tuck, sure, askText, offerUndo, DragList, GripDots } from '../ui';
 import { BudgetSuggest } from './Setup';
 import { ZeroGuide } from './ZeroGuide';
 import { GuideLink } from '../GuideLink';
+import { PaycheckPlan, type Plan } from '../PaycheckPlan';
 
 function BudgetInput({ cat, onSaved, month, plan }: { cat: any; onSaved: () => void; month?: string; plan?: boolean }) {
   const typed = cat.base ?? cat.budget;   // the monthly amount as typed; cat.budget also counts what was carried over
@@ -123,6 +124,50 @@ function ZeroSwitch({ z, onChanged }: { z: any; onChanged: () => void }) {
   );
 }
 
+/**
+ * Set aside vs. in the bank (server/setaside.js): what is in checking, how much of it the carry-over budgets and the
+ * goals linked to checking hold, and what is left free to use. One line under the tiles; it or its "?" opens the
+ * list. Nothing shows before there is a checking account or while there is no fund. Short (more set aside than
+ * checking shows) is amber, never red: a transfer on its way can do it for a day or two.
+ */
+function SetAsideLine({ s }: { s: any }) {
+  const { data: a, reload } = useData<any>('/api/set-aside');
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  // Asked again whenever the page's own figures are (a budget changed, Carry over switched), not on first draw.
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } reload(); }, [s, reload]);
+  if (!a?.funds?.length) return null;
+  const short = a.short > 0.005;
+  const shown = all ? a.funds : a.funds.slice(0, 4);
+  return (
+    <div className={`set-aside ${short ? 'short' : ''}`} data-go="set-aside">
+      <button type="button" className="set-aside-line" aria-expanded={open} aria-controls="set-aside-list" onClick={() => setOpen(!open)}>
+        <span className="set-aside-clip"><span className="set-aside-parts">
+          <span><b>Checking {money(a.checking)}</b></span>
+          <span><span className="nw">set aside <b>{money(a.setAside)}</b></span><span className="sep" aria-hidden="true">·</span>{short ? <span className="nw">short by <b className="warn">{money(a.short)}</b></span> : <span className="nw">free to use <b>{money(a.free)}</b></span>}</span>
+        </span></span>
+        <i aria-hidden="true">?</i>
+      </button>
+      {short && <p className="set-aside-short" role="status">What you've set aside comes to {money(a.short)} more than checking shows today. A transfer still on its way can do this.</p>}
+      {open && (
+        <div className="set-aside-list" id="set-aside-list">
+          <h3>Set aside</h3>
+          {shown.map((f: any) => (
+            <div key={`${f.kind}${f.id}`} className="row">
+              <CatIcon icon={f.icon} />
+              <span className="grow">{f.name}<small>{f.kind === 'goal' ? `Goal, in ${f.account}` : 'Carries over'}</small></span>
+              <span className="num">{money(f.amount)}</span>
+            </div>
+          ))}
+          {a.funds.length > 4 && !all && <button type="button" className="link" onClick={() => setAll(true)}>and {a.funds.length - 4} more</button>}
+          <p className="fine">What's left this month in budgets that carry over, plus what goals linked to checking hold.{a.accounts > 1 ? ` Checking is your ${a.accounts} checking accounts added together.` : ''}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const PROTECTED = ['Other', 'Income', 'Transfer'];
 
 /**
@@ -233,6 +278,19 @@ export default function Budgets({ month: chosen }: { month: string }) {
   const [organizing, setOrganizing] = useState<any>(null);
   // (Before the early returns below: hooks must run in the same order on every draw.)
   const [note, setNote] = useState('');
+  // "By month" or "By paycheck" (src/PaycheckPlan.tsx), remembered on this device. Offered only once a payday is set up.
+  const { data: plan0 } = useData<Plan>('/api/paychecks');
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [by, setBy] = useState<'month' | 'paycheck'>(() => { try { return localStorage.getItem('ledger-budget-view') === 'paycheck' ? 'paycheck' : 'month'; } catch { return 'month'; } });
+  const pick = (v: 'month' | 'paycheck') => { setBy(v); try { localStorage.setItem('ledger-budget-view', v); } catch { /* private window */ } };
+  const paychecks = plan ?? plan0;
+  const byWhat = paychecks?.has ? (
+    <div className="seg demo-pick budget-view" role="group" aria-label="How to read your budget" data-go="by-paycheck">
+      <button type="button" className={by === 'month' ? 'on' : ''} onClick={() => pick('month')}>By month</button>
+      <button type="button" className={by === 'paycheck' ? 'on' : ''} onClick={() => pick('paycheck')}>By paycheck</button>
+    </div>
+  ) : null;
+  if (by === 'paycheck' && paychecks?.has) return <div className="stack">{byWhat}<PaycheckPlan plan={paychecks} onChange={setPlan} /></div>;
   if (error) return <p className="error">{error}</p>;
   if (!s) return <Skeleton tiles={0} cards={2} rows={6} />;
   const suggest = <section className="card"><div className="card-head"><h2>Suggested budgets</h2></div><Tuck q="Where the suggestions come from">Ledger can suggest an amount for each category from what you've really spent over the last few months, or from your take-home pay if it hasn't seen a full month yet. You check them before anything changes.</Tuck><BudgetSuggest onApplied={reload} /></section>;
@@ -331,6 +389,7 @@ export default function Budgets({ month: chosen }: { month: string }) {
 
   return (
     <div className="stack">
+      {byWhat}
       {note && <p className="sub" role="status">{note}</p>}
       {planning ? (
         <section className="card plan-ahead" data-go="plan-ahead-on">
@@ -348,8 +407,9 @@ export default function Budgets({ month: chosen }: { month: string }) {
         <div className="tile"><div className="label">Budget</div><div className="value">{money(s.budget)}</div><div className="sub">{zeroNow ? 'in your categories this month' : s.categories.some((c: any) => c.rollover && Math.abs(c.carry) >= 0.005) ? 'this month, with what was carried over' : 'per month'}</div></div>
         <div className="tile"><div className="label">Spent</div><div className="value">{money(s.spent)}</div><div className="sub">{Math.round((s.spent / (s.budget || 1)) * 100)}% used</div></div>
         <div className="tile"><div className="label">{left >= 0 ? 'Left' : 'Over'}</div><div className="value">{money(Math.abs(left))}</div><div className={left >= 0 ? 'good' : 'over'}>{left >= 0 ? 'still available' : 'past your budget'}</div></div>
-        <div className="tile"><div className="label">Income</div><div className="value">{money(s.income)}</div><div className="sub">{zeroNow ? `${money(z.toAssign)} still to assign` : `${money(s.income - s.budget)} unbudgeted`}</div></div>
+        <div className="tile"><div className="label">Income</div><div className="value">{money(s.income)}</div><div className="sub">{zeroNow ? `${money(z.toAssign)} still to assign` : s.income - s.budget < -0.005 ? <span className="warn">{money(s.budget - s.income)} over income</span> : `${money(s.income - s.budget)} unbudgeted`}</div></div>
       </section>
+      {chosen === now && !planning && <SetAsideLine s={s} />}
       {suggestions.length > 0 && (
         <section className="card">
           <div className="card-head"><h2>Over budget</h2></div>

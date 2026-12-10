@@ -1,4 +1,5 @@
 import { CfoOwl } from './Cfo';
+import { KindChips, KindWindow, kindLabel, MEALS_NOTE } from '../GigClaim';
 import { Hint } from '../GoLinks';
 import { GO, jump, goTo } from '../go';
 import { at, setPage } from '../base';
@@ -287,14 +288,22 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
   );
 }
 
-/** Correcting an entry you typed in: its name, amount and date. The bank's own entries can't be changed. */
-function EditForm({ t, onDone, onClose }: { t: any; onDone: () => void; onClose: () => void }) {
-  const [f, setF] = useState({ merchant: t.merchant, amount: Math.abs(t.amount).toFixed(2), date: t.date });
+// Kinds of account a purchase is never paid from (the server refuses them too: NOT_PAID_FROM in server/index.js).
+const NOT_PAID_FROM = ['property', 'insurance', 'auto', 'mortgage', 'loan'];
+
+/** Correcting an entry you typed in: its name, amount, date and the account it was paid with. The bank's own entries can't be changed. */
+function EditForm({ t, accounts = [], onDone, onClose }: { t: any; accounts?: any[]; onDone: () => void; onClose: () => void }) {
+  const [f, setF] = useState({ merchant: t.merchant, amount: Math.abs(t.amount).toFixed(2), date: t.date, account_id: String(t.account_id) });
   const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: any) => { setF({ ...f, [k]: e.target.value }); setErr(''); };
+  // A transfer's two halves belong to their two accounts, so a transfer keeps its account.
+  const movable = t.pair == null && accounts.length > 1;
+  const choices = accounts.filter((a) => !NOT_PAID_FROM.includes(a.type) || a.id === t.account_id);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { await api(`/api/transactions/${t.id}`, { method: 'PATCH', body: { merchant: f.merchant, amount: Number(f.amount), date: f.date } }); onDone(); } catch (e: any) { setErr(e.message); }
+    const body: any = { merchant: f.merchant, amount: Number(f.amount), date: f.date };
+    if (movable && f.account_id !== String(t.account_id)) body.account_id = Number(f.account_id);
+    try { await api(`/api/transactions/${t.id}`, { method: 'PATCH', body }); onDone(); } catch (e: any) { setErr(e.message); }
   };
   return (
     <form className="split-form edit-form" onSubmit={save} noValidate>
@@ -303,6 +312,13 @@ function EditForm({ t, onDone, onClose }: { t: any; onDone: () => void; onClose:
         <label>Name<input type="text" value={f.merchant} maxLength={120} onChange={set('merchant')} autoFocus /></label>
         <label>Amount<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} /></label>
         <label>Date<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
+        {movable && (
+          <label>{t.amount > 0 ? 'Into' : 'Paid with'}
+            <select value={f.account_id} onChange={set('account_id')} data-go="edit-account">
+              {choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       <div className="add-actions"><button type="submit" className="primary">Save</button><button type="button" onClick={onClose}>Cancel</button></div>
@@ -955,10 +971,15 @@ export default function Transactions({ month, review = false, start = '' }: { mo
 
   // Claim a purchase, or a share of it, as a business expense of the side gig (stored as kind 'vipkid').
   const gig = useGig();
-  const claim = async (t: any, pct: number, kind: 'vipkid' | 'teaching' = t.deduct_kind) => {
-    const label = kind === 'teaching' ? 'teaching' : gig.name;
+  // Every side gig a purchase can be claimed for (server/gigreport.js): the first has no id.
+  const gigs: { id: number | null; name: string }[] = gig.on ? [{ id: null, name: gig.name }, ...(gig.extras || []).map((x: any) => ({ id: x.id, name: x.name }))] : [];
+  const gigName = (id: any) => gigs.find((g) => (g.id ?? null) === (id ?? null))?.name || gig.name;
+  const claimedFor = (t: any) => (t.deduct_kind === 'teaching' ? 'teaching' : gigName(t.gig_id));
+  const [kindFor, setKindFor] = useState<any>(null);
+  const claim = async (t: any, pct: number, kind: 'vipkid' | 'teaching' = t.deduct_kind, gigId: number | null = t.gig_id ?? null) => {
+    const label = kind === 'teaching' ? 'teaching' : gigName(gigId);
     try {
-      await api('/api/transactions/deduct', { method: 'POST', body: { id: t.id, pct, kind } });
+      await api('/api/transactions/deduct', { method: 'POST', body: { id: t.id, pct, kind, gig: gigId } });
       reload();
       const { n } = await api(`/api/merchant-count?merchant=${encodeURIComponent(t.merchant)}`);
       const what = pct > 0 ? `${pct}% of ${t.merchant} claimed for ${label}.` : `${t.merchant} is no longer claimed.`;
@@ -967,7 +988,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
         actions.push({
           label: pct > 0 ? `Claim all ${n} from ${t.merchant}` : `Unclaim all ${n} from ${t.merchant}`,
           run: async () => {
-            const r = await api('/api/transactions/deduct', { method: 'POST', body: { pct, kind, applyToMerchant: t.merchant } });
+            const r = await api('/api/transactions/deduct', { method: 'POST', body: { pct, kind, gig: gigId, applyToMerchant: t.merchant } });
             reload();
             setToast({ text: pct > 0 ? `${r.changed} purchases from ${t.merchant} claimed at ${pct}%. Future ones will follow.` : `${r.changed} purchases from ${t.merchant} unclaimed.` });
           },
@@ -977,7 +998,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       actions.push({
         label: 'Undo',
         run: async () => {
-          await api('/api/transactions/deduct', { method: 'POST', body: { id: t.id, pct: t.deduct_pct, kind: t.deduct_kind } });
+          await api('/api/transactions/deduct', { method: 'POST', body: { id: t.id, pct: t.deduct_pct, kind: t.deduct_kind, gig: t.gig_id ?? null } });
           reload();
           setToast({ text: 'Undone.' });
         },
@@ -1038,7 +1059,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       <>
         {canClaim && (t.deduct_pct > 0
           ? <button className="quiet" onClick={() => claim(t, 0)}>Unclaim</button>
-          : <>{gig.on && <button onClick={() => claim(t, 100, 'vipkid')}>Claim for {gig.name}</button>}{gig.teachers > 0 && <button onClick={() => claim(t, 100, 'teaching')}>Claim for teaching</button>}</>)}
+          : <>{gigs.map((g) => <button key={g.id ?? 0} onClick={() => claim(t, 100, 'vipkid', g.id)}>Claim for {g.name}</button>)}{gig.teachers > 0 && <button onClick={() => claim(t, 100, 'teaching')}>Claim for teaching</button>}</>)}
         {t.manual ? <button className="danger" onClick={() => remove(t)}>Remove</button> : null}
       </>
     );
@@ -1059,13 +1080,14 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       !t.split_of && !t.parts && !t.pending && !t.waiting && t.kind !== 'transfer' && Math.abs(t.amount) >= 0.02 && { label: 'Split across categories', run: () => { setSplitting(t.id); setOpen(t.id); } },
       t.parts > 0 && { label: 'Split again', run: () => setSplitting(t.id) },
       (t.split_of || t.parts > 0) && { label: 'Undo the split', run: () => unsplit(t) },
-      expense && !t.deduct_pct && gig.on && { label: `Claim for ${gig.name}`, hint: 'A business expense on your taxes', run: () => claim(t, 100, 'vipkid') },
+      ...(expense && !t.deduct_pct ? gigs.map((g) => ({ label: `Claim for ${g.name}`, hint: 'A business expense on your taxes', run: () => claim(t, 100, 'vipkid', g.id) })) : []),
+      expense && t.deduct_pct > 0 && t.deduct_kind !== 'teaching' && gig.on && { label: t.cost_kind ? `Kind: ${kindLabel(t.cost_kind)}` : 'Kind of cost', hint: 'Equipment, meals, supplies, fees and dues, or other', run: () => setKindFor(t) },
       expense && !t.deduct_pct && gig.teachers > 0 && { label: 'Claim for teaching', hint: 'A classroom expense on your taxes', run: () => claim(t, 100, 'teaching') },
-      expense && t.deduct_pct > 0 && { label: 'Unclaim', hint: `${t.deduct_pct}% is claimed for ${t.deduct_kind === 'teaching' ? 'teaching' : gig.name}`, run: () => claim(t, 0) },
+      expense && t.deduct_pct > 0 && { label: 'Unclaim', hint: `${t.deduct_pct}% is claimed for ${claimedFor(t)}`, run: () => claim(t, 0) },
       t.cat_key === 'Deposit' && t.amount > 0 && !t.pending && !t.split_of && { label: "It's income", hint: 'Not counted as income now', run: () => asIncome(t) },
       t.amount > 0 && t.kind !== 'expense' && (t.kind !== 'transfer' || t.cat_key === 'Deposit') && !t.pending && !t.split_of && { label: "It's a refund", hint: 'Comes off the spending it refunds', run: () => asRefund(t) },
       stale && { label: 'Keep it', hint: `Not found at the bank after ${WAITING_DAYS} days`, run: () => keep(t) },
-      (t.waiting || t.manual) && !stale && whole && { label: 'Edit', hint: 'Name, amount or date', run: () => { setEditing(t.id); setOpen(t.id); } },
+      (t.waiting || t.manual) && !stale && whole && { label: 'Edit', hint: 'Name, amount, date or account', run: () => { setEditing(t.id); setOpen(t.id); } },
       t.receipt && { label: 'See the receipt', run: () => setReceipt(t.split_of || t.id) },
       !t.receipt && t.amount < 0 && !t.pending && { label: 'Add a receipt', hint: 'A picture kept with this purchase', run: () => addReceipt(t) },
       { label: 'Change the icon', run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: t.merchant, label: String(t.merchant).trim() } })) },
@@ -1093,6 +1115,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   return (
     <div>
       {/* A kept receipt, shown in the same glass window as the About topics. */}
+      {kindFor && <KindWindow t={kindFor} onClose={() => setKindFor(null)} onDone={reload} />}
       {receipt != null && createPortal(
         <div className="about-overlay" onClick={() => setReceipt(null)}>
           <div className="about-pop scan-pop" role="dialog" aria-modal="true" aria-label="Receipt" onClick={(e) => e.stopPropagation()}>
@@ -1251,7 +1274,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
                     {!t.left_out && t.acct_out ? <em className="left-out-tag" title="This account is left out of the budget (Accounts page). Choose a category to count this one purchase.">account left out</em> : null}
                     {!t.waiting && t.settled_at && Date.now() - t.settled_at < 3 * 86400000 ? <i className="matched" role="img" aria-label="The bank's entry matched the one you added">✓</i> : null}
                   </span>
-                  <small className="tx-info">{sheetSub(t).split(' · ').slice(1).join(' · ')}{t.deduct_pct > 0 ? ` · claimed for ${t.deduct_kind === 'teaching' ? 'teaching' : gig.name}${t.deduct_pct < 100 ? `, ${t.deduct_pct}%` : ''}` : ''}{t.receipt ? ' · receipt kept' : ''}</small>
+                  <small className="tx-info">{sheetSub(t).split(' · ').slice(1).join(' · ')}{t.deduct_pct > 0 ? ` · claimed for ${claimedFor(t)}${t.cost_kind ? `, ${kindLabel(t.cost_kind).toLowerCase()}` : ''}${t.deduct_pct < 100 ? `, ${t.deduct_pct}%` : ''}` : ''}{t.receipt ? ' · receipt kept' : ''}</small>
                   <small className="tx-fine">
                     {t.account}{t.notes ? ` · ${t.notes}` : ''}
                     {t.receipt ? <> · <button className="link" onClick={() => setReceipt(t.split_of || t.id)}>Receipt</button></> : t.amount < 0 && !t.pending ? <> · <button className="link" onClick={() => addReceipt(t)}>Add a receipt</button></> : null}
@@ -1273,14 +1296,15 @@ export default function Transactions({ month, review = false, start = '' }: { mo
                     {t.amount > 0 && t.kind !== 'expense' && (t.kind !== 'transfer' || t.cat_key === 'Deposit') && !t.pending && !t.split_of && <> · <button className="link" onClick={() => asRefund(t)}>It's a refund</button></>}
                     {t.amount < 0 && t.kind === 'expense' && (
                       t.deduct_pct > 0 ? (
-                        <> · <span className="claimed">{t.deduct_kind === 'teaching' ? 'Teaching' : gig.name} deduction{' '}
+                        <> · <span className="claimed">{t.deduct_kind === 'teaching' ? 'Teaching' : gigName(t.gig_id)} deduction{' '}
                           <input
                             key={t.deduct_pct} type="number" min="1" max="100" defaultValue={t.deduct_pct} aria-label={`Share of ${t.merchant} to claim, in percent`}
                             onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 100 && v !== t.deduct_pct) claim(t, v); else e.target.value = String(t.deduct_pct); }}
                             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                          />%</span> · <button className="link" onClick={() => claim(t, 0)}>Unclaim</button></>
+                          />%</span> · <button className="link" onClick={() => claim(t, 0)}>Unclaim</button>
+                          {t.deduct_kind !== 'teaching' && gig.on && <><br /><KindChips t={t} onDone={() => reload()} />{t.cost_kind === 'meals' && <span className="meals-note">{MEALS_NOTE}</span>}</>}</>
                       ) : (gig.on || gig.teachers > 0) ? (
-                        <> · Claim for {gig.on && <button className="link" onClick={() => claim(t, 100, 'vipkid')} aria-label={`Claim ${t.merchant} for ${gig.name}`}>{gig.name}</button>}{gig.on && gig.teachers > 0 && ' or '}{gig.teachers > 0 && <button className="link" onClick={() => claim(t, 100, 'teaching')} aria-label={`Claim ${t.merchant} for teaching`}>teaching</button>}</>
+                        <> · Claim for {gigs.map((g, i) => <span key={g.id ?? 0}>{i > 0 && (i === gigs.length - 1 && !gig.teachers ? ' or ' : ', ')}<button className="link" onClick={() => claim(t, 100, 'vipkid', g.id)} aria-label={`Claim ${t.merchant} for ${g.name}`}>{g.name}</button></span>)}{gig.on && gig.teachers > 0 && ' or '}{gig.teachers > 0 && <button className="link" onClick={() => claim(t, 100, 'teaching')} aria-label={`Claim ${t.merchant} for teaching`}>teaching</button>}</>
                       ) : null
                     )}
                     {' · '}<LogoPicker name={t.merchant} openOn={t.id} />
@@ -1298,7 +1322,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
                 <button type="button" className="more-btn" data-go="tx-more" aria-label={`More for ${t.merchant}`} aria-haspopup="menu" onClick={(e) => { setSheetAt(isPhone() ? null : e.currentTarget.getBoundingClientRect()); setSheet(t.id); }}>⋯</button>
               </div>
               </SwipeRow>
-              {editing === t.id && <EditForm t={t} onDone={() => { setEditing(null); reload(); setToast({ text: 'Saved.' }); }} onClose={() => setEditing(null)} />}
+              {editing === t.id && <EditForm t={t} accounts={acc?.accounts} onDone={() => { setEditing(null); reload(); setToast({ text: 'Saved.' }); }} onClose={() => setEditing(null)} />}
               {splitting === t.id && cats && <SplitForm t={t} cats={cats} onDone={() => { setSplitting(null); reload(); }} onClose={() => setSplitting(null)} />}
               </div>
             ))}

@@ -41,12 +41,19 @@ const find = (headers, patterns) => {
   return -1;
 };
 
+// A day that exists on the calendar (2026-12-08, found by tests/randominput.test.mjs: "11/00/2026" and "2026-02-31"
+// were read as dates and would have been saved).
+const realDay = (y, mo, d) => {
+  const t = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
+  return Number(y) >= 1900 && Number(y) <= 2200 && t.getUTCFullYear() === Number(y) && t.getUTCMonth() === Number(mo) - 1 && t.getUTCDate() === Number(d)
+    ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+};
 function toDate(v) {
   const s = String(v || '').trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if (m) return realDay(m[1], m[2], m[3]);
   m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  if (m) return m[3].length === 3 ? null : realDay(m[3].length === 2 ? '20' + m[3] : m[3], m[1], m[2]);
   return null;
 }
 const toNumber = (v) => {
@@ -73,8 +80,8 @@ function pendingDetails(merchant, date) {
   if (m[1]) {
     const y = Number(today.slice(0, 4));
     for (const year of [y, y - 1]) {
-      const d = `${year}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
-      if (!Number.isNaN(Date.parse(d)) && d <= today) return { name, date: d };
+      const d = realDay(year, m[1], m[2]);
+      if (d && d <= today) return { name, date: d };
     }
   }
   return { name, date: date > today ? today : date };
@@ -141,10 +148,10 @@ export function importFile(text, flip, accountId) {
   if (!account) throw new Error('Choose an account to import into.');
   const { rows } = readFile(text, flip);
   const categorize = makeCategorizer();
-  const claimRule = db.prepare('SELECT pct, kind FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1');
+  const claimRule = db.prepare('SELECT pct, kind, gig_id FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1');
   // A row is already here under its own fingerprint, or was and the bank's entry has since taken it over (file_rows).
   const exists = db.prepare('SELECT date FROM transactions WHERE sfin_id = ?1 UNION ALL SELECT (SELECT date FROM transactions WHERE id = f.tx_id) FROM file_rows f WHERE f.id = ?1');
-  const insert = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, sfin_id, deduct_pct, deduct_kind) VALUES (?,?,?,?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, sfin_id, deduct_pct, deduct_kind, gig_id) VALUES (?,?,?,?,?,?,?,?,?,?)');
   // Each row gets a fingerprint, so importing the same file twice (or two
   // overlapping months) doesn't create duplicates. Identical rows on the same
   // day are told apart by their position.
@@ -195,7 +202,7 @@ export function importFile(text, flip, accountId) {
       if (mine) { settle(mine.id, id, t.date, t.amount, t.merchant); matched[sameDay] = (matched[sameDay] || 0) + 1; added++; continue; }
       if ((matched[sameDay] || 0) < synced.get(account.id, t.date, t.amount).n) { matched[sameDay] = (matched[sameDay] || 0) + 1; skipped++; continue; }
       const claim = t.amount < 0 ? claimRule.get(t.merchant) : null;
-      insert.run(account.id, t.date, t.merchant, t.amount, categorize(t.merchant, t.amount, account.type), '', id, claim?.pct ?? 0, claim?.kind ?? 'vipkid');
+      insert.run(account.id, t.date, t.merchant, t.amount, categorize(t.merchant, t.amount, account.type), '', id, claim?.pct ?? 0, claim?.kind ?? 'vipkid', claim?.gig_id ?? null);
       added++;
     }
     db.exec('COMMIT');

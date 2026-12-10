@@ -108,7 +108,7 @@ document.addEventListener('change', (e) => { if ((e.target as HTMLElement | null
 // you're typing in a box or have a window open, and at most once a minute in case something goes wrong.
 let loadedBuild = '', updateWaiting = false;
 // (ledgerBusyUntil: set while the phone's camera is open for "Take a photo", so a reload can't throw the picture away.)
-const midTask = () => Date.now() < ((window as any).ledgerBusyUntil || 0) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || !!document.querySelector('.ask-layer, .menu-layer, .logo-dialog-overlay, .undo-toast, .about-overlay, .cfo-overlay.open, .setup, .tour-layer, .sheet-layer, .add-form, .bill-cal-test, .change-form, .value-how, .split-form, .statement-check, .outlook-edit, .holding-form, .bring-in, .add-account.open, .bill-rename, .logo-draw, .scan-rows, .other-review .add-actions');
+const midTask = () => Date.now() < ((window as any).ledgerBusyUntil || 0) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || !!document.querySelector('.ask-layer, .menu-layer, .logo-dialog-overlay, .undo-toast, .about-overlay, .cfo-overlay.open, .setup, .tour-layer, .sheet-layer, .add-form, .bill-cal-test, .change-form, .value-how, .split-form, .statement-check, .outlook-edit, .holding-form, .bring-in, .add-account.open, .bill-rename, .logo-draw, .scan-rows, .other-review .add-actions, .other-ai-typing');
 const takeUpdate = () => {
   if (!updateWaiting || midTask()) return;
   try { const last = Number(sessionStorage.getItem('ledger-updated-at')) || 0; if (Date.now() - last < 60_000) return; sessionStorage.setItem('ledger-updated-at', String(Date.now())); } catch { /* private window: reload anyway */ }
@@ -126,6 +126,29 @@ checkBuild();
 setInterval(checkBuild, 5 * 60_000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) takeUpdate(); else checkBuild().then(takeUpdate); });
 addEventListener('hashchange', () => setTimeout(takeUpdate, 0));
+
+// A screen with a strip down one side for its clock and camera, wide enough to hold the Menu and + buttons (the iPhone
+// Duo's outer screen, about 84 points): `html[data-rail]` moves them into it (styles.css). An invisible probe as wide
+// as each side's inset is watched, because the insets arrive after the page has loaded and change when the phone is
+// folded, neither of which is a window resize.
+{
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;width:env(safe-area-inset-right,0px);height:env(safe-area-inset-left,0px)';
+  document.body.append(probe);
+  const railCheck = () => {
+    const { width: right, height: left } = probe.getBoundingClientRect();
+    const rail = right >= 64 ? 'right' : left >= 64 ? 'left' : '';
+    if ((document.documentElement.dataset.rail || '') !== rail) {
+      if (rail) document.documentElement.dataset.rail = rail; else delete document.documentElement.dataset.rail;
+    }
+  };
+  railCheck();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(railCheck).observe(probe);
+  addEventListener('resize', railCheck);
+}
+// An iPhone of any width zooms the page into a text box with lettering under 16px (styles.css keeps them 16px there).
+if (/iPhone|iPod/.test(navigator.userAgent)) document.documentElement.dataset.iphone = '';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

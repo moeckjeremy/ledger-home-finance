@@ -131,6 +131,8 @@ export default function Recurring() {
   // One pop-up changes a bill's amount or day, from the list's menu and from the calendar (BillChange.tsx).
   const targetOf = (r: any): BillTarget => ({ kind: 'bill', name: r.name, key: r.usual || r.next, date: r.next, amount: r.once?.amount ?? r.amount, usual: r.amount,
     moved: !!r.once?.to, set: r.once?.amount != null, estimate: !!r.variable || (!!r.seasonal && !r.known), source: r.source, id: r.id, seasonal: !!r.seasonal, rhythm: !!r.every_unit, day: Number(r.day) || 0 });
+  // A charge Ledger took as this bill's payment (server/recurring.js, latestPayments), and the way to say it wasn't.
+  const notIt = async (r: any) => { await api('/api/bills/not-paid', { method: 'POST', body: { name: r.name, tx_id: r.paid_by.id } }); refresh(); };
   const hide = async (r: any) => { await api('/api/recurrings/ignore', { method: 'POST', body: { merchant: r.merchant, amount: r.amount } }); refresh(); };
   const remove = async (r: any) => { const x = await api(`/api/recurrings/${r.id}`, { method: 'DELETE' }); refresh(); offerUndo(`${r.name} removed.`, x.undo); };
   const restore = async (id: number) => { await api(`/api/recurrings/ignore/${id}`, { method: 'DELETE' }); refresh(); };
@@ -209,6 +211,11 @@ export default function Recurring() {
                     ? <> · found in your transactions ({r.count} payments{r.variable ? ', amount varies' : ''})<span className="wide-only"> · <button className="link" onClick={() => hide(r)}>Not a bill</button></span></>
                     : <><span className="wide-only"> · <button className="link" onClick={() => { setAdding(false); setEditing(r); scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button> · <button className="link" onClick={() => remove(r)}>Remove</button></span></>}
                 </small>
+                {r.paid_by && (
+                  // The amount only when it differs from the bill's, which is when it's worth checking (the designer, 2026-12-09).
+                  <small className="bill-paid">Paid {dayShort(r.paid_by.date)} · {r.paid_by.merchant}{Math.abs(r.paid_by.amount - r.amount) >= 0.005 ? `, ${cents(r.paid_by.amount)}` : ''}
+                    <span className="bill-paid-sep" aria-hidden="true"> · </span><button className="link" onClick={() => notIt(r)} aria-label={`That wasn't it, ${r.name}`}>That wasn't it</button></small>
+                )}
                 {r.forecast?.length > 0 && (
                   <small>Then {r.forecast.map((f: any, i: number) => `${i ? ', ' : ''}${f.known ? '' : 'about '}${money(f.amount)} on ${dayShort(f.date)}`).join('')}</small>
                 )}

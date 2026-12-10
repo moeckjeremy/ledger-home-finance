@@ -14,7 +14,7 @@ test('page errors are noted with figures and emails blanked, limited, and readab
     assert.equal(list[0].kind, 'page');
     assert.ok(!/1,234|sam@example|98765/.test(list[0].message), list[0].message);
     for (let i = 0; i < 30; i++) await ledger.call('POST', '/api/errors', { message: 'loop ' + i });
-    assert.ok((await ledger.call('GET', '/api/errors')).body.errors.length <= 21, 'twenty a minute at most');
+    assert.ok((await ledger.call('GET', '/api/errors')).body.errors.length <= 20, 'twenty in any 60 seconds at most, even across the turn of a minute');
     assert.equal((await ledger.call('POST', '/api/auth/setup', { password: 'a test password 1' })).status, 200);
     assert.equal((await fetch(ledger.url + '/api/errors')).status, 401);
     assert.equal((await fetch(ledger.url + '/api/errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"message":"x"}' })).status, 401);

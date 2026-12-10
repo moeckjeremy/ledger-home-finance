@@ -13,6 +13,7 @@ import { connected } from './simplefin.js';
 import { usualDeposit } from './cashflow.js';
 import { apiKey, model, readableError } from './recap.js';
 import { noteUsage, aiSource, privateCats, homeState } from './ai.js';
+import { whole } from './money.js';
 
 // ---- What the household does for work --------------------------------------------------------
 // The setup guide asks what each person does for work. That decides whether the classroom-expense
@@ -146,7 +147,7 @@ async function suggestBudgets() {
   let out = cats.map((c) => ({
     id: c.id, name: c.name, icon: c.icon, current: c.budget, spent: spent.has(c.id) ? spent.get(c.id) : null,
     suggested: basis === 'spending' ? nice(spent.get(c.id) || 0) : basis === 'pay' ? nice((share(c) / starterTotal) * pay * 0.9) : c.budget,
-    why: basis === 'spending' ? (spent.has(c.id) ? `you spend about $${Math.round(spent.get(c.id))} a month` : 'nothing spent here yet') : basis === 'pay' ? 'a usual share of your take-home pay' : 'unchanged',
+    why: basis === 'spending' ? (spent.has(c.id) ? `you spend about ${whole(spent.get(c.id))} a month` : 'nothing spent here yet') : basis === 'pay' ? 'a usual share of your take-home pay' : 'unchanged',
   }));
   let note = basis === 'spending' ? `Based on your spending over ${months.length === 1 ? 'the last full month' : `the last ${months.length} full months`}.`
     : basis === 'pay' ? 'Based on your take-home pay, since Ledger has not seen a full month of your spending yet.'

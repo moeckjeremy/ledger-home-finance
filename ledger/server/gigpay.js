@@ -26,6 +26,9 @@ import https from 'node:https';
 import { db, iso, getSetting, setSetting } from './db.js';
 import { gig, extraGigs, gigCategoryFor } from './gig.js';
 import { haOffered, haCalendars, haCalendarEvents } from './haai.js';
+import { cents, whole } from './money.js';
+// In the household's currency (2026-12-08; it was a hand-written "$"): whole amounts without cents, as before.
+const amt = (n) => (Number.isInteger(Number(n)) ? whole(n) : cents(n));
 
 db.exec(`CREATE TABLE IF NOT EXISTS gig_sessions (uid TEXT PRIMARY KEY, start TEXT NOT NULL, minutes INTEGER NOT NULL, summary TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS gig_jobs (id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
@@ -173,7 +176,7 @@ function refused(ip) {
 const NOT_ALLOWED = "That address isn't one Ledger can read from here. Use the calendar's own iCal address on the internet.";
 
 /** The text at an address, fetched under the rules above. At most 8 MB, 25 seconds, five redirects. */
-async function fetchText(start) {
+export async function fetchText(start) {   // exported for tests/safefetch.test.mjs
   let url = start;
   for (let hop = 0; hop < 6; hop++) {
     if (HOSTED() && url.protocol !== 'https:') throw new Error('Use an address that starts with https://.');
@@ -192,9 +195,16 @@ async function fetchText(start) {
       const req = lib.get(here, { lookup, timeout: 25000, headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': 'Ledger calendar reader' } }, (r) => {
         if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) { r.resume(); return resolve({ redirect: r.headers.location }); }
         if (r.statusCode !== 200) { r.resume(); return resolve({ status: r.statusCode }); }
-        const chunks = []; let size = 0;
-        r.on('data', (c) => { size += c.length; if (size > 8_000_000) { req.destroy(new Error('That calendar is too large to read.')); } else chunks.push(c); });
-        r.on('end', () => resolve({ text: Buffer.concat(chunks).toString('utf8') }));
+        // Refused here, not through req.destroy(error), which could leave the error unheard and stop the server
+        // (see server/safefetch.js; 2026-12-06).
+        const chunks = []; let size = 0, over = false;
+        r.on('data', (c) => {
+          if (over) return;
+          size += c.length;
+          if (size <= 8_000_000) return void chunks.push(c);
+          over = true; reject(new Error('That calendar is too large to read.')); req.destroy();
+        });
+        r.on('end', () => { if (!over) resolve({ text: Buffer.concat(chunks).toString('utf8') }); });
         r.on('error', reject);
       });
       req.on('timeout', () => req.destroy(new Error('The calendar took too long to answer.')));
@@ -305,7 +315,7 @@ function sessionPay(g, c, from, to) {
     row.amount += worth(s.minutes, c); row.count++;
     byDay.set(day, row);
   }
-  return [...byDay].sort().map(([date, v]) => ({ date, amount: round(v.amount), note: `${v.count} booked session${v.count === 1 ? '' : 's'} at ${c.rateKind === 'hour' ? `$${c.rate} an hour` : `$${c.rate} each`}` }));
+  return [...byDay].sort().map(([date, v]) => ({ date, amount: round(v.amount), note: `${v.count} booked session${v.count === 1 ? '' : 's'} at ${c.rateKind === 'hour' ? `${amt(c.rate)} an hour` : `${amt(c.rate)} each`}` }));
 }
 
 const openJobs = (id) => db.prepare('SELECT * FROM gig_jobs WHERE gig = ? AND done = 0 AND off = 0 ORDER BY date, id').all(id);
@@ -350,7 +360,7 @@ function expectedFor(g, from, to) {
   const e = estimateFor(g, c);
   const rows = real.map((r) => ({ ...r, firm: true }));
   if (e) {
-    const label = e.typed ? `an estimate: about $${e.amount} a ${e.every}` : `an estimate: about $${e.amount} a week, from recent deposits`;
+    const label = e.typed ? `an estimate: about ${amt(e.amount)} a ${e.every}` : `an estimate: about ${amt(e.amount)} a week, from recent deposits`;
     // Sessions: the calendar only knows a few weeks ahead, so estimates begin after the last booked pay day.
     // Jobs: any week or month with no job typed for it. A rough figure by itself: every one.
     const lastReal = real.length ? real[real.length - 1].date : null;

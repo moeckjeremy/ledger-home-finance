@@ -1,43 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -18 272 136" width="544" height="272" role="img" aria-label="Ledger">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 336.7 1290 645" width="544" height="272" role="img" aria-label="Ledger">
   <title>Ledger</title>
   <style>
     .bar { fill: #4a93ea; transform-box: fill-box; transform-origin: 50% 100%; }
-    .ell, .ink { fill: none; stroke: #f2f2f5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
-    .ell { stroke-width: 11; }
-    .ink { stroke-width: 4.6; }
-    @keyframes s1 { 0%, 3.12% { transform: scaleY(0); opacity: 0; } 7.38%, 90% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 1; } }
-    .s1 { animation: s1 8s ease-out infinite; }
-    @keyframes s2 { 0%, 6.38% { transform: scaleY(0); opacity: 0; } 10.88%, 90% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 1; } }
-    .s2 { animation: s2 8s ease-out infinite; }
-    @keyframes s3 { 0%, 9.88% { stroke-dashoffset: 1; opacity: 0; } 10.18% { opacity: 1; } 14.88%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s3 { animation: s3 8s ease-out infinite; }
-    @keyframes s4 { 0%, 14.62% { stroke-dashoffset: 1; opacity: 0; } 15.66% { opacity: 1; } 31.87%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s4 { animation: s4 8s linear infinite; }
-    @keyframes s5 { 0%, 15.38% { stroke-dashoffset: 1; opacity: 0; } 15.60% { opacity: 1; } 19.12%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s5 { animation: s5 8s ease-out infinite; }
-    @keyframes s6 { 0%, 18.62% { stroke-dashoffset: 1; opacity: 0; } 18.88% { opacity: 1; } 22.88%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s6 { animation: s6 8s ease-out infinite; }
-    @keyframes s7 { 0%, 22.12% { stroke-dashoffset: 1; opacity: 0; } 22.39% { opacity: 1; } 26.62%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s7 { animation: s7 8s ease-out infinite; }
-    @keyframes s8 { 0%, 25.87% { stroke-dashoffset: 1; opacity: 0; } 26.10% { opacity: 1; } 29.62%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s8 { animation: s8 8s ease-out infinite; }
-    @keyframes s9 { 0%, 28.88% { stroke-dashoffset: 1; opacity: 0; } 29.07% { opacity: 1; } 32.12%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-    .s9 { animation: s9 8s ease-out infinite; }
-    /* The whole mark fades as one picture, so the places where strokes cross never show through. */
-    @keyframes mark { 0%, 2% { opacity: 0; } 3%, 90% { opacity: 1; } 97%, 100% { opacity: 0; } }
-    .mark { animation: mark 8s linear infinite; }
-    @media (prefers-reduced-motion: reduce) { .bar, .ell, .ink, .mark { animation: none; } }
+    .ell, .ink { fill: none; stroke: #f2f2f5; stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+    @keyframes s1 { 0%, 3.57% { transform: scaleY(0); opacity: 0; } 10.71%, 100% { transform: scaleY(1); opacity: 1; } } .s1 { animation: s1 7.0s ease-out infinite; }
+    @keyframes s2 { 0%, 7.14% { transform: scaleY(0); opacity: 0; } 14.29%, 100% { transform: scaleY(1); opacity: 1; } } .s2 { animation: s2 7.0s ease-out infinite; }
+    @keyframes s3 { 0%, 14.29% { stroke-dashoffset: 1; opacity: 0; } 14.57% { opacity: 1; } 19.29%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s3 { animation: s3 7.0s ease-out infinite; }
+    @keyframes s4 { 0%, 19.29% { stroke-dashoffset: 1; opacity: 0; } 19.57% { opacity: 1; } 33.57%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s4 { animation: s4 7.0s linear infinite; }
+    @keyframes s5 { 0%, 22.14% { stroke-dashoffset: 1; opacity: 0; } 22.43% { opacity: 1; } 28.57%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s5 { animation: s5 7.0s ease-out infinite; }
+    @keyframes s6 { 0%, 27.86% { stroke-dashoffset: 1; opacity: 0; } 28.14% { opacity: 1; } 35.00%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s6 { animation: s6 7.0s ease-out infinite; }
+    @keyframes s7 { 0%, 34.29% { stroke-dashoffset: 1; opacity: 0; } 34.57% { opacity: 1; } 42.14%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s7 { animation: s7 7.0s ease-out infinite; }
+    @keyframes s8 { 0%, 41.43% { stroke-dashoffset: 1; opacity: 0; } 41.71% { opacity: 1; } 47.86%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s8 { animation: s8 7.0s ease-out infinite; }
+    @keyframes s4b { 0%, 47.14% { stroke-dashoffset: 1; opacity: 0; } 47.43% { opacity: 1; } 51.43%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s4b { animation: s4b 7.0s linear infinite; }
+    @keyframes s9 { 0%, 50.00% { stroke-dashoffset: 1; opacity: 0; } 50.29% { opacity: 1; } 55.00%, 100% { stroke-dashoffset: 0; opacity: 1; } } .s9 { animation: s9 7.0s ease-out infinite; }
+    @keyframes cam { 0%, 13.57% { transform: scale(2.6); } 28.57%, 100% { transform: scale(1); } } .cam { transform-origin: 190px 650px; animation: cam 7.0s cubic-bezier(.65,0,.35,1) infinite; }
+    @keyframes mark { 0%, 2% { opacity: 0; } 4%, 83.57% { opacity: 1; } 92.14%, 100% { opacity: 0; } } .mark { animation: mark 7.0s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .bar, .ell, .ink, .mark, .cam { animation: none; } }
   </style>
-  <rect x="-28" y="-18" width="272" height="136" rx="22" fill="#0e0f13"/>
-  <g class="mark">
-  <rect class="bar s1" x="10" y="52" width="11" height="26" rx="5.5"/>
-  <rect class="bar s2" x="29" y="36" width="11" height="42" rx="5.5"/>
-  <path class="ell s3" pathLength="1" d="M53.5 72.5V14"/>
-  <defs><mask id="ledger-g-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="216" height="100"><rect width="216" height="100" fill="#fff"/><path d="M143 64V80A10 10 0 0 1 125 88" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round"/></mask></defs><g mask="url(#ledger-g-gap)"><path class="ell s4" pathLength="1" d="M53.5 72.5H206"/></g>
-  <path class="ink s5" pathLength="1" d="M66 52H86A10 10 0 1 0 83.1 59.1"/>
-  <path class="ink s6" pathLength="1" d="M113 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M113 24V62"/>
-  <path class="ink s7" pathLength="1" d="M143 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M143 42V80A10 10 0 0 1 125 88"/>
-  <path class="ink s8" pathLength="1" d="M152 52H172A10 10 0 1 0 169.1 59.1"/>
-  <path class="ink s9" pathLength="1" d="M181 42V62M181 52A10 10 0 0 1 197.5 44.5"/>
-  </g>
+  <rect x="-5" y="336.7" width="1290" height="645" rx="104" fill="#0e0f13"/>
+  <g class="mark"><g class="cam">
+  <rect class="bar s1" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/>
+  <rect class="bar s2" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/>
+  <path class="ell s3" pathLength="1" d="M277.183 500.04V736.644"/>
+  <path class="ell s4" pathLength="1" d="M277.183 736.644H763.994"/>
+  <path class="ell s4b" pathLength="1" d="M868.638 736.644H1054.232"/>
+  <path class="ink s5" pathLength="1" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/>
+  <path class="ink s6" pathLength="1" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/>
+  <path class="ink s7" pathLength="1" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/>
+  <path class="ink s8" pathLength="1" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/>
+  <path class="ink s9" pathLength="1" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/>
+  </g></g>
 </svg>

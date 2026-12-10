@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { NeedsBox } from './NeedsBox';
 import { WeekTip } from './WeekTip';
 import { HeldAmount } from './HeldAmount';
 import { NotifyOffer, inPhoneApp, tellApp, appSignIn, justTyped, deviceWord } from './PhoneApp';
@@ -7,13 +8,14 @@ import { PayAsk } from './PayAsk';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
 import { teamLogo, teamArt, activeTeam } from './team';
 import { OwedNotice } from './pages/GigPay';
+import { MilesForm } from './GigMiles';
 import { useCallback, useEffect, useRef, useState, useId } from 'react';
 import { flushSync } from 'react-dom';
 import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, setAddAccount, periodLong, periodShort } from './lib';
-import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession } from './lib';
+import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession, useAi, useGig } from './lib';
 import { HolidayGreeting } from './Greeting';
 import { applyLook, holidays, setHolidays } from './appearance';
-import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck, useTap, sure, offerUndo } from './ui';
+import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck, useTap, sure, offerUndo, usePhone } from './ui';
 import { setFoundLogos, setLogoVersion } from './logos';
 import Dashboard from './pages/Dashboard';
 import Cfo, { CfoSeal } from './pages/Cfo';
@@ -140,6 +142,7 @@ function useNeeds() {
 }
 
 function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page: string }) {
+  const cfoWho = useAi().claude ? 'Claude' : 'Chief';
   const [open, setOpen] = useState(false);
   const team = useTeam();
   useEffect(() => {
@@ -169,7 +172,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
               {p.id === 'connections' && needs > 0 && <i className="news-dot needs-dot" role="img" aria-label="Something needs fixing" />}
             </a>
           ))}
-          <a href="#cfo" className="pmenu-mid" aria-label="Ask your CFO, your Claude Financial Officer" onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your</span><CfoSeal size={92} /></a>
+          <a href="#cfo" className="pmenu-mid" aria-label={`Ask your CFO, your ${cfoWho} Financial Officer`} onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your</span><CfoSeal size={92} /></a>
         </nav>
       )}
       <button className={`pmenu-btn ${open ? 'open' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close the menu' : `Menu. You are on ${here?.short || page}`}>
@@ -185,6 +188,10 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
 function AddButton({ onTransactions }: { onTransactions: boolean }) {
   const team = useTeam();
   const [open, setOpen] = useState(false);
+  // "Log miles" for a side gig (src/GigMiles.tsx): in the menu only while a gig exists; window.ledgerGo('miles') opens it too.
+  const gig = useGig();
+  const [miles, setMiles] = useState(false);
+  useEffect(() => { const show = () => setMiles(true); addEventListener('ledger-miles', show); return () => removeEventListener('ledger-miles', show); }, []);
   const press = useTap(() => setOpen((o) => !o));
   useEffect(() => {
     if (!open) return;
@@ -289,8 +296,10 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
           <a href="#transactions/add" onClick={go('add')}>Add a purchase</a>
           <a href="#transactions/deposit" onClick={go('deposit')}>Add a deposit</a>
           <a href="#transactions/transfer" onClick={go('transfer')}>Record a transfer</a>
+          {gig.on && <a href="#taxes" onClick={(e) => { e.preventDefault(); setOpen(false); setMiles(true); }}>Log miles</a>}
         </div>
       )}
+      {miles && <MilesForm onClose={() => setMiles(false)} />}
       {/* In a team's look the phone's + is the team's logo, with a small + on it (the owner, 2026-11-28). A computer keeps the plain +. */}
       <button className={`fab ${open ? 'open' : ''} ${team ? 'team' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close' : 'Add a transaction'}>
         {team && <img className="fab-team" src={teamLogo()} alt="" />}
@@ -301,48 +310,40 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
 }
 
 /**
- * The app's mark as a square: two rising bars and a tall "L", for the home-screen
- * icon and anywhere there's no room for the word.
+ * The app's mark as a square, as on the app icon (AppIconThick, 2026-12-09): two rising bars and a tall "L",
+ * for anywhere there's no room for the word.
  */
 function Mark() {
   return (
-    <svg className="mark" viewBox="0 0 96 96" role="img" aria-label="Ledger">
-      <rect className="mark-tile" width="96" height="96" rx="22" />
-      <rect className="bar" x="18" y="50" width="12" height="26" rx="6" />
-      <rect className="bar" x="37" y="35" width="12" height="41" rx="6" />
-      <path className="ell" d="M62 18V70H80" />
+    <svg className="mark" viewBox="0 0 1024 1024" role="img" aria-label="Ledger">
+      <rect className="mark-tile" width="1024" height="1024" rx="230" />
+      <path className="bar" d="M239.927 523.059V732.051M348.005 407.711V732.051" />
+      <path className="ell" d="M456.084 291.949V732.051H784.073" />
     </svg>
   );
 }
 
 /**
- * The logo, from the owner's sketch: two bars rise, the third is the upright of a
- * capital L, and the L's foot runs along the bottom as the line the rest of the
- * word sits on. `play` runs the build-up once (a bar, a taller bar, the L, then
- * the foot growing as e-d-g-e-r are written one at a time); `loop` repeats it
- * every ten seconds. Each stroke has pathLength 1 so it can be drawn on.
+ * The logo, Oli Swinburne's final drawing (2026-12-09), in his own units: two bars rise, the third is the
+ * upright of a capital L, and the L's foot runs along the bottom as the line the rest of the word sits on,
+ * broken where the g's tail passes below it. `play` runs the build-up once (a bar, a taller bar, the L, then
+ * the foot growing as e-d-g-e-r are written one at a time); `loop` repeats it every thirty seconds. Each
+ * stroke has pathLength 1 so it can be drawn on. The foot is two strokes, not one path with a gap: WebKit
+ * restarts a dash at each part of a path, so one path would draw both parts at once.
  */
 function Logo({ play = false, loop = false, quick = false }: { play?: boolean; loop?: boolean; quick?: boolean }) {
-  const gap = `g-gap-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;   // several logos can be on one page
   return (
-    <svg className={`wordmark ${play ? 'play' : ''} ${loop ? 'loop' : ''} ${quick ? 'quick' : ''}`} viewBox="0 0 216 100" role="img" aria-label="Ledger">
-      <rect className="bar s1" x="10" y="52" width="11" height="26" rx="5.5" />
-      <rect className="bar s2" x="29" y="36" width="11" height="42" rx="5.5" />
-      <path className="ell s3" pathLength={1} d="M53.5 72.5V14" />
-      {/* The foot breaks where the g's tail passes through it, like a thread through cloth, so the crossing
-          doesn't turn into a blot at small sizes (2026-11-29). A mask, not a painted patch: it works over any backdrop. */}
-      <defs>
-        <mask id={gap} maskUnits="userSpaceOnUse" x="0" y="0" width="216" height="100">
-          <rect width="216" height="100" fill="#fff" />
-          <path d="M143 64V80A10 10 0 0 1 125 88" fill="none" stroke="#000" strokeWidth="11" strokeLinecap="round" />
-        </mask>
-      </defs>
-      <g mask={`url(#${gap})`}><path className="ell s4" pathLength={1} d="M53.5 72.5H206" /></g>
-      <path className="ink s5" pathLength={1} d="M66 52H86A10 10 0 1 0 83.1 59.1" />
-      <path className="ink s6" pathLength={1} d="M113 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M113 24V62" />
-      <path className="ink s7" pathLength={1} d="M143 52a10 10 0 1 0-20 0a10 10 0 1 0 20 0M143 42V80A10 10 0 0 1 125 88" />
-      <path className="ink s8" pathLength={1} d="M152 52H172A10 10 0 1 0 169.100 59.100" />
-      <path className="ink s9" pathLength={1} d="M181 42V62M181 52A10 10 0 0 1 197.500 44.500" />
+    <svg className={`wordmark ${play ? 'play' : ''} ${loop ? 'loop' : ''} ${quick ? 'quick' : ''}`} viewBox="133 472 1014 375" role="img" aria-label="Ledger">
+      <rect className="bar s1" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077" />
+      <rect className="bar s2" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077" />
+      <path className="ell s3" pathLength={1} d="M277.183 500.04V736.644" />
+      <path className="ell s4" pathLength={1} d="M277.183 736.644H763.994" />
+      <path className="ell s4b" pathLength={1} d="M868.638 736.644H1054.232" />
+      <path className="ink s5" pathLength={1} d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532" />
+      <path className="ink s6" pathLength={1} d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421" />
+      <path className="ink s7" pathLength={1} d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036" />
+      <path className="ink s8" pathLength={1} d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532" />
+      <path className="ink s9" pathLength={1} d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086" />
     </svg>
   );
 }
@@ -1019,6 +1020,7 @@ function MadeUpNote({ page }: { page: string }) {
 }
 
 function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
+  const cfoWho = useAi().claude ? 'Claude' : 'Chief';
   const [page, setPage] = useState<PageId>(fromHash);
   // The part after a slash picks a view within a page, as in #transactions/review.
   const [view, setView] = useState(() => location.hash.split('/')[1] ?? '');
@@ -1130,7 +1132,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
   }, []);
 
   const usesMonth = page === 'dashboard' || page === 'transactions' || page === 'budgets';
-  const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+  const narrow = usePhone();   // follows a fold: the header's month and buttons change with the screen
   const title = PAGES.find((p) => p.id === page)!.label;
   const taxesOn = useTaxes();
   const tabs = PAGES.filter((p) => p.id !== 'connections' && p.id !== 'cfo' && p.id !== 'about' && (taxesOn || p.id !== 'taxes'));
@@ -1149,7 +1151,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             {p.id === 'connections' && needsFixing > 0 && <span className="news-dot needs-dot" role="img" aria-label="Something needs fixing" />}
           </a>
         ))}
-        <a href="#cfo" className={`cfo-button ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label="Ask your CFO, your Claude Financial Officer"
+        <a href="#cfo" className={`cfo-button ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label={`Ask your CFO, your ${cfoWho} Financial Officer`}
           onClick={(e) => { e.preventDefault(); if (cfo) setCfo(false); else dispatchEvent(new Event('ledger-cfo')); }}>
           <span>Ask your</span>
           <CfoSeal size={84} />
@@ -1168,6 +1170,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
         <NoticeStack>
           {page === 'dashboard' && <BankAttention a={bank?.attention} />}
+          {page === 'dashboard' && <NeedsBox only="held" />}
           {page === 'dashboard' && <NotifyOffer />}
           {page === 'dashboard' && <StubReminder r={stubs?.remind} />}
           {page === 'dashboard' && <StatementReminder due={stmts?.due} />}

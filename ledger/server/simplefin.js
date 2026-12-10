@@ -34,7 +34,11 @@ export function bankUpdateExpected() {
 /** When the app will next read the feed by itself: every four hours, and every three once new figures from the bank are due. */
 export function nextReadAt() {
   const last = (Number(getSetting('simplefin_last_sync')) || 0) * 1000;
-  if (!last || !connected()) return null;
+  if (!connected()) return null;
+  // Nothing read yet, but a reading was tried and failed (a token taken while a bank still wanted signing in to,
+  // 2026-12-06): the next is three hours after that try, not at every five-minute look, which used up the day's
+  // automatic checks in about forty minutes.
+  if (!last) { const tried = (Number(getSetting('simplefin_last_try')) || 0) * 1000; return tried ? tried + 3 * HOUR : null; }
   // While SimpleFIN says a bank wants signing in to again, look hourly: the household fixes that over at
   // SimpleFIN, and the notice here should clear soon after, not up to four hours later.
   let waiting = false;
@@ -76,6 +80,7 @@ export async function connect(setupToken) {
   if (!url || url.protocol !== 'https:' || !url.username) throw new Error('SimpleFIN returned an unexpected reply. Create a new token and try again.');
   setSetting('simplefin_access', seal('simplefin_access', access));
   setSetting('simplefin_last_sync', '');
+  setSetting('simplefin_last_try', '');
 }
 
 export function disconnect() {
@@ -439,6 +444,7 @@ export async function sync(by = 'hand') {
     throw e;
   }
   const now = Math.floor(Date.now() / 1000);
+  setSetting('simplefin_last_try', now);   // when a reading was last tried, whether or not it worked (nextReadAt)
   const last = Number(getSetting('simplefin_last_sync')) || 0;
   // After the first sync, re-read the last week as well: banks post late.
   const windows = [];
@@ -506,7 +512,7 @@ export async function sync(by = 'hand') {
     const heldPids = new Set();
     const categorize = makeCategorizer();
     const findTx = db.prepare('SELECT id FROM transactions WHERE sfin_id = ?');
-    const claimRule = db.prepare('SELECT pct, kind FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1');
+    const claimRule = db.prepare('SELECT pct, kind, gig_id FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1');
     // A row that came from a file, on this account, for the same amount (its parts included) within three days.
     const fromFile = db.prepare(`SELECT t.id, t.category_id, t.sfin_id FROM transactions t WHERE t.account_id = ? AND t.sfin_id LIKE 'csv:%' AND t.split_of IS NULL AND t.waiting = 0 AND t.pending = 0
       AND ABS(t.amount + COALESCE((SELECT SUM(k.amount) FROM transactions k WHERE k.split_of = t.id), 0) - ?) < 0.005
@@ -588,8 +594,8 @@ export async function sync(by = 'hand') {
       // A regular loan payment is shown under the loan's own name; the bank's wording becomes the note.
       const loan = ['checking', 'savings'].includes(acc.type) ? loanFor(merchant, amount) : null;
       if (loan) db.prepare('INSERT OR IGNORE INTO rules (merchant, category_id) VALUES (?, ?)').run(paymentName(loan), categorize(merchant, amount, acc.type));
-      db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, sfin_id, deduct_pct, deduct_kind) VALUES (?,?,?,?,?,?,?,?,?)')
-        .run(acc.id, date, loan ? paymentName(loan) : merchant, amount, categorize(merchant, amount, acc.type), loan ? merchant : '', sfinId, claim?.pct ?? 0, claim?.kind ?? 'vipkid');
+      db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, sfin_id, deduct_pct, deduct_kind, gig_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .run(acc.id, date, loan ? paymentName(loan) : merchant, amount, categorize(merchant, amount, acc.type), loan ? merchant : '', sfinId, claim?.pct ?? 0, claim?.kind ?? 'vipkid', claim?.gig_id ?? null);
       added++;
     }
     // Drop pending rows the bank no longer lists, for the accounts this sync heard from.

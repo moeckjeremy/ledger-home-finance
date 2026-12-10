@@ -19,7 +19,7 @@ import { db, getSetting, iso } from './db.js';
 import { periodSql, periodNote } from './period.js';
 import { apiKey, model, buildFacts, readableError } from './recap.js';
 import { noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
-import { viaHa, haAsk, aiName, haIsClaude } from './haai.js';
+import { viaPlain, plainVia, plainAsk, aiName, isClaude, sentToWords } from './plainai.js';
 import { outlook, checkingEstimate } from './cashflow.js';
 import { getRecurrings, nextDue, addBill } from './recurring.js';
 import { renameBill } from './names.js';
@@ -37,7 +37,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const PLACES = {
   'add-bill': 'Add a bill', 'bills-calendar': 'The bills calendar', 'recurring': 'Recurring',
   'add-purchase': 'Add a purchase', 'add-deposit': 'Add a deposit', 'record-transfer': 'Record a transfer', 'upload-receipt': 'Upload a receipt', 'transactions': 'Transactions',
-  'budgets': 'Budgets', 'plan-next-month': "Plan next month's budget",
+  'budgets': 'Budgets', 'plan-next-month': "Plan next month's budget", 'by-paycheck': 'Budgets by paycheck', 'expense-report': 'Expense report (side gig)', 'log-miles': 'Log miles',
   'debt': 'Debt', 'payoff-order': 'Choose the payoff order', 'try-payoff-plan': 'Try a different plan',
   'accounts': 'Accounts', 'add-account': 'Add an account by hand', 'savings-goals': 'Savings goals',
   'reports': 'Reports', 'taxes': 'Taxes', 'customize-dashboard': 'Customize the dashboard',
@@ -47,7 +47,7 @@ export const PLACES = {
   'password': 'Password', 'download-data': 'Download your data', 'updates': 'Updates', 'about': 'The guide',
 };
 // A bare page is dropped when a control on that same page is also named: one way there is enough.
-const ON_PAGE = { recurring: ['add-bill', 'bills-calendar'], budgets: ['plan-next-month'], debt: ['payoff-order', 'try-payoff-plan'], accounts: ['add-account', 'savings-goals'], transactions: ['add-purchase', 'add-deposit', 'record-transfer', 'upload-receipt'] };
+export const ON_PAGE = { recurring: ['add-bill', 'bills-calendar'], budgets: ['plan-next-month', 'by-paycheck'], taxes: ['expense-report'], debt: ['payoff-order', 'try-payoff-plan'], accounts: ['add-account', 'savings-goals'], transactions: ['add-purchase', 'add-deposit', 'record-transfer', 'upload-receipt'] };
 // Two at most under an answer, and one when the answer carries a change to confirm (the card is the action).
 const linksFor = (convo) => {
   const all = convo.links || [];
@@ -521,7 +521,7 @@ async function ask(convo, question, deps) {
   throw new Error('That question took too many lookups to answer. Try asking about one thing at a time.');
 }
 
-// The CFO through Home Assistant's own AI: one question, one bundle of figures, one answer. None of what
+// The CFO through Home Assistant's AI or another the household chose (server/plainai.js): one question, one bundle of figures, one answer. None of what
 // Claude's own service gives the full CFO is promised there (asking for figures step by step, looking up
 // official pages, proposing changes), so it gets the everyday figures up front and answers from those.
 const PLAIN_SYSTEM = `You are the financial officer inside Ledger, a household's private personal finance app. The people asking are the household themselves. Answer their question from the figures given below and nothing else. If the figures don't cover what they ask, say so plainly and say which page of Ledger would show it. A question about how to do something in Ledger is answered from the list of how things are done, below.
@@ -545,7 +545,7 @@ async function askPlain(convo, question, deps) {
   convo.plain = convo.plain || [];
   const earlier = convo.plain.slice(-4).map((t) => `They asked: ${t.q}\nYou answered: ${t.a}`).join('\n\n');
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  const text = await haAsk('a question about the household\'s money',
+  const text = await plainAsk('a question about the household\'s money',
     `${PLAIN_SYSTEM}\n\n${howLedgerWorks()}${privateCats().length ? PRIVATE_NOTE : ''}${periodNote()}\n\nToday is ${today}.\n\n${hideNames() ? HIDDEN_NOTE : ''}\n\nThe household's figures:\n${mask(capped(facts, 45000))}${earlier ? `\n\nEarlier in this conversation:\n${mask(earlier)}` : ''}\n\nTheir question: ${mask(question)}`,
     'cfo', "your question, with this month's totals, your accounts, bills, debts and savings goals");
   const shown = unmask(text);
@@ -557,11 +557,11 @@ async function askPlain(convo, question, deps) {
 export function installCfo(app, deps) {
   // `plain`: answered through Home Assistant's AI, without the look-ups and proposals. `claude`: whether the
   // CFO is Claude here, which decides its name (Claude Financial Officer, or Chief Financial Officer).
-  app.get('/api/cfo', (_req, res) => res.json({ ready: apiKey() !== '' || viaHa(), limitNote: limitMessage(), plain: viaHa(), claude: !viaHa() || haIsClaude(), aiName: aiName() }));
+  app.get('/api/cfo', (_req, res) => res.json({ ready: apiKey() !== '' || viaPlain(), limitNote: limitMessage(), plain: viaPlain(), via: plainVia(), claude: isClaude(), aiName: aiName(), to: sentToWords() }));
   app.post('/api/cfo/ask', async (req, res) => {
     const question = String(req.body?.question || '').trim().slice(0, 2000);
     if (!question) return res.status(400).json({ error: 'Type a question first.' });
-    if (!apiKey() && !viaHa()) return res.status(400).json({ error: limitMessage() || 'The CFO needs AI switched on. Add an Anthropic key on the Settings page.' });
+    if (!apiKey() && !viaPlain()) return res.status(400).json({ error: limitMessage() || 'The CFO needs AI switched on. Add an Anthropic key on the Settings page.' });
     tidyUp();
     let id = String(req.body?.id || '');
     let convo = conversations.get(id);
@@ -571,7 +571,7 @@ export function installCfo(app, deps) {
     convo.busy = true;
     convo.at = Date.now();
     try {
-      res.json({ id, ...(await (viaHa() ? askPlain(convo, question, deps) : ask(convo, question, deps))) });
+      res.json({ id, ...(await (viaPlain() ? askPlain(convo, question, deps) : ask(convo, question, deps))) });
     } catch (e) {
       res.status(502).json({ id, error: e.message });
     } finally {

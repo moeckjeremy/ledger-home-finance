@@ -24,8 +24,8 @@ const gigIdea = () => 'How much have I set aside for my side gig taxes, and how 
 
 /** The seal from the owner's sketch: CFO in the middle, "Claude Financial Officer" round the ring. */
 export function CfoSeal({ size = 96 }: { size?: number }) {
-  // "Claude Financial Officer" where the CFO is Claude; "Chief Financial Officer" where a household uses
-  // another model through its Home Assistant (the owner, 2026-11-24).
+  // "Claude Financial Officer" where the CFO is Claude; "Chief Financial Officer" where a household uses another
+  // model, through its Home Assistant (the owner, 2026-11-24) or a service chosen in Settings (2026-12-06).
   const { claude } = useAi();
   return (
     <svg className="cfo-seal" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
@@ -376,7 +376,7 @@ export default function Cfo() {
         <section className="card cfo-intro">
           <CfoOwl size={128} />
           <h2>Ask about your money, or about Ledger</h2>
-          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, using the AI set up in your Home Assistant. It also knows its way around Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <><p className="sub">Ask about your money, or how to do something in Ledger. Your CFO answers from your own accounts, bills, budgets and taxes.</p><p className="sub">Attach a bank screenshot or file with the paperclip. Nothing changes until you confirm.</p><p className="sub">Your CFO is an AI. It explains your figures, but it isn't tax or investment advice.</p></>}
+          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, {ai.via === 'other' ? (ai.name === 'your AI' ? 'using the AI you chose in Settings' : `using ${ai.name}`) : 'using the AI set up in your Home Assistant'}. It also knows its way around Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <><p className="sub">Ask about your money, or how to do something in Ledger. Your CFO answers from your own accounts, bills, budgets and taxes.</p><p className="sub">Attach a bank screenshot or file with the paperclip. Nothing changes until you confirm.</p><p className="sub">Your CFO is an AI. It explains your figures, but it isn't tax or investment advice.</p></>}
           <div className="cfo-ideas">
             {[...(ai.plain ? IDEAS.filter((q) => !/forecast change/.test(q)) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea()] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
             {!ai.plain && <label htmlFor="cfo-file" className="cfo-idea-file" role="button" tabIndex={0}>📎 Catch Ledger up with my bank: here's a screenshot or file</label>}
@@ -425,7 +425,7 @@ export default function Cfo() {
         <button type="submit" className="primary" disabled={busy || !q.trim()}>Ask</button>
       </form>
       <p className="cfo-foot">
-        Your question and the figures needed to answer it are sent to {ai.plain ? 'the AI set up in your Home Assistant' : 'Anthropic'}. Answers are an explanation of your own numbers, not financial or tax advice.
+        Your question and the figures needed to answer it are sent to {ai.to}. Answers are an explanation of your own numbers, not financial or tax advice.
         {turns.length > 0 && <> {total > 0 ? `This conversation: about $${total.toFixed(2)}. ` : ''}The CFO remembers this conversation for two hours, or until you start a new one.</>}
       </p>
     </div>

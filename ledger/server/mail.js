@@ -95,11 +95,11 @@ const line = (left, right, { last = false, color = C.ink } = {}) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:5px 0;${last ? '' : `border-bottom:1px solid ${C.line};`}font-family:${FONT};font-size:14px;color:${C.ink};">${left}</td><td align="right" style="padding:5px 0;${last ? '' : `border-bottom:1px solid ${C.line};`}font-family:${FONT};font-size:14px;color:${color};white-space:nowrap;">${right}</td></tr></table>`;
 const small = (text) => `<span style="color:${C.ink3};font-size:12px;white-space:nowrap;">${esc(text)}</span>`;
 const bar = (pct, color) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 0 0;"><tr><td style="background:${C.line};border-radius:3px;font-size:0;line-height:0;"><table role="presentation" width="${Math.max(2, Math.min(100, pct))}%" cellpadding="0" cellspacing="0"><tr><td height="6" style="background:${color};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr></table>`;
-// The app's mark: two rising bars and a tall "L", on a dark tile.
+// The app's mark: two rising bars and a tall "L", on a dark tile, in the app icon's proportions (2026-12-09).
 const mark = () => {
-  const bar = (h) => `<td valign="bottom" style="padding:0 1px;"><div style="width:4px;height:${h}px;background:#4a93ea;border-radius:2px;font-size:0;line-height:0;">&nbsp;</div></td>`;
-  const ell = `<td valign="bottom" style="padding:0 1px;"><div style="width:5px;height:14px;border-left:4px solid #f2f2f5;border-bottom:4px solid #f2f2f5;border-bottom-left-radius:2px;font-size:0;line-height:0;">&nbsp;</div></td>`;
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="background:#0e0f13;border:1px solid ${C.line};border-radius:8px;"><tr><td width="32" height="32" align="center" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${bar(8)}${bar(13)}${ell}</tr></table></td></tr></table>`;
+  const bar = (h) => `<td valign="bottom" style="padding:0 1px;"><div style="width:2px;height:${h}px;background:#4a93ea;border-radius:1px;font-size:0;line-height:0;">&nbsp;</div></td>`;
+  const ell = `<td valign="bottom" style="padding:0 1px;"><div style="width:10px;height:14px;border-left:2px solid #ffffff;border-bottom:2px solid #ffffff;border-bottom-left-radius:1px;font-size:0;line-height:0;">&nbsp;</div></td>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="background:#0e0f13;border:1px solid ${C.line};border-radius:8px;"><tr><td width="32" height="32" align="center" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${bar(9)}${bar(12)}${ell}</tr></table></td></tr></table>`;
 };
 
 export function subjectFor(f) {

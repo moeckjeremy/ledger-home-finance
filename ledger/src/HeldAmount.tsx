@@ -23,6 +23,7 @@ const what = (h: Held) => h.merchant || (h.card ? `A purchase with your ${h.card
 export function HeldAmount() {
   const [one, setOne] = useState<Held | null>(null);
   const [amount, setAmount] = useState('');
+  const [shop, setShop] = useState('');
   const [match, setMatch] = useState<{ amount: number; date: string } | null>(null);
   const [err, setErr] = useState('');
   // Two cards of one name differ only in their digits: whose each one is, where "Whose is what" says and a name is
@@ -32,7 +33,7 @@ export function HeldAmount() {
   useEffect(() => {
     const open = () => {
       const list: Held[] = (appTaps() as any)?.held || [];
-      setOne(list[0] || null); setAmount(''); setErr(''); setMatch(null);
+      setOne(list[0] || null); setAmount(''); setShop(''); setErr(''); setMatch(null);
     };
     addEventListener('ledger-held', open);
     // Ledger's answer can come back as a question (the account already has that amount that day): when the app puts
@@ -72,7 +73,7 @@ export function HeldAmount() {
     const t = amount.replace(/[$\s]/g, '');
     const n = Number(/^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, ''));
     if (!(n > 0) || n > 20000) return setErr('Type the amount you paid.');
-    tellApp({ type: 'held-amount', id: one.id, amount: n });
+    tellApp({ type: 'held-amount', id: one.id, amount: n, ...(!one.merchant && shop.trim() ? { merchant: shop.trim() } : {}) });
     offerUndo('Saved.');   // the app sends it at once, or keeps it until Ledger can be reached
     close(); next();
   };
@@ -102,18 +103,24 @@ export function HeldAmount() {
       </div>
     </Modal>
   );
+  // A tap that came with no shop either asks for both (the designer, 2026-12-05).
   return (
-    <Modal title="Add the amount" onClose={close}>
+    <Modal title={one.merchant ? 'Add the amount' : 'Add the details'} onClose={close}>
       <div className="held-amount" data-go="held-amount">
         <p className="held-what"><b>{what(one)}</b> · {when(one.at)}</p>
         <label className="field held-box"><span>Amount</span>
           <input type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} autoFocus onChange={(e) => { setAmount(e.target.value); setErr(''); }} />
         </label>
+        {/* A tap whose bank gave Wallet no shop (an empty run on a proven phone comes with nothing): asked too, optional. */}
+        {!one.merchant && (
+          <label className="field held-box"><span>Shop (optional)</span>
+            <input type="text" autoComplete="off" maxLength={80} value={shop} onChange={(e) => setShop(e.target.value)} />
+          </label>
+        )}
         {!(appTaps() as any)?.on && <p className="sub over">Apple Pay and Siri is off on this {deviceWord()}, so this waits until you turn it on in Settings.</p>}
         {err && <p className="error" role="alert">{err}</p>}
         <div className="add-actions">
           <button type="button" className="primary" onClick={add}>Add it</button>
-          <button type="button" onClick={() => drop('Removed the waiting purchase.')}>Not a purchase</button>
         </div>
         {match && (
           <div className="held-match">
@@ -121,6 +128,7 @@ export function HeldAmount() {
             <button type="button" onClick={() => drop('Kept the one already in Ledger.')}>That's the same one</button>
           </div>
         )}
+        <p className="held-quiet"><button type="button" className="link" onClick={() => drop('Removed the waiting purchase.')}>Not a purchase</button></p>
       </div>
     </Modal>
   );

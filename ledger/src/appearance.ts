@@ -187,6 +187,9 @@ export function applyLook(look: Look = readLook()) {
     strip.content = bar;
   } else strip?.remove();
   root.style.backgroundColor = bar;
+  // Inside the iPhone app that strip is the app's own, not the page's, and it stayed the plain near-black under a team's
+  // red (his mom's phone, 2026-12-09): tell the app the color too, or '' for the plain look.
+  try { (window as any).webkit?.messageHandlers?.ledger?.postMessage({ type: 'strip', color: bar }); } catch { /* not inside the app */ }
 }
 
 /** Changes part of the look, remembers it on this device and applies it. */

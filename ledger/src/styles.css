@@ -173,7 +173,8 @@ button.primary { background: var(--ink); color: var(--bg); border-color: transpa
 .add-form { margin-bottom: 12px; }
 .add-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--s-3); }
 .add-grid label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--t-fine); font-weight: 600; color: var(--ink2); }
-.add-grid input, .add-grid select {
+/* The Edit form's boxes take the same shape (its Name and Date were drawn square and unpadded until 2026-12-05). */
+.add-grid input, .add-grid select, .edit-fields input {
   font: inherit; font-weight: 400; color: var(--ink); background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--r-m); height: 34px; padding: 0 10px; width: 100%;
 }
@@ -183,6 +184,8 @@ button.primary { background: var(--ink); color: var(--bg); border-color: transpa
 .add-actions { flex-wrap: wrap; align-items: stretch; }
 .add-actions > button, .add-actions > a, .add-actions > label.button { white-space: nowrap; }
 .add-actions > label.button { padding-block: 0; min-height: 34px; box-sizing: border-box; }
+/* A link dressed as a button beside real buttons ("Open Shortcuts" by the film button) stands as tall as they do. */
+.add-actions > a.button-link { height: auto; min-height: 34px; padding-block: 0; box-sizing: border-box; }
 button.link { all: unset; cursor: pointer; color: var(--accent); }
 button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -635,7 +638,9 @@ html[data-season] button.fab:not(.primary):not(.link) { border-radius: 50%; bord
 /* ---- The mark, the sign-in screen and the welcome after signing in ---- */
 .mark { width: 64px; height: 64px; display: block; }
 .mark .mark-tile { fill: #0e0f13; }
-.mark .bar { fill: #4a93ea; }
+.mark :is(.bar, .ell) { fill: none; stroke-width: 62.015; stroke-linecap: round; stroke-linejoin: round; }
+.mark .bar { stroke: #4a93ea; }
+.mark .ell { stroke: #fff; }
 .signin-brand { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); margin-bottom: 6px; }
 .signin-brand .brand { padding: 0; font-size: var(--t-sub); }
 .signin-brand .mark { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); border-radius: var(--r-l); }
@@ -1050,12 +1055,11 @@ html[data-season][data-scheme='dark'] {
 .custom-colors input[type='color'] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-m); background: none; cursor: pointer; }
 .custom-preview { height: 46px; border-radius: var(--r-m); border: 1px solid var(--line); margin-top: 10px; }
 
-/* The logo: two bars, an L whose foot underlines the word, and "edger" written on it. */
+/* The logo: two bars, an L whose foot underlines the word, and "edger" written on it. One stroke width
+   throughout, as drawn (2026-12-09); the units are the designer's, so 28.154 is his stroke. */
 .wordmark { display: block; height: 64px; width: auto; overflow: visible; color: var(--ink); }
 .wordmark .bar { fill: #4a93ea; transform-box: fill-box; transform-origin: 50% 100%; }
-.wordmark :is(.ell, .ink) { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
-.wordmark .ell { stroke-width: 11; }
-.wordmark .ink { stroke-width: 4.6; }
+.wordmark :is(.ell, .ink) { fill: none; stroke: currentColor; stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
 .other-review .other-pick { display: flex; gap: var(--s-3); align-items: flex-start; cursor: pointer; }
 .other-review .other-pick input { margin-top: 3px; flex: none; }
 .other-review .other-pick span { min-width: 0; }
@@ -1174,7 +1178,6 @@ html[data-season][data-scheme='dark'] {
 /* The "New in Ledger" line carries the wordmark in place of the word. */
 .news-lead { white-space: nowrap; }
 .news-lead .wordmark { display: inline-block; height: 2.4em; vertical-align: -0.5em; margin: -0.7em -0.15em -0.4em -0.12em; }
-.mark .ell { fill: none; stroke: #f2f2f5; stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
 .brand.with-logo { padding: 2px 4px 16px; }
 /* As wide as the menu allows, with a small margin either side. */
 .brand.with-logo .wordmark { width: 100%; height: auto; }
@@ -1187,7 +1190,9 @@ html[data-season][data-scheme='dark'] {
 .wordmark.play .s1 { animation: logo-bar 0.34s cubic-bezier(0.2, 0.9, 0.25, 1.2) 0.25s both; }
 .wordmark.play .s2 { animation: logo-bar 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.2) 0.51s both; }
 .wordmark.play .s3 { animation: logo-draw 0.40s ease-out 0.79s both; }
-.wordmark.play .s4 { animation: logo-draw 1.38s linear 1.17s both; }
+.wordmark.play .s4 { animation: logo-draw 0.86s linear 1.17s both; }
+/* The foot's second part, after the gap under the g: the pen keeps the same pace across the gap. */
+.wordmark.play .s4b { animation: logo-draw 0.33s linear 2.22s both; }
 .wordmark.play .s5 { animation: logo-draw 0.30s ease-out 1.23s both; }
 .wordmark.play .s6 { animation: logo-draw 0.34s ease-out 1.49s both; }
 .wordmark.play .s7 { animation: logo-draw 0.36s ease-out 1.77s both; }
@@ -1198,7 +1203,8 @@ html[data-season][data-scheme='dark'] {
 .wordmark.play.quick .s1 { animation-duration: 0.17s; animation-delay: 0.025s; }
 .wordmark.play.quick .s2 { animation-duration: 0.18s; animation-delay: 0.155s; }
 .wordmark.play.quick .s3 { animation-duration: 0.20s; animation-delay: 0.295s; }
-.wordmark.play.quick .s4 { animation-duration: 0.69s; animation-delay: 0.485s; }
+.wordmark.play.quick .s4 { animation-duration: 0.43s; animation-delay: 0.485s; }
+.wordmark.play.quick .s4b { animation-duration: 0.165s; animation-delay: 1.01s; }
 .wordmark.play.quick .s5 { animation-duration: 0.15s; animation-delay: 0.515s; }
 .wordmark.play.quick .s6 { animation-duration: 0.17s; animation-delay: 0.645s; }
 .wordmark.play.quick .s7 { animation-duration: 0.18s; animation-delay: 0.785s; }
@@ -1223,8 +1229,10 @@ html[data-season][data-scheme='dark'] {
 .wordmark.loop .s2 { animation: logo-loop-s2 30s ease-out infinite; }
 @keyframes logo-loop-s3 { 0%, 1.800% { stroke-dashoffset: 1; opacity: 0; } 1.880% { opacity: 1; } 3.133%, 98.67% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
 .wordmark.loop .s3 { animation: logo-loop-s3 30s ease-out infinite; }
-@keyframes logo-loop-s4 { 0%, 3.067% { stroke-dashoffset: 1; opacity: 0; } 3.147% { opacity: 1; } 7.667%, 98.67% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes logo-loop-s4 { 0%, 3.067% { stroke-dashoffset: 1; opacity: 0; } 3.147% { opacity: 1; } 5.933%, 98.67% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
 .wordmark.loop .s4 { animation: logo-loop-s4 30s linear infinite; }
+@keyframes logo-loop-s4b { 0%, 6.567% { stroke-dashoffset: 1; opacity: 0; } 6.647% { opacity: 1; } 7.667%, 98.67% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+.wordmark.loop .s4b { animation: logo-loop-s4b 30s linear infinite; }
 @keyframes logo-loop-s5 { 0%, 3.267% { stroke-dashoffset: 1; opacity: 0; } 3.347% { opacity: 1; } 4.267%, 98.67% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
 .wordmark.loop .s5 { animation: logo-loop-s5 30s ease-out infinite; }
 @keyframes logo-loop-s6 { 0%, 4.133% { stroke-dashoffset: 1; opacity: 0; } 4.213% { opacity: 1; } 5.267%, 98.67% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
@@ -2333,10 +2341,13 @@ html[data-season] .seg button.on:not(.primary):not(.link) { background: var(--gl
 
 /* iPhones zoom the whole page in when a text box with lettering under 16px is tapped, and don't zoom
    back out (The owner saw it on the CFO's question box, 2026-11-18). So on a phone every box you type in
-   or choose from is 16px, whatever its own rule says. Keep this last. */
+   or choose from is 16px, whatever its own rule says. Keep this last. An iPhone wider than that counts too
+   (html[data-iphone], src/main.tsx): the iPhone Duo opened (about 950 wide) and a large iPhone turned sideways zoom
+   the same way (2026-12-06; on the Duo the zoom stayed through folding it shut). iPads don't zoom and keep theirs. */
 @media (max-width: 760px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), textarea, select { font-size: 16px !important; }
 }
+html[data-iphone] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), html[data-iphone] textarea, html[data-iphone] select { font-size: 16px !important; }
 
 /* An explanation behind a small "?" (Tuck in src/ui.tsx). */
 .tuck { margin: 6px 0; }
@@ -2513,10 +2524,10 @@ a.chip:hover, button.chip:hover { border-color: var(--accent); }
 
 /* A row's menu on a computer: small, under its "⋯" button. No blur, a quick fade and nothing else. */
 .menu-layer { position: fixed; inset: 0; z-index: 70; }
-.menu { position: fixed; width: 228px; padding: var(--s-2); border-radius: var(--r-l); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35); animation: menu-in 0.09s ease-out; }
+.menu { position: fixed; width: max-content; min-width: 228px; max-width: min(340px, calc(100vw - 16px)); padding: var(--s-2); border-radius: var(--r-l); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35); animation: menu-in 0.09s ease-out; }
 @keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
-.menu .sheet-item { display: flex; align-items: center; width: 100%; height: 36px; min-height: 0; padding: 0 var(--s-3); margin: 0; border: 0; border-radius: var(--r-s); background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); font-weight: 500; text-align: left; cursor: pointer; }
+.menu .sheet-item { display: flex; align-items: center; width: 100%; height: auto; min-height: 36px; padding: 7px var(--s-3); line-height: 1.3; margin: 0; border: 0; border-radius: var(--r-s); background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); font-weight: 500; text-align: left; cursor: pointer; }
 .menu .sheet-item:hover, .menu .sheet-item:focus-visible { background: var(--hover); outline: none; }
 .menu .sheet-item.danger { color: var(--bad); background: transparent; }
 .menu .sheet-item.danger:hover, .menu .sheet-item.danger:focus-visible { background: color-mix(in srgb, var(--bad) 14%, transparent); }
@@ -3510,6 +3521,7 @@ html:not([data-season]) .main .cfo-ask { padding-top: 12px; background: linear-g
 .held-amount .held-choices button { width: 100%; height: auto; min-height: 44px; padding-top: var(--s-2); padding-bottom: var(--s-2); text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
 .held-amount .held-choices button small { color: var(--ink2); font-weight: 400; }
 .held-amount .held-quiet { margin: var(--s-4) 0 0; }
+.held-amount .held-box + .held-box { margin-top: var(--s-3); }   /* the shop, asked under the amount when the tap came without one */
 .app-taps .tap-known { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .app-taps .tap-known p { margin: 0 0 var(--s-2); }
 /* "Still to upload" in the statement pop-up (src/pages/Statements.tsx). */
@@ -3538,3 +3550,128 @@ html[data-season] .still-upload button.still-row { background: none !important; 
 .view-only-note.share-note .share-what, .view-only-note.share-note .view-only-refresh { flex: none; white-space: nowrap; }
 .share-note .share-why { flex-basis: 100%; }
 .share-note .share-why .tuck { margin: 0; }
+
+/* Settings' "what the amber dot is for" (NeedsBox, 2026-12-05): one quiet row per thing, its own link at the end. */
+.needs-box { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 12px 16px; border-radius: var(--r-l); border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--panel); }
+.needs-box .needs-item { display: flex; align-items: center; gap: var(--s-3); line-height: 1.45; }
+.needs-box .needs-dot { display: inline-block; flex: none; border-radius: 50%; }
+.needs-box .grow { flex: 1 1 auto; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
+.needs-box .link, .needs-notice .link { flex: none; }
+
+/* ---- A screen with its clock and camera in a strip down one side (the iPhone Duo's outer screen, and its inner one
+   beside the status column; 2026-12-06, a tester: "move all the menu buttons to the side as well as stretch the
+   screen"). The app lets the page run under the strip, so its colors reach the screen's edge; text and controls keep
+   clear of it here. On every other device both side insets are 0 and none of this changes anything. */
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.toast { left: calc(50% + (env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2);
+  max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
+.fab-wrap { right: calc(22px + env(safe-area-inset-right, 0px)); }
+.cfo-panel { right: calc(12px + env(safe-area-inset-right, 0px)); }
+/* Layers that dim the whole screen keep dimming all of it; a transparent border keeps what they hold off the strip. */
+.about-overlay, .logo-dialog-overlay, .ask-layer, .sheet-layer {
+  border-left: env(safe-area-inset-left, 0px) solid transparent; border-right: env(safe-area-inset-right, 0px) solid transparent; }
+@media (max-width: 760px) {
+  .tabbar { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
+  .fab-wrap { right: calc(16px + env(safe-area-inset-right, 0px)); }
+  .pmenu-btn { left: calc(16px + env(safe-area-inset-left, 0px)); }
+  .pmenu-sheet, .pmenu-search-wrap { left: calc(50% + (env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2); }
+  .cfo-panel { right: 0; width: 100vw; padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
+  .modal-layer:has(.search-all) { border: 0; }
+  .modal-layer:has(.search-all) .modal { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  /* A strip wide enough for them (`data-rail`, set in src/main.tsx): Menu and + move into it, below the clock, the +
+     at the bottom where a thumb reaches it, and the page gets back the room they took at its foot. */
+  html[data-rail] .main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  html[data-rail="right"] .fab-wrap { right: calc((env(safe-area-inset-right) - 56px) / 2); }
+  html[data-rail="left"] .fab-wrap { right: auto; left: calc((env(safe-area-inset-left) - 56px) / 2); align-items: flex-start; }
+  html[data-rail] .pmenu-btn { width: 56px; padding: 0; justify-content: center; bottom: calc(18px + 56px + 14px + env(safe-area-inset-bottom)); }
+  html[data-rail] .pmenu-btn > span { display: none; }
+  html[data-rail="right"] .pmenu-btn { left: auto; right: calc((env(safe-area-inset-right) - 56px) / 2); }
+  html[data-rail="left"] .pmenu-btn { left: calc((env(safe-area-inset-left) - 56px) / 2); }
+}
+
+/* Set aside vs. in the bank (Budgets, under the tiles; 2026-12-09). One row when it fits; otherwise "Checking $X" over
+   "set aside … · free to use …", never an ellipsis. The separator before each part is hidden when that part starts a
+   row: the parts sit 1.1em to the left inside a box that clips, so a row's first separator falls outside it. Short is
+   amber (--warn), never red. */
+.set-aside { margin-top: calc(-1 * var(--s-2)); }
+button.set-aside-line { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: var(--s-2); max-width: 100%; cursor: pointer; color: var(--ink2); font-size: var(--t-body); line-height: 1.45; padding: 2px 0; }
+button.set-aside-line:hover { background: none; color: var(--ink); }
+button.set-aside-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-s); }
+.set-aside-clip { overflow: hidden; min-width: 0; }
+.set-aside-parts { display: flex; flex-wrap: wrap; margin-left: -1.1em; }
+.set-aside-parts > span::before, .set-aside-parts .sep { content: '·'; display: inline-block; width: 1.1em; text-align: center; }
+.set-aside-parts .nw { white-space: nowrap; }
+.set-aside-line b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.set-aside-line b.warn { color: var(--warn); }
+.set-aside-line > i { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 1px solid var(--line); font-style: normal; font-size: var(--t-fine); font-weight: 700; color: var(--ink2); flex: none; }
+.set-aside-line[aria-expanded='true'] > i { background: var(--accent); border-color: transparent; color: #fff; }
+.set-aside.short { border-left: 3px solid var(--warn); padding-left: 10px; }
+.set-aside-short { margin: 2px 0 0; color: var(--ink2); font-size: var(--t-body); line-height: 1.45; }
+.set-aside-list { margin-top: var(--s-2); max-width: 560px; }
+.set-aside-list h3 { margin: 0 0 2px; font-size: var(--t-body); }
+.set-aside-list .row small { display: block; color: var(--ink3); }
+.set-aside-list > button.link { margin: 6px 0; display: inline-block; }
+.set-aside-list .fine { margin-top: 6px; }
+/* Budgets, "By paycheck" (src/PaycheckPlan.tsx, 2026-12-07). The next paycheck open, later ones folded to one line. */
+.budget-view { margin: 0 0 4px; align-self: flex-start; }
+.pc-card { padding-top: 12px; padding-bottom: 12px; }
+.pc-head { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; cursor: pointer; }
+.pc-head.still { cursor: default; }
+.pc-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-s, 6px); }
+.pc-when { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pc-when b { font-size: var(--t-body); }
+.pc-when small { color: var(--ink2); }
+.pc-fold-left { white-space: nowrap; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.pc-fold-left .pc-left { font-weight: 600; color: var(--ink); }
+.pc-bills { list-style: none; margin: 10px 0 0; padding: 0; }
+.pc-bill { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pc-icon { width: 24px; text-align: center; flex: none; }
+.pc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pc-name small { color: var(--ink2); font-size: var(--t-small, 13px); }
+.pc-moved { color: var(--ink2); }
+.pc-name .pc-aside { align-self: flex-start; font-size: var(--t-small, 13px); margin-top: 2px; text-align: left; }
+.pc-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pc-none { color: var(--ink2); }
+.pc-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pc-label { color: var(--ink2); }
+.pc-foot .pc-left { font-size: var(--t-figure); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pc-left.over { color: var(--warn); }
+.pc-foot .pc-left.over { font-size: var(--t-title); }
+html[data-season] button.pc-head:not(.primary):not(.link) { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; min-height: 0; height: auto; border-radius: 0; color: inherit; font: inherit; }
+.paycheck-plan { max-width: 760px; }
+/* A claimed purchase's kind of cost (src/GigClaim.tsx, 2026-12-07): chips that wrap to a second row rather than shrink. */
+.cost-kinds { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.cost-kinds .chip, html[data-season] .cost-kinds button.chip:not(.primary):not(.link) { padding: 4px 11px; min-height: 0; height: auto; font-size: var(--t-small, 13px); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--ink2); box-shadow: none; }
+.cost-kinds .chip.on, html[data-season] .cost-kinds button.chip.on:not(.primary):not(.link) { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.meals-note { display: block; color: var(--ink2); margin-top: 2px; }
+.kind-window .cost-kinds { margin: 8px 0; }
+.kind-window .cost-kinds .chip { padding: 8px 14px; font-size: var(--t-body); }
+.kind-window .kind-share { margin-top: 10px; }
+.kind-window .kind-share .pct-box { display: inline-flex; align-items: center; gap: 6px; }
+.kind-window .kind-share .pct-box input { width: 4.5em; min-width: 0; flex: none; }
+.kind-window .kind-share .share-money { color: var(--ink2); font-weight: 400; }
+.kind-window > button.primary { margin-top: 10px; width: 100%; }
+
+/* Taxes, "Expense report" (src/pages/GigReport.tsx, 2026-12-07). */
+.gig-report-pick { display: flex; flex-wrap: wrap; gap: 12px; }
+.gig-report-pick .field { flex: 1 1 160px; }
+.gig-report-sum { margin: 10px 0 12px; }
+.gig-report-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.gig-report-total b { font-size: var(--t-title); font-variant-numeric: tabular-nums; }
+.gig-kinds { list-style: none; margin: 6px 0 0; padding: 0; }
+.gig-kinds li { display: flex; justify-content: space-between; padding: 4px 0; border-top: 1px solid var(--line); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.gig-miles-line { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.gig-rate .field { flex: 1; }
+.gig-report .add-actions { align-items: center; }
+.gig-sheet { font-size: var(--t-small, 13px); }
+.miles-form { display: flex; flex-direction: column; gap: 12px; }
+.miles-form .primary { align-self: flex-start; }
+a.button-link.primary { background: var(--ink); color: var(--bg); border-color: transparent; }
+
+/* Recurring: the charge Ledger took as a bill's payment, and "That wasn't it" (2026-12-09). The button is in the link
+   color, not the gray of other links in small print, which read as disabled; on a phone it gets its own line. */
+.bill-paid button.link { color: var(--link-ink, var(--accent)); text-decoration-color: currentColor; }
+@media (max-width: 760px) {
+  .bill-paid .bill-paid-sep { display: none; }
+  .bill-paid button.link { display: block; width: fit-content; margin-top: 2px; }
+}

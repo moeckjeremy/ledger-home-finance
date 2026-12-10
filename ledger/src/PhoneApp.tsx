@@ -16,7 +16,7 @@ import { setPage, at } from './base';
  * switch asks the app to change it (`{ type: 'lock', on }`; switching off asks for Face ID first), and
  * the app answers with `ledger-app-changed`. Nothing about the lock is kept by Ledger itself.
  */
-type Bridge = { move?: boolean; tap?: { on: boolean; pending: number; last?: string; held?: { id: string; merchant: string; card: string; at: number; choices?: { id: number; name: string }[] }[]; cards?: { card: string; id: string }[] }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
+type Bridge = { move?: boolean; tap?: { on: boolean; proven?: boolean; pending: number; last?: string; held?: { id: string; merchant: string; card: string; at: number; choices?: { id: number; name: string }[] }[]; cards?: { card: string; id: string }[] }; mac?: boolean; version?: string; widgetKeyId?: number | null; lock?: { on: boolean; available: boolean; method: string }; notify?: { on: boolean; allowed: boolean; connected: boolean }; icloud?: boolean };
 const bridge = (): Bridge | null => (window as any).ledgerApp || null;
 /** Signing in with Face ID, inside the apps, to a Ledger that has a password: what the app says about this device. */
 export const appSignIn = (): { can: boolean; kept: boolean; method: string } | null => (bridge() as any)?.signIn ?? null;
