@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -35.878 418.043 418.043">
+  <title>Ledger</title>
+  <style>.ell { stroke: #0e0f13; } @media (prefers-color-scheme: dark) { .ell { stroke: #ffffff; } }</style>
+  <g fill="none" stroke-width="42.769" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21.385 180.771V324.903M95.922 101.22V324.903" stroke="#4a93ea"/>
+    <path class="ell" d="M170.459 21.385V324.903H396.658"/>
+  </g>
+</svg>
