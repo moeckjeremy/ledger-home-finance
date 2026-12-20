@@ -16,28 +16,34 @@ small { color: var(--ink2); }
 nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
 </style></head><body><main>
 <h1>Support</h1>
-<p class="lead">Ledger is a household finance app that you keep yourself: on your own device, or on a server of your own.</p>
+<p class="lead">Ledger: Budget Forecaster is a household budget you keep yourself: on your iPhone, iPad or Mac, in your own iCloud, or on a server of your own. There is no Ledger account, so there is no Ledger account to recover. Everything below is about your own copy.</p>
 
 <div class="card">
 <h2 style="margin-top:0">Start inside the app</h2>
 <ul>
 <li><b>About</b> is the guide. Search it, or open "Show me how" for short walk-throughs.</li>
-<li><b>Ask your CFO</b> answers how-to questions about the app if you have switched AI on.</li>
 <li><b>Settings</b> has a search box: type what you want to change.</li>
+<li><b>Ask your CFO</b> answers how-to questions, if you have switched AI on.</li>
 </ul>
 </div>
 
-<h2>Report a problem or ask for something</h2>
-<p>Open an issue on the project's page: <a href="https://github.com/moeckjeremy/ledger-home-finance/issues">github.com/moeckjeremy/ledger-home-finance/issues</a>. A free GitHub account is needed, and what you write there is public, so leave your figures out and crop screenshots.</p>
-<p>If you are testing through TestFlight, you can also take a screenshot in the app and send it with TestFlight's feedback button.</p>
+<h2>Get help or report a problem</h2>
+<ul>
+<li><b>On GitHub:</b> open an issue at <a href="https://github.com/moeckjeremy/ledger-home-finance/issues">github.com/moeckjeremy/ledger-home-finance/issues</a>. It needs a free GitHub account, and what you write there is public, so leave your figures out and crop screenshots.</li>
+<li><b>On TestFlight:</b> take a screenshot in the app and send it with TestFlight's feedback button.</li>
+<li><b>A security problem:</b> please don't post it publicly. See <a href="https://github.com/moeckjeremy/ledger-home-finance/blob/main/SECURITY.md">SECURITY.md</a> for the private way to report it.</li>
+</ul>
+<p>We aim to reply within a week. That is a goal for a first reply, not a promise of a fix.</p>
 
 <h2>Common questions</h2>
 <ul>
-<li><b>Where is my data?</b> Where you chose to keep it: on your device, in your own iCloud if you switched that on, or on your own server. Never on ours. See <a href="privacy.html">Privacy</a>.</li>
-<li><b>My bank stopped updating.</b> Bank connections run through SimpleFIN, a separate service. Open SimpleFIN and sign in to that bank again; Ledger says so on the dashboard when it is needed.</li>
-<li><b>I got a new phone.</b> If iCloud backup or "Your other devices" is on, choose "Already have a Ledger? Bring it here" on the first screen of the new phone.</li>
-<li><b>Does Ledger cost anything else?</b> A bank connection (SimpleFIN) and AI (Anthropic) are optional services you pay for directly, if you choose them.</li>
-<li><b>Is there a version I can run on my own computer?</b> Yes, free and open: see <a href="https://github.com/moeckjeremy/ledger-home-finance">the project on GitHub</a>.</li>
+<li><b>Where is my data?</b> Where you chose to keep it: on your device, in your own iCloud if you switched that on, or on your own server. Never on ours. A copy kept in iCloud is locked on your device before it leaves, and Apple's computers hold it; we cannot reach it. See <a href="privacy.html">Privacy</a>.</li>
+<li><b>I got a new phone.</b> If iCloud backup or "Your other devices" is on, choose "I already have a Ledger" on the new phone's first screen, then "From your iCloud". If you saved a backup file, choose "I already have a Ledger", then "More ways" and "From a backup file".</li>
+<li><b>My bank stopped updating.</b> Bank connections run through SimpleFIN, a separate service. Sign in to that bank again in SimpleFIN; Ledger says so on the dashboard when it is needed.</li>
+<li><b>A device says "One change needs a look".</b> That device had changes it hadn't sent to your other devices yet. Open the list, check whether each one is still needed, and enter it again if so.</li>
+<li><b>I forgot the password to my home-server Ledger.</b> Whoever runs the server can run the reset command in the project's README. It sets a new password and signs out every device; your figures are not touched. A passkey is a good spare way in for next time.</li>
+<li><b>What does it cost?</b> The version you run on your own server is free and open source: see <a href="https://github.com/moeckjeremy/ledger-home-finance">the project on GitHub</a>. Two optional services are paid to those companies directly, if you choose them: a bank connection (SimpleFIN) and your own AI key.</li>
+<li><b>Does Ledger move money or give advice?</b> No. It records and forecasts. It can't pay, transfer or trade, and it doesn't tell you what to claim on taxes or what to invest in.</li>
 </ul>
 <nav><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav>
 </main></body></html>
