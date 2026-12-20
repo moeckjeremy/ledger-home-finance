@@ -3,10 +3,10 @@
 const DOMAINS: [RegExp, string][] = [
   // Payment apps and cards first: "Cash App Shelly" is Cash App, not Shell.
   [/venmo/, 'venmo.com'], [/paypal/, 'paypal.com'], [/cash ?app/, 'cash.app'], [/zelle/, 'zellepay.com'],
-  [/disney premier/, 'chase.com'], [/prime store card|amazon store card|amz_storecrd/, 'amazon.com'],
-  // Income and work
-  [/vipkid|vipteacher/, 'vipteacher.com'],
-  [/connections educ|connections academy|\barca\b/, 'connectionsacademy.com'],
+  // A card named for a brand shows its bank: a "Chase ... Visa" with a store or a streaming service in its
+  // name is the bank's card, so the bank's rule must come before that brand's.
+  [/\bchase\b.*\b(card|visa|mastercard|credit|rewards|premier|sapphire|freedom|ink)\b/, 'chase.com'],
+  [/prime store card|amazon store card|amz_storecrd/, 'amazon.com'],
   // Streaming and subscriptions
   [/netflix/, 'netflix.com'], [/spotify/, 'spotify.com'], [/\bhulu\b/, 'hulu.com'], [/disney/, 'disneyplus.com'],
   [/youtube/, 'youtube.com'], [/icloud/, 'icloud.com'], [/anthropic|claude/, 'anthropic.com'], [/openai/, 'openai.com'],
@@ -36,20 +36,13 @@ const DOMAINS: [RegExp, string][] = [
   [/\betsy\b/, 'etsy.com'], [/\bebay\b/, 'ebay.com'], [/aliexpress/, 'aliexpress.com'], [/uniqlo/, 'uniqlo.com'],
   // Bills, insurance, loans
   [/at&t|^att\b/, 'att.com'], [/verizon/, 'verizon.com'], [/t-mobile/, 't-mobile.com'], [/state farm/, 'statefarm.com'],
-  [/summit util/, 'summitutilities.com'], [/entergy/, 'entergy.com'], [/terminix/, 'terminix.com'],
+  [/terminix/, 'terminix.com'],
   [/aidvantage|advs ed serv/, 'aidvantage.com'], // Google's icon service has nothing usable for toyota.com, so the UK site's (same badge) is used.
-  [/toyota|rav4/, 'toyota.co.uk'], [/oculus|meta quest/, 'meta.com'],
+  [/toyota/, 'toyota.co.uk'], [/oculus|meta quest/, 'meta.com'],
   // Banks, cards and payment apps
   [/\bapple\b/, 'apple.com'], [/\bchase\b/, 'chase.com'], [/\bciti\b|citibank/, 'citi.com'], [/capital one/, 'capitalone.com'],
-  [/american express|amex/, 'americanexpress.com'], [/synchrony/, 'synchrony.com'], [/first security/, 'fsbank.com'],
+  [/american express|amex/, 'americanexpress.com'], [/synchrony/, 'synchrony.com'],
   [/fidelity/, 'fidelity.com'], [/\bally\b/, 'ally.com'], [/\bsquare\b|squareup/, 'squareup.com'],
-];
-
-// Logos supplied as image files in public/logos, for names the icon service
-// doesn't know or gets wrong. These are tried before the website lookup.
-const CUSTOM: [RegExp, string][] = [
-  [/connections educ|connections academy|\barca\b/, 'connections-academy.png'],
-  [/vipkid|vipteacher/, 'vipteacher.png'],
 ];
 
 // Websites Claude has identified for merchants the lists above don't cover (server/logofinder.js), by lower-case name.
@@ -63,9 +56,9 @@ let found: Record<string, string> = {};
 let chosen: Record<string, string> = {};
 export function setFoundLogos(maps: { found: Record<string, string>; chosen: Record<string, string> }) { found = maps.found || {}; chosen = maps.chosen || {}; similarCache.clear(); }
 
-// Similar names share a logo (2026-11-18). A logo is set or found under one exact name ("Toyota Rav4
-// payment"), but the same thing turns up elsewhere worded a little differently: the bill ("Toyota
-// Rav4"), the account, the bank's version with a shop number ("WAL-MART #1234"), a longer form
+// Similar names share a logo. A logo is set or found under one exact name ("Ford Escape loan
+// payment"), but the same thing turns up elsewhere worded a little differently: the bill ("Ford
+// Escape loan"), the account, the bank's version with a shop number ("WAL-MART #1234"), a longer form
 // ("State Farm Insurance"). So when a name has no logo of its own, one belonging to a similar name is
 // used. Two names are similar when, with shop numbers, punctuation and words such as "payment",
 // "inc" or "the" taken out, they are the same, or one begins with the whole of the other and the
@@ -117,7 +110,6 @@ export function logoSources(name: string | null | undefined, key?: string, also:
   if (chosen[n]) add(`/api/logo/${chosen[n]}?v=${V()}`);
   // One you set for a similar name comes next, ahead of the app's own guesses.
   else if (n) { const yours = similar(n, true); if (yours) add(`/api/logo/${yours}?v=${V()}`); }
-  for (const [pattern, file] of CUSTOM) if (pattern.test(n)) add(`/logos/${file}`);
   const domain = logoDomain(n);
   if (domain) add(`/api/logo/${domain}?v=${V()}`);
   // Nothing of its own: borrow the logo found for a similar name.

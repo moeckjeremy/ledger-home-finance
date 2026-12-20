@@ -13,6 +13,7 @@ import { db, getSetting } from './db.js';
 import { gig, extraGigs } from './gig.js';
 import { settleBudgets } from './rollover.js';
 import { forgetPlans } from './budgetplan.js';
+import { say, fail, sayError } from './i18n.js';
 
 const has = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
 if (!has('categories', 'hidden')) db.exec('ALTER TABLE categories ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0');
@@ -27,9 +28,9 @@ const groupIds = () => new Set(groups().map((g) => g.id));
 const listOf = (c, ids) => (c.group_id && ids.has(c.group_id) ? `g${c.group_id}` : c.fixed ? 'fixed' : 'flex');
 
 /** Why the app won't let a category be hidden or merged away, or '' when it may be. */
-function needed(cat) {
-  if (['Other', 'Income', 'Transfer', 'Deposit'].includes(cat.key || cat.name) || cat.kind !== 'expense') return `${cat.name} can't be changed that way: Ledger files things there itself.`;
-  if (extraGigs().some((x) => x.categoryId === cat.id) || (String(cat.id) === getSetting('vipkid_category_id') && gig().on)) return `${cat.name} is a side gig's category.`;
+function needed(cat, req) {
+  if (['Other', 'Income', 'Transfer', 'Deposit'].includes(cat.key || cat.name) || cat.kind !== 'expense') return say(req, "{name} can't be changed that way: Ledger files things there itself.", { name: cat.name });
+  if (extraGigs().some((x) => x.categoryId === cat.id) || (String(cat.id) === getSetting('vipkid_category_id') && gig().on)) return say(req, "{name} is a side gig's category.", { name: cat.name });
   return '';
 }
 
@@ -48,12 +49,12 @@ function step(rows, id, dir, same, table) {
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
-    return { status: 500, error: `That couldn't be moved: ${e.message}` };
+    return { status: 500, error: fail("That couldn't be moved: {why}", { why: e.message }) };
   }
   return { ok: true, moved: true };
 }
 const dirOf = (body) => (body?.dir === 'up' ? -1 : body?.dir === 'down' ? 1 : 0);
-const send = (res, r) => (r.error ? res.status(r.status || 400).json({ error: r.error }) : res.json(r));
+const send = (req, res, r) => (r.error ? res.status(r.status || 400).json({ error: sayError(req, r.error) }) : res.json(r));
 
 // The kinds of account the Accounts page lists together.
 const KINDS = [['checking', 'savings'], ['investment'], ['hsa'], ['property'], ['credit'], ['auto', 'loan', 'mortgage'], ['insurance']];
@@ -69,7 +70,7 @@ export function installOrganize(app) {
     if (!me) return res.status(404).json({ error: 'That category is gone.' });
     if (me.kind !== 'expense') return res.status(400).json({ error: 'Only spending categories have an order to change.' });
     const ids = groupIds();
-    send(res, step(all, me.id, dir, (a, b) => b.kind === 'expense' && listOf(a, ids) === listOf(b, ids), 'categories'));
+    send(req, res, step(all, me.id, dir, (a, b) => b.kind === 'expense' && listOf(a, ids) === listOf(b, ids), 'categories'));
   });
 
   // ---- which list it sits in, and whether it is a fixed bill ----
@@ -102,7 +103,7 @@ export function installOrganize(app) {
     if (!cat) return res.status(404).json({ error: 'That category is gone.' });
     const on = req.body?.on !== false;
     if (on) {
-      const why = needed(cat);
+      const why = needed(cat, req);
       if (why) return res.status(400).json({ error: why });
       settleBudgets();   // earlier months keep the budget they had
       db.prepare('UPDATE categories SET hidden = 1, budget = 0 WHERE id = ?').run(cat.id);
@@ -126,7 +127,7 @@ export function installOrganize(app) {
       return res.json({ ok: true });
     }
     if (cat.kind === 'aside') return res.json({ ok: true });
-    const why = needed(cat);
+    const why = needed(cat, req);
     if (why) return res.status(400).json({ error: why });
     settleBudgets();   // earlier months keep the budget they had
     db.prepare("UPDATE categories SET kind = 'aside', budget = 0, hidden = 0 WHERE id = ?").run(cat.id);
@@ -141,7 +142,7 @@ export function installOrganize(app) {
     const into = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.body?.into));
     if (!cat) return res.status(404).json({ error: 'That category is gone.' });
     if (!into || into.id === cat.id || into.kind !== 'expense') return res.status(400).json({ error: 'Choose the category to merge it into.' });
-    const why = needed(cat);
+    const why = needed(cat, req);
     if (why) return res.status(400).json({ error: why });
     db.exec('BEGIN');
     try {
@@ -157,7 +158,7 @@ export function installOrganize(app) {
       res.json({ ok: true, moved, to: into.name });
     } catch (e) {
       db.exec('ROLLBACK');
-      res.status(500).json({ error: `Those couldn't be merged: ${e.message}` });
+      res.status(500).json({ error: say(req, "Those couldn't be merged: {why}", { why: e.message }) });
     }
   });
 
@@ -167,7 +168,7 @@ export function installOrganize(app) {
   app.post('/api/category-groups', (req, res) => {
     const name = clean(req.body?.name);
     if (!name) return res.status(400).json({ error: 'Give the group a name.' });
-    if (db.prepare('SELECT 1 FROM cat_groups WHERE lower(name) = lower(?)').get(name)) return res.status(400).json({ error: `You already have a group called ${name}.` });
+    if (db.prepare('SELECT 1 FROM cat_groups WHERE lower(name) = lower(?)').get(name)) return res.status(400).json({ error: say(req, 'You already have a group called {name}.', { name }) });
     if (groups().length >= 20) return res.status(400).json({ error: 'That is as many groups as Ledger keeps.' });
     const last = db.prepare('SELECT MAX(sort) m FROM cat_groups').get().m ?? 0;
     res.json({ id: Number(db.prepare('INSERT INTO cat_groups (name, sort) VALUES (?, ?)').run(name, last + 1).lastInsertRowid), name });
@@ -176,7 +177,7 @@ export function installOrganize(app) {
     const id = Number(req.params.id), name = clean(req.body?.name);
     if (!groupIds().has(id)) return res.status(404).json({ error: 'That group is gone.' });
     if (!name) return res.status(400).json({ error: 'Give the group a name.' });
-    if (db.prepare('SELECT 1 FROM cat_groups WHERE lower(name) = lower(?) AND id != ?').get(name, id)) return res.status(400).json({ error: `You already have a group called ${name}.` });
+    if (db.prepare('SELECT 1 FROM cat_groups WHERE lower(name) = lower(?) AND id != ?').get(name, id)) return res.status(400).json({ error: say(req, 'You already have a group called {name}.', { name }) });
     db.prepare('UPDATE cat_groups SET name = ? WHERE id = ?').run(name, id);
     res.json({ ok: true });
   });
@@ -190,7 +191,7 @@ export function installOrganize(app) {
   app.post('/api/category-groups/:id/move', (req, res) => {
     const dir = dirOf(req.body);
     if (!dir) return res.status(400).json({ error: 'Say which way to move it.' });
-    send(res, step(db.prepare('SELECT id FROM cat_groups ORDER BY sort, id').all(), Number(req.params.id), dir, () => true, 'cat_groups'));
+    send(req, res, step(db.prepare('SELECT id FROM cat_groups ORDER BY sort, id').all(), Number(req.params.id), dir, () => true, 'cat_groups'));
   });
 
   // ---- accounts: one place up or down among accounts of the same kind ----
@@ -198,6 +199,6 @@ export function installOrganize(app) {
     const dir = dirOf(req.body);
     if (!dir) return res.status(400).json({ error: 'Say which way to move it.' });
     const all = db.prepare('SELECT id, type FROM accounts ORDER BY COALESCE(sort, id), id').all();
-    send(res, step(all, Number(req.params.id), dir, (a, b) => kindOf(a.type) === kindOf(b.type), 'accounts'));
+    send(req, res, step(all, Number(req.params.id), dir, (a, b) => kindOf(a.type) === kindOf(b.type), 'accounts'));
   });
 }

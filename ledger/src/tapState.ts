@@ -4,6 +4,8 @@
  * waiting, and whether the automation is proven (`Taps.proven`). Kept apart from the page so tests/tapstate.test.mjs
  * can check it without a phone.
  */
+import { t } from './i18n.ts';
+
 export function tapState(last: string, held: number, proven: boolean) {
   const cut = last.lastIndexOf(': ');
   const when = cut > 0 ? last.slice(0, cut).replace(/, \d{4}/, '') : '';
@@ -16,10 +18,11 @@ export function tapState(last: string, held: number, proven: boolean) {
   // Once this phone's automation has handed over a whole purchase (proven on a real phone), a tap that
   // comes without details is the card's bank leaving them out: "On", never "needs a fix".
   const heard = cut > 0 && !test, whole = heard && (missing.length === 0 || proven);
-  // Kept and still waiting: amber "On" with what is waiting, not "needs a fix" (the main builder, 2026-12-05).
+  // Kept and still waiting: amber "On" with what is waiting, not "needs a fix".
   const keptNow = askedAmount && held > 0;
   const leftOut = missing.map((m) => m === 'merchant' ? 'shop' : m).join(' and ');
-  const label = whole ? 'On' : heard ? 'On, needs a fix' : 'On, not finished';
+  // leftOut stays in English: Settings compares it and words it itself.
+  const label = whole ? t('On') : heard ? t('On, needs a fix') : t('On, not finished');
   return { when, missing, leftOut, askedAmount, test, heard, whole, keptNow, label, ok: whole && !keptNow };
 }
 

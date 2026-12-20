@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Modal } from './ui';
+import { t } from './i18n';
 import { at } from './base';
 import { goTo, GUIDE_PLACES } from './go';
 import { CfoOwl } from './pages/Cfo';
@@ -29,14 +30,14 @@ const PHONE_W = 362, PHONE_H = 712;   // the drawn phone with its rim
 // A film with `sound` is narrated: it waits for its play button and is never started or looped by Ledger.
 type FilmSpec = { file: string; cap: string; sound?: boolean; name?: string };
 const FILMS: Record<string, FilmSpec> = {
-  bank: { file: 'simplefin', sound: true, cap: 'This video guides you on connecting your banks at SimpleFIN and pasting its setup token into Ledger.' },
+  bank: { file: 'simplefin', sound: true, cap: t('This video guides you on connecting your banks at SimpleFIN and pasting its setup token into Ledger.') },
   // The Anthropic film is a recording made on a throwaway Ledger, cut
   // with every key, name, email and billing figure covered. Never use a frame of them in store pictures.
-  ai: { file: 'ai-key', sound: true, cap: 'This video guides you on making an Anthropic account, adding credit, and pasting your key into Ledger.' },
+  ai: { file: 'ai-key', sound: true, cap: t('This video guides you on making an Anthropic account, adding credit, and pasting your key into Ledger.') },
   // A recording made on a throwaway Logo.dev account. Its keys show on purpose: they are deleted, and a
   // publishable key is meant to be seen. The account's name, email and the brand logos on Logo.dev's pages are covered.
-  'sharper-logos': { file: 'sharper-logos', sound: true, name: 'Get sharper logos', cap: 'This video guides you on making a free Logo.dev account and pasting its publishable key into Ledger.' },
-  'apple-pay': { file: 'apple-pay', sound: true, name: 'Record Apple Pay purchases', cap: 'This video guides you on creating a tap-to-pay automation in Shortcuts. Transactions will immediately record in Ledger.' },
+  'sharper-logos': { file: 'sharper-logos', sound: true, name: t('Get sharper logos'), cap: t('This video guides you on making a free Logo.dev account and pasting its publishable key into Ledger.') },
+  'apple-pay': { file: 'apple-pay', sound: true, name: t('Record Apple Pay purchases'), cap: t('This video guides you on creating a tap-to-pay automation in Shortcuts. Transactions will immediately record in Ledger.') },
 };
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -44,7 +45,7 @@ const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-red
 function There({ id, main, onClose }: { id: string; main?: boolean; onClose: () => void }) {
   const go = GUIDE_PLACES[id];
   if (!go) return null;
-  return <button type="button" className={main ? 'primary' : ''} data-go="guide-there" onClick={() => { onClose(); setTimeout(() => goTo(go), 60); }}>Take me there ›</button>;
+  return <button type="button" className={main ? 'primary' : ''} data-go="guide-there" onClick={() => { onClose(); setTimeout(() => goTo(go), 60); }}>{t('Take me there')} ›</button>;
 }
 
 function Film({ id, there, name, film, onClose }: { id: string; there?: boolean; name: string; film: FilmSpec; onClose: () => void }) {
@@ -52,17 +53,17 @@ function Film({ id, there, name, film, onClose }: { id: string; there?: boolean;
     <Modal title={name} onClose={onClose}>
       <div className="guide guide-film" data-go="guide">
         {film.sound
-          ? <video src={at(`/tour/${film.file}.mp4`)} poster={at(`/tour/${film.file}.jpg`)} className="sound" controls preload="metadata" playsInline aria-label={`A short narrated film: ${name}`} />
-          : <video src={at(`/tour/${film.file}.mp4`)} poster={at(`/tour/${film.file}.jpg`)} autoPlay={!still()} controls={still()} muted loop playsInline aria-label={`A short silent film: ${name}`} />}
+          ? <video src={at(`/tour/${film.file}.mp4`)} poster={at(`/tour/${film.file}.jpg`)} className="sound" controls preload="metadata" playsInline aria-label={t('A short narrated film: {name}', { name })} />
+          : <video src={at(`/tour/${film.file}.mp4`)} poster={at(`/tour/${film.file}.jpg`)} autoPlay={!still()} controls={still()} muted loop playsInline aria-label={t('A short silent film: {name}', { name })} />}
         <p className="sub guide-note">{film.cap}</p>
-        <div className="add-actions guide-acts">{there && <There id={id} onClose={onClose} />}<button type="button" className="primary" onClick={onClose}>Done</button></div>
+        <div className="add-actions guide-acts">{there && <There id={id} onClose={onClose} />}<button type="button" className="primary" onClick={onClose}>{t('Done')}</button></div>
       </div>
     </Modal>
   );
 }
 
 export default function Guide({ id, there, onClose }: { id: string; there?: boolean; onClose: () => void }) {
-  const name = (GUIDE_LIST as [string, string][]).find(([g]) => g === id)?.[1] || 'How to';
+  const name = (GUIDE_LIST as [string, string][]).find(([g]) => g === id)?.[1] || t('How to');
   return FILMS[id] ? <Film id={id} there={there} name={FILMS[id].name || name} film={FILMS[id]} onClose={onClose} /> : <Drawn id={id} there={there} onClose={onClose} />;
 }
 
@@ -70,7 +71,7 @@ function Drawn({ id, there, onClose }: { id: string; there?: boolean; onClose: (
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<any>(null);
   const [step, setStep] = useState<{ index: number; count: number; cap: string; sub: string; paused: boolean } | null>(null);
-  const name = (GUIDE_LIST as [string, string][]).find(([g]) => g === id)?.[1] || 'How to';
+  const name = (GUIDE_LIST as [string, string][]).find(([g]) => g === id)?.[1] || t('How to');
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -83,23 +84,23 @@ function Drawn({ id, there, onClose }: { id: string; there?: boolean; onClose: (
     player.current = (mountGuide as any)(root, id, { owls, scale, onStep: setStep });
     return () => { player.current?.stop(); root.innerHTML = ''; };
   }, [id]);
-  // On the last step going there is the natural next move, so it becomes the main button (the designer's rule).
+  // On the last step going there is the natural next move, so it becomes the main button.
   const last = !!there && !!GUIDE_PLACES[id] && !!step && step.index === step.count - 1;
   return (
     <Modal title={name} onClose={onClose}>
       <div className="guide" data-go="guide">
         <div className="guide-phone" ref={host} aria-hidden="true" />
         <div className="guide-caption" aria-live="polite">
-          <small>{step ? `Step ${step.index + 1} of ${step.count}` : ' '}</small>
+          <small>{step ? t('Step {n} of {count}', { n: step.index + 1, count: step.count }) : ' '}</small>
           <b>{step?.cap || ' '}</b>
           <span>{step?.sub || ' '}</span>
         </div>
         <div className="guide-dots" aria-hidden="true">{step && Array.from({ length: step.count }, (_, i) => <i key={i} className={i <= step.index ? 'on' : ''} onClick={() => player.current?.go(i)} />)}</div>
         <div className="add-actions guide-acts">
-          <button type="button" onClick={() => player.current?.back()}>‹ Back</button>
-          <button type="button" onClick={() => player.current?.toggle()}>{step?.paused ? 'Play' : 'Pause'}</button>
-          <button type="button" onClick={() => player.current?.next()}>Next ›</button>
-          <button type="button" className={last ? '' : 'primary'} onClick={onClose}>Done</button>
+          <button type="button" onClick={() => player.current?.back()}>‹ {t('Back')}</button>
+          <button type="button" onClick={() => player.current?.toggle()}>{step?.paused ? t('Play') : t('Pause')}</button>
+          <button type="button" onClick={() => player.current?.next()}>{t('Next')} ›</button>
+          <button type="button" className={last ? '' : 'primary'} onClick={onClose}>{t('Done')}</button>
         </div>
         {there && <div className="add-actions guide-acts guide-there"><There id={id} main={last} onClose={onClose} /></div>}
       </div>

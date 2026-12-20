@@ -2,8 +2,9 @@
 //
 // The widget can't sign in the way a browser does, so each phone holds a key of its own, made while
 // signed in (Settings, "iPhone app") and handed straight to the app. Only a hash of it is kept here.
-// The one address a key opens, GET /api/glance, returns three things and nothing else: what is left
-// before payday (or the lowest point ahead), what is in checking now, and the day those are for.
+// The one address a key opens, GET /api/glance, returns these and nothing else: what is left before payday
+// (or the lowest point ahead), what is in checking now, the bills still to come out before payday, and the day
+// those are for.
 // No transactions, no account names, no way to change anything. A key can be removed at any time.
 //
 // The same key also opens GET /api/glance/alerts (see `phoneAlerts`): the names of bills about to come
@@ -26,14 +27,25 @@ const MAX_KEYS = 12;
 // Wrong keys are counted by address: twelve in ten minutes and that address waits.
 const misses = new Map();
 const WINDOW = 10 * 60000, LIMIT = 12;
-const from = (req) => String(req.headers['cf-connecting-ip'] || req.socket?.remoteAddress || '');
+// The address is the connection's own. A header naming another one is believed only on a copy that sits behind
+// the host's tunnel (one with a setup code), since anyone else can type whatever header they like.
+const tunneled = () => String(process.env.LEDGER_SETUP_CODE || '').trim() !== '';
+const from = (req) => String((tunneled() && req.headers['cf-connecting-ip']) || req.socket?.remoteAddress || '').replace(/^::ffff:/, '').slice(0, 60);
 function tooMany(req) {
   const now = Date.now(), list = (misses.get(from(req)) || []).filter((t) => now - t < WINDOW);
   misses.set(from(req), list);
-  if (misses.size > 2000) misses.clear();
+  // Kept small by letting the oldest addresses go, never by forgetting everyone at once: emptying the list
+  // would hand a fresh count to whoever filled it.
+  while (misses.size > 2000) misses.delete(misses.keys().next().value);
   return list.length >= LIMIT;
 }
 const noteMiss = (req) => misses.set(from(req), [...(misses.get(from(req)) || []), Date.now()]);
+
+const BILL_KINDS = new Set(['bill', 'card', 'transfer']);
+export function billsBefore(o, payday) {
+  const out = (o.events || []).filter((e) => BILL_KINDS.has(e.kind) && e.amount < 0 && e.date < payday && !e.onCard && !e.alreadyOut && !e.aside);
+  return Math.round(-out.reduce((a, e) => a + e.amount, 0) * 100) / 100;
+}
 
 /** What the widget shows. Figures only. */
 export function glance() {
@@ -43,16 +55,19 @@ export function glance() {
   const noChecking = !o.accounts?.length;
   return {
     asOf: o.today, at: Date.now(), currency: getSetting('currency', 'USD') || 'USD',
-    title: noChecking ? 'No checking account yet' : payday ? 'Left before payday' : 'Lowest in the next five weeks',
+    title: noChecking ? 'No checking account yet' : payday ? 'Left before payday' : `Lowest through ${day(o.horizon)}`,
     amount: noChecking ? null : Math.round((payday ? o.beforePayday : o.lowest.balance) * 100) / 100,
-    note: noChecking ? '' : payday ? `Payday ${day(payday)}` : o.lowest.date === o.today ? 'Nothing ahead brings it lower' : `On ${day(o.lowest.date)}`,
+    note: noChecking ? '' : payday ? (payday === o.today ? 'Payday today' : `Payday ${day(payday)}`) : o.lowest.date === o.today ? 'Nothing ahead brings it lower' : `On ${day(o.lowest.date)}`,
     checking: noChecking ? null : Math.round(o.balance * 100) / 100,
+    // Bills, card payments and regular transfers still to come out of checking before payday, counted as the
+    // forecast counts them (not a bill paid on a card, not one already out, not money set aside), so the widget
+    // shows them beside checking. Only with a payday, and not on payday itself: without one there is no "before".
+    bills: noChecking || !payday || payday === o.today ? null : billsBefore(o, payday),
   };
 }
 
 /**
- * What the iPhone app turns into notifications, once that is switched on in App Preferences (the owner's
- * go-ahead, 2026-12-01). The same key opens it. Names of bills and categories, dates, and no amounts:
+ * What the iPhone app turns into notifications, once that is switched on in App Preferences. The same key opens it. Names of bills and categories, dates, and no amounts:
  * a notification shows on a lock screen. `now` is what is true at this moment; `ahead` is a bill
  * coming out, to be shown at 9 in the morning the day before. `go` names the page a tap opens.
  * Nothing here can change anything.
@@ -75,7 +90,7 @@ export function phoneAlerts(now = new Date()) {
   try {
     const o = outlook(), today = iso(now), seen = new Set();
     for (const e of o.events || []) {
-      if ((e.kind !== 'bill' && e.kind !== 'card') || e.onCard || e.alreadyOut || !(e.date > today)) continue;
+      if (!['bill', 'card', 'transfer'].includes(e.kind) || e.onCard || e.alreadyOut || !(e.date > today)) continue;
       const key = `due:${e.name}:${e.date}`;
       if (seen.has(key)) continue; seen.add(key);
       const before = iso(new Date(new Date(`${e.date}T12:00:00`).getTime() - 86400000));

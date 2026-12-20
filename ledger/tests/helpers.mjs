@@ -42,7 +42,7 @@ export async function startLedger(env = {}, opts = {}) {
     await new Promise((r) => { if (child.exitCode != null) r(); else child.once('exit', r); setTimeout(r, 4000); });
     if (!keep) rmSync(dir, { recursive: true, force: true });
   };
-  return { url, dir, call, stop, errors: () => errors };
+  return { url, dir, call, stop, errors: () => errors, pid: child.pid };
 }
 
 // Every route the server's files declare (`app.get('/api/…', …)` and the like), read from the source, so a test that

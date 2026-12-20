@@ -15,13 +15,14 @@
 // It only applies to a Ledger kept inside one of the apps (listening on this device alone, opened by
 // the app's secret). Any other copy ignores LEDGER_VIEW_ONLY.
 import { db, forgetSettings } from './db.js';
+import { say } from './i18n.js';
 
 export const viewOnly = () => process.env.LEDGER_VIEW_ONLY === '1' && process.env.HOST === '127.0.0.1' && (process.env.LEDGER_LOCAL_SECRET || '').length >= 32;
 export const viewOnlyInfo = () => (viewOnly() ? { from: String(process.env.LEDGER_VIEW_FROM || '').slice(0, 60), at: Number(process.env.LEDGER_VIEW_AT) || 0 } : undefined);
 
-// ai_other_url too (2026-12-09, the main builder's review): an own model's address is a computer on the household's
+// ai_other_url too: an own model's address is a computer on the household's
 // network, left out of a whole-Ledger file made without its connections (server/wholeledger.js) for the same reason.
-const GONE = ['simplefin_access', 'anthropic_api_key', 'ai_other_key', 'ai_other_url', 'mail_password', 'logodev_key', 'rentcast_key', 'vk_password', 'vk_user', 'vk_server',
+const GONE = ['simplefin_access', 'anthropic_api_key', 'ai_other_key', 'ai_other_url', 'mail_password', 'logodev_key', 'rentcast_key', 'vk_password', 'vk_user', 'vk_server', 'gig_ics',
   'github_token', 'fly_token', 'cf_token', 'join_key', 'password_hash', 'reset_hash'];
 const OFF = ['mail_on', 'alerts_on', 'logo_finder', 'prices_on', 'update_check', 'ai_via'];
 
@@ -54,6 +55,6 @@ export function installViewOnly(app) {
   const from = viewOnlyInfo().from;
   app.use('/api', (req, res, next) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
-    res.status(403).json({ error: `This device shows a copy of your Ledger. Changes are made on ${from || 'the device it is kept on'}.`, viewOnly: true });
+    res.status(403).json({ error: from ? say(req, 'This device shows a copy of your Ledger. Changes are made on {device}.', { device: from }) : say(req, 'This device shows a copy of your Ledger. Changes are made on the device it is kept on.'), viewOnly: true });
   });
 }

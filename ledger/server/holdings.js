@@ -1,5 +1,4 @@
-// Investments: what each investment account holds, and how its value has moved (added 2026-11-18, the owner's
-// choice after comparing Ledger with other budget apps, which show holdings and performance).
+// Investments: what each investment account holds, and how its value has moved.
 //
 // Holdings come two ways. Where the bank connection lists them (SimpleFIN gives `holdings` on some
 // investment accounts: a name, a symbol, shares, market value and what was paid), each sync replaces that

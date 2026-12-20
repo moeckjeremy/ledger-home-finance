@@ -3,6 +3,7 @@
 // with the category's color, so the lists look the same on every device. An emoji that
 // isn't in this list is shown as it is.
 import type { ReactNode } from 'react';
+import { t } from './i18n';
 
 const c = (cx: number, cy: number, r: number) => <circle cx={cx} cy={cy} r={r} />;
 
@@ -121,7 +122,7 @@ export function shadesFor<T extends { icon?: string | number | null; color?: str
 
 export function CatIcon({ icon, edit }: { icon?: string | number | null; edit?: { id: number; name: string } }) {
   // With `edit`, the icon is a button that opens the icon choices for that category (IconDialog, in the shell).
-  if (edit?.id) return <button type="button" className="logo-btn" aria-label={`Change the icon for ${edit.name}`} title="Change this icon" onClick={(e) => { e.stopPropagation(); e.preventDefault(); dispatchEvent(new CustomEvent('ledger-icon-edit', { detail: { ...edit, icon: String(icon ?? '') } })); }}><CatIcon icon={icon} /></button>;
+  if (edit?.id) return <button type="button" className="logo-btn" aria-label={t('Change the icon for {name}', { name: edit.name })} title={t('Change this icon')} onClick={(e) => { e.stopPropagation(); e.preventDefault(); dispatchEvent(new CustomEvent('ledger-icon-edit', { detail: { ...edit, icon: String(icon ?? '') } })); }}><CatIcon icon={icon} /></button>;
   const text = String(icon ?? '?');
   const key = plain(text);
   const mine = ICONS[key] ?? ICONS[SAME[text.trim()] ?? SAME[key] ?? ''];
@@ -140,14 +141,14 @@ const CHOICES = ['💇', '🎁', '👕', '👶', '🎓', '📚', '🏋️', '�
 export function EmojiPick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div className="emoji-pick">
-      <span className="label">Icon</span>
-      <div className="emoji-grid" role="group" aria-label="Icon">
+      <span className="label">{t('Icon')}</span>
+      <div className="emoji-grid" role="group" aria-label={t('Icon')}>
         {CHOICES.map((e) => (
-          <button key={e} type="button" className={value === e ? 'on' : ''} aria-pressed={value === e} aria-label={`Use ${e}`} onClick={() => onChange(value === e ? '' : e)}><CatIcon icon={e} /></button>
+          <button key={e} type="button" className={value === e ? 'on' : ''} aria-pressed={value === e} aria-label={t('Use {icon}', { icon: e })} onClick={() => onChange(value === e ? '' : e)}><CatIcon icon={e} /></button>
         ))}
       </div>
-      <label className="emoji-own">or type your own<input type="text" value={CHOICES.includes(value) ? '' : value} maxLength={4} placeholder="🙂" onChange={(e) => onChange(e.target.value)} /></label>
-      <small>On a Mac, Control-Command-Space opens every emoji while you're in that box.</small>
+      <label className="emoji-own">{t('or type your own')}<input type="text" value={CHOICES.includes(value) ? '' : value} maxLength={4} placeholder="🙂" onChange={(e) => onChange(e.target.value)} /></label>
+      <small>{t("On a Mac, Control-Command-Space opens every emoji while you're in that box.")}</small>
     </div>
   );
 }

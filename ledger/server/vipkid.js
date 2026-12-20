@@ -10,7 +10,9 @@
 //   - the month's incentive (counted over the calendar month, Beijing time) arrives with the
 //     pay week that holds the month's last day
 // Short-notice and other bonuses aren't on the calendar, so they aren't counted.
-import { db, iso, getSetting, setSetting, once } from './db.js';
+import { db, iso, getSetting, setSetting, once, ledgerMark, stillSame } from './db.js';
+import { guardedRequest } from './safefetch.js';
+import { fail, sayError } from './i18n.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS vk_classes (uid TEXT PRIMARY KEY, start TEXT NOT NULL, minutes INTEGER NOT NULL, summary TEXT NOT NULL DEFAULT \'\')');
 // What the calendar can't say about a class, read from a pasted copy of the teacher's own schedule
@@ -108,24 +110,37 @@ function parseEvents(ics) {
   return out;
 }
 
-async function dav(method, url, user, password, depth, body) {
-  const res = await fetch(url, {
-    method, redirect: 'manual', body,
-    headers: { Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`, Depth: String(depth), 'Content-Type': 'application/xml; charset=utf-8' },
-  });
+// The account's password goes only to the calendar server typed in: through server/safefetch.js's address rules, never
+// along a redirect, and never to a calendar address on another server, whatever the server's own answer names.
+async function dav(method, url, user, password, depth, body, origin) {
+  if (url.origin !== origin) throw new Error("VIPKid's calendar pointed somewhere else. Check the server address in the Booking Calendar Sync guide.");
+  let res;
+  try {
+    res = await guardedRequest(url, { method, body, most: 8_000_000, timeout: 25000,
+      headers: { Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`, Depth: String(depth), 'Content-Type': 'application/xml; charset=utf-8', 'User-Agent': 'Ledger calendar reader' } });
+  } catch (e) {
+    if (e.refused) throw new Error("That calendar server isn't one Ledger can reach from here.");
+    if (e.tooLarge) throw new Error("VIPKid's calendar sent more than Ledger can read.");
+    if (e.timedOut) throw new Error("VIPKid's calendar took too long to answer.");
+    throw new Error("Ledger couldn't reach VIPKid's calendar.");
+  }
+  if (res.location) throw new Error("VIPKid's calendar sent Ledger to another address. Check the server address in the Booking Calendar Sync guide.");
   if (res.status === 401 || res.status === 403) throw new Error("VIPKid's calendar didn't accept that account and password. Check them in the Booking Calendar Sync guide.");
-  if (res.status >= 400) throw new Error(`VIPKid's calendar returned an error (status ${res.status}).`);
-  return res.text();
+  if (res.status >= 400) throw fail("VIPKid's calendar returned an error (status {status}).", { status: res.status });
+  return res.body.toString('utf8');
 }
 
-export async function syncClasses() {
-  const server = getSetting('vk_server'), user = getSetting('vk_user'), password = getSetting('vk_password');
+/** Reads the classes with the saved account, or with `typed` (being connected, not saved yet). Every request after the
+ *  first and every write go only to the Ledger this began in (server/db.js, ledgerMark). */
+export async function syncClasses(typed = null, same = ledgerMark()) {
+  const server = typed ? typed.server : getSetting('vk_server'), user = typed ? typed.user : getSetting('vk_user'), password = typed ? typed.password : getSetting('vk_password');
   if (!server || !user) throw new Error('Connect your VIPKid calendar first.');
-  const home = `${server.replace(/\/+$/, '').replace(/\/dav\.php$/, '')}/dav.php/calendars/${encodeURIComponent(user)}/`;
-  const origin = new URL(home).origin;
+  const home = new URL(`${server.replace(/\/+$/, '').replace(/\/dav\.php$/, '')}/dav.php/calendars/${encodeURIComponent(user)}/`);
+  const origin = home.origin;
   // 1. Which calendars does this account have?
   const listing = await dav('PROPFIND', home, user, password, 1,
-    '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>');
+    '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>', origin);
+  stillSame(same);
   const calendars = [...listing.matchAll(/<(?:\w+:)?response[\s>][\s\S]*?<\/(?:\w+:)?response>/g)]
     .filter((m) => /<(?:\w+:)?calendar[\s/>]/.test(m[0]))
     .map((m) => m[0].match(/<(?:\w+:)?href>([^<]+)</)?.[1]).filter(Boolean);
@@ -136,7 +151,10 @@ export async function syncClasses() {
   const query = `<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${stamp(from)}" end="${stamp(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
   const classes = new Map();
   for (const href of calendars) {
-    const xml = await dav('REPORT', new URL(href, origin).href, user, password, 1, query);
+    let at; try { at = new URL(href, origin); } catch { continue; }
+    if (at.origin !== origin) continue;   // a calendar on another server is skipped: the password goes nowhere else
+    const xml = await dav('REPORT', at, user, password, 1, query, origin);
+    stillSame(same);
     for (const m of xml.matchAll(/<(?:\w+:)?calendar-data[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/g)) {
       for (const e of parseEvents(unescapeXml(m[1]))) classes.set(`${e.uid}|${e.start}`, e);
     }
@@ -488,6 +506,13 @@ function goalStatus(month, now, ym, all) {
   };
 }
 
+/** The month's confirmed earnings: what each verified class paid, plus the incentive on the units they count for. */
+export function madeSoFar(month) {
+  const seen = month.filter((c) => c.paid != null);
+  const classes = round(seen.reduce((a, c) => a + c.paid, 0)), incentive = incentiveFor(units(seen));
+  return { count: seen.length, classes, incentive, total: round(classes + incentive) };
+}
+
 export function status() {
   const classes = allClasses();
   const now = Date.now();
@@ -516,6 +541,9 @@ export function status() {
       noShows: month.filter((c) => c.noShow).length, noShowPay: TRIAL_NO_SHOW, shortEach: SHORT_NOTICE,
       marked: db.prepare('SELECT COUNT(*) n FROM vk_marks').get().n,
       verified: month.filter((c) => c.paid != null).length, taughtCount: month.filter((c) => c.ms <= now).length,
+      // What the payment page has confirmed this month: the classes' own pay, and the participation
+      // incentive those classes have earned at the month's rates. Nothing estimated is in it.
+      made: madeSoFar(month),
     },
     classesFor2000: target, lagWeeks: lag(), calibration, tiers: TIERS.map(([top, rate]) => ({ upTo: top === Infinity ? null : top, rate })),
   };
@@ -530,20 +558,18 @@ export function installVipkid(app) {
     const local = ['localhost', '127.0.0.1'].includes(url.hostname);
     if (url.protocol !== 'https:' && !local) return res.status(400).json({ error: 'The server address must start with https://.' });
     if (!user || !password) return res.status(400).json({ error: 'Enter the account and password from the VIPKid sync guide.' });
-    const previous = { server: getSetting('vk_server'), user: getSetting('vk_user'), password: getSetting('vk_password') };
-    setSetting('vk_server', url.origin + url.pathname.replace(/\/+$/, ''));
-    setSetting('vk_user', user);
-    setSetting('vk_password', password);
-    try {
-      res.json({ ok: true, ...(await syncClasses()) });
-    } catch (e) {
-      // Don't keep details that didn't work.
-      setSetting('vk_server', previous.server); setSetting('vk_user', previous.user); setSetting('vk_password', previous.password);
-      res.status(400).json({ error: e.message });
-    }
+    // The details are tried before they are kept: only a reading that works saves them, so ones that don't are never
+    // kept, and a Ledger brought in while it waits gets neither them nor anything put back.
+    const typed = { server: url.origin + url.pathname.replace(/\/+$/, ''), user, password };
+    const same = ledgerMark();
+    let got;
+    try { got = await syncClasses(typed, same); } catch (e) { stillSame(same); return res.status(400).json({ error: sayError(req, e) }); }
+    setSetting('vk_server', typed.server); setSetting('vk_user', user); setSetting('vk_password', password);
+    res.json({ ok: true, ...got });
   });
-  app.post('/api/vipkid/sync', async (_req, res) => {
-    try { res.json({ ok: true, ...(await syncClasses()) }); } catch (e) { setSetting('vk_last_error', e.message); res.status(400).json({ error: e.message }); }
+  app.post('/api/vipkid/sync', async (req, res) => {
+    const same = ledgerMark();
+    try { res.json({ ok: true, ...(await syncClasses(null, same)) }); } catch (e) { stillSame(same); setSetting('vk_last_error', e.message); res.status(400).json({ error: sayError(req, e) }); }
   });
   app.post('/api/vipkid/goal', (req, res) => {
     const { target, taughtBefore: before } = req.body || {};
@@ -584,6 +610,7 @@ export function installVipkid(app) {
   // Keep the class list fresh: every hour while connected.
   setInterval(async () => {
     if (getSetting('vk_user') === '' || Date.now() - Number(getSetting('vk_last_sync')) < 58 * 60000) return;
-    try { await syncClasses(); } catch (e) { setSetting('vk_last_error', e.message); }
+    const same = ledgerMark();
+    try { await syncClasses(null, same); } catch (e) { if (same()) setSetting('vk_last_error', e.message); }
   }, 10 * 60000);
 }

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { api, useData } from './lib';
 import { at } from './base';
-import { Fold } from './ui';
+import { Fold, Swap } from './ui';
+import { t } from './i18n';
 import { TEAM_FONTS, activeTeam, chooseTeamLogo, forgetKept, hasSecondLogo, keptTeams, readTeam, removeTeam, saveTeam, setSecondLogo, teamLogo, teamLogos, teamTone, useKept, type FoundTeam, type TeamMeta } from './team';
 
 type Found = FoundTeam;
@@ -53,7 +54,7 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
   const [naming, setNaming] = useState(false);
   const readName = async () => {
     setErr(''); setNaming(true);
-    try { const r = await api('/api/team/read-name', { method: 'POST', body: { image: teamLogo() } }); if (r.name) change({ name: r.name }); else setErr("No name could be read from that logo. Type it in the box."); }
+    try { const r = await api('/api/team/read-name', { method: 'POST', body: { image: teamLogo() } }); if (r.name) change({ name: r.name }); else setErr(t('No name could be read from that logo. Type it in the box.')); }
     catch (e: any) { setErr(e.message); }
     setNaming(false);
   };
@@ -97,24 +98,24 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
         <div className={`team-preview ${tone.light ? 'light' : ''}`} style={{ background: `linear-gradient(160deg, ${tone.colors.join(', ')})` }}>
           <img src={teamLogos().main} alt="" />
           {two && <img src={teamLogos().second} alt="" />}
-          <span><b>{team.name || 'Your team'}</b><small>{inUse ? 'In use on this device' : 'Not in use'}</small></span>
+          <span><b>{team.name || t('Your team')}</b><small>{inUse ? t('In use on this device') : t('Not in use')}</small></span>
         </div>
       )}
       {team && !picking && (
         <div className="add-actions">
-          {!inUse && <button type="button" className="primary" onClick={use}>Use it again</button>}
-          <button type="button" data-go="team-change" onClick={() => { setPicking(true); setErr(''); }}>Change team</button>
-          {inUse && <button type="button" onClick={standard}>Back to the standard look</button>}
+          {!inUse && <button type="button" className="primary" onClick={use}>{t('Use it again')}</button>}
+          <button type="button" data-go="team-change" onClick={() => { setPicking(true); setErr(''); }}>{t('Change team')}</button>
+          {inUse && <button type="button" onClick={standard}>{t('Back to the standard look')}</button>}
         </div>
       )}
       {kept.length > 1 && (
         <div className="team-kept" data-go="team-kept">
-          <small>Your teams (tap one to switch)</small>
+          <small>{t('Your teams (tap one to switch)')}</small>
           <div>
             {kept.map((k) => (
               <span key={k.logo} className={k.current && inUse ? 'on' : ''}>
-                <button type="button" title={k.name || 'A team'} aria-label={`Use ${k.name || 'this team'}`} onClick={() => { const m = useKept(k.logo); if (m) { setTeam(m); setPicking(false); use(); } }}><img src={k.logo} alt="" /></button>
-                {!(k.current) && <button type="button" className="team-kept-x" aria-label={`Forget ${k.name || 'this team'}`} onClick={() => forgetKept(k.logo)}>×</button>}
+                <button type="button" title={k.name || t('A team')} aria-label={k.name ? t('Use {team}', { team: k.name }) : t('Use this team')} onClick={() => { const m = useKept(k.logo); if (m) { setTeam(m); setPicking(false); use(); } }}><img src={k.logo} alt="" /></button>
+                {!(k.current) && <button type="button" className="team-kept-x" aria-label={k.name ? t('Forget {team}', { team: k.name }) : t('Forget this team')} onClick={() => forgetKept(k.logo)}>×</button>}
               </span>
             ))}
           </div>
@@ -122,27 +123,27 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
       )}
       {choosing && (
         <div className="team-pick" data-go="team-pick">
-          {!team && <small>Dress Ledger in your team's colors: its logo large and soft behind the page, and on a computer at the foot of the side menu. Kept on this device only.</small>}
+          {!team && <small>{t("Dress Ledger in your team's colors: its logo large and soft behind the page, and on a computer at the foot of the side menu. Kept on this device only.")}</small>}
           {way === 'name' ? (
             <form className="token-form" onSubmit={search} noValidate>
-              <label className="field grow"><span>{team ? 'Find a different team' : 'Find your team'}</span><input type="text" value={q} maxLength={80} placeholder="Razorbacks, Kansas City Royals…" onChange={(e) => { setQ(e.target.value); setErr(''); }} /></label>
-              <button type="submit" className="primary" disabled={busy !== '' || q.trim().length < 2}>{busy === 'search' ? 'Looking…' : 'Find'}</button>
+              <label className="field grow"><span>{team ? t('Find a different team') : t('Find your team')}</span><input type="text" value={q} maxLength={80} placeholder="Razorbacks, Kansas City Royals…" onChange={(e) => { setQ(e.target.value); setErr(''); }} /></label>
+              <button type="submit" className="primary" disabled={busy !== '' || q.trim().length < 2}><Swap>{busy === 'search' ? t('Looking…') : t('Find')}</Swap></button>
             </form>
           ) : (
             <form className="token-form" onSubmit={readSite} noValidate data-go="team-site">
-              <label className="field grow"><span>Your team's or school's website</span><input type="text" inputMode="url" autoCapitalize="none" spellCheck={false} value={siteUrl} maxLength={300} placeholder="yourschool.org/athletics" onChange={(e) => { setSiteUrl(e.target.value); setErr(''); }} /></label>
-              <button type="submit" className="primary" disabled={busy !== '' || siteUrl.trim().length < 4}>{busy === 'site' ? 'Reading it…' : 'Read the site'}</button>
+              <label className="field grow"><span>{t("Your team's or school's website")}</span><input type="text" inputMode="url" autoCapitalize="none" spellCheck={false} value={siteUrl} maxLength={300} placeholder="yourschool.org/athletics" onChange={(e) => { setSiteUrl(e.target.value); setErr(''); }} /></label>
+              <button type="submit" className="primary" disabled={busy !== '' || siteUrl.trim().length < 4}><Swap>{busy === 'site' ? t('Reading it…') : t('Read the site')}</Swap></button>
             </form>
           )}
-          {way === 'name' && found && (found.length === 0 ? <small>No team found by that name. Try its city, school or nickname ("Arkansas", "Razorbacks", "Royals"), or use its website or a logo of your own.</small> : (
+          {way === 'name' && found && (found.length === 0 ? <small>{t('No team found by that name. Try its city, school or nickname ("Arkansas", "Razorbacks", "Royals"), or use its website or a logo of your own.')}</small> : (
             <>
-              <small>Choose your team.</small>
+              <small>{t('Choose your team.')}</small>
               <div className="team-found">
                 {found.map((f) => (
                   <button type="button" key={f.logo} disabled={busy !== ''} onClick={() => pick(f)}>
                     <img src={at(`/api/team/logo?raw=1&src=${encodeURIComponent(f.logo)}`)} alt="" />
                     <b>{f.name}</b>
-                    <small>{busy === f.logo ? 'Fetching its logo…' : f.league}</small>
+                    <small>{busy === f.logo ? t('Fetching its logo…') : f.league}</small>
                   </button>
                 ))}
               </div>
@@ -152,14 +153,14 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
             <div className="team-site">
               <b>{site.name}</b>
               {site.color
-                ? <small>Its colors: <i style={{ background: site.color }} />{site.alt && <i style={{ background: site.alt }} />} {team && <button type="button" className="link" onClick={() => { useSiteColors(); setPicking(false); }}>Use just these colors with my current logo</button>}</small>
-                : <small>No colors could be read from the site, so they will be taken from the logo.</small>}
-              {site.logos.length === 0 ? <small>No logo was found on that page. Upload one instead; the colors above can still be used.</small> : (
+                ? <small>{t('Its colors:')} <i style={{ background: site.color }} />{site.alt && <i style={{ background: site.alt }} />} {team && <button type="button" className="link" onClick={() => { useSiteColors(); setPicking(false); }}>{t('Use just these colors with my current logo')}</button>}</small>
+                : <small>{t('No colors could be read from the site, so they will be taken from the logo.')}</small>}
+              {site.logos.length === 0 ? <small>{t('No logo was found on that page. Upload one instead; the colors above can still be used.')}</small> : (
                 <>
-                  <small>Choose the logo to use.</small>
+                  <small>{t('Choose the logo to use.')}</small>
                   <div className="team-found">
                     {site.logos.map((l, n) => (
-                      <button type="button" key={n} disabled={busy !== ''} onClick={() => pickSite(l)}><img src={`data:${l.type};base64,${l.data}`} alt="" /><small>{busy === l.data.slice(0, 40) ? 'Preparing…' : site.site}</small></button>
+                      <button type="button" key={n} disabled={busy !== ''} onClick={() => pickSite(l)}><img src={`data:${l.type};base64,${l.data}`} alt="" /><small>{busy === l.data.slice(0, 40) ? t('Preparing…') : site.site}</small></button>
                     ))}
                   </div>
                 </>
@@ -167,16 +168,16 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
             </div>
           )}
           <div className="team-ways">
-            <span>Or:</span>
+            <span>{t('Or:')}</span>
             {way === 'name'
-              ? <button type="button" className="link" data-go="team-by-site" onClick={() => { setWay('site'); setErr(''); }}>use its website</button>
-              : <button type="button" className="link" onClick={() => { setWay('name'); setErr(''); }}>find it by name</button>}
-            <label className="link" data-go="team-upload">{busy === 'upload' ? 'preparing…' : 'upload a logo'}<input type="file" accept={FILES} disabled={busy !== ''} onChange={upload} hidden /></label>
-            {team && <button type="button" className="link" onClick={() => { setPicking(false); setFound(null); setSite(null); setErr(''); }}>keep {team.name || 'this team'}</button>}
+              ? <button type="button" className="link" data-go="team-by-site" onClick={() => { setWay('site'); setErr(''); }}>{t('use its website')}</button>
+              : <button type="button" className="link" onClick={() => { setWay('name'); setErr(''); }}>{t('find it by name')}</button>}
+            <label className="link" data-go="team-upload">{busy === 'upload' ? t('preparing…') : t('upload a logo')}<input type="file" accept={FILES} disabled={busy !== ''} onChange={upload} hidden /></label>
+            {team && <button type="button" className="link" onClick={() => { setPicking(false); setFound(null); setSite(null); setErr(''); }}>{team.name ? t('keep {team}', { team: team.name }) : t('keep this team')}</button>}
           </div>
           <details className="team-fine">
-            <summary>What this sends, and where the logo is kept</summary>
-            <small>Ledger looks your team up in a list of college and professional teams that its server keeps, so what you type goes nowhere else. The logos shown, and the one you choose, are fetched by your Ledger's server from the sports site the list came from (ESPN, or TheSportsDB for a team the list doesn't have), so that site never sees this device. The logo is then kept in this browser, with the last few teams you chose. A website you give is read once by your Ledger's server, which that site sees as an ordinary visit. A logo you upload is sent nowhere, unless you press "Read it from the logo", which sends that logo to your AI to read its name. A plain or shaded box behind an uploaded logo is removed for you; a logo with a see-through background still works best. Team names and logos belong to their teams.</small>
+            <summary>{t('What this sends, and where the logo is kept')}</summary>
+            <small>{t("Ledger looks your team up in a list of college and professional teams that its server keeps, so what you type goes nowhere else. The logos shown, and the one you choose, are fetched by your Ledger's server from the sports site the list came from (ESPN, or TheSportsDB for a team the list doesn't have), so that site never sees this device. The logo is then kept in this browser, with the last few teams you chose. A website you give is read once by your Ledger's server, which that site sees as an ordinary visit. A logo you upload is sent nowhere, unless you press \"Read it from the logo\", which sends that logo to your AI to read its name. A plain or shaded box behind an uploaded logo is removed for you; a logo with a see-through background still works best. Team names and logos belong to their teams.")}</small>
           </details>
         </div>
       )}
@@ -184,63 +185,63 @@ export function TeamLook({ inUse, use, standard, scheme }: { inUse: boolean; use
       {team && !picking && (
         <div className="team-own" data-go="team-own" style={{ '--team-c': team.team } as React.CSSProperties}>
           <div className="team-own-head">
-            <b>Make {team.name || 'your team'} your own</b>
+            <b>{team.name ? t('Make {team} your own', { team: team.name }) : t('Make your team your own')}</b>
             <span className="team-own-dots" aria-hidden="true"><i style={{ background: team.team }} />{team.second && <i style={{ background: team.second }} />}</span>
           </div>
         <div className="team-folds">
-          <Fold plain id="team-logos" title="Logos" about="Edit how your team's logos appear in the app if more than one is found" note={`${two ? (logosAs === 'solo' ? 'One of two in use' : logosAs === 'swap' ? 'Two, swapped' : 'Two') : 'One'}; ${team.wash === 0 ? 'hidden behind the page' : `${team.wash}% behind the page`}`}>
+          <Fold plain id="team-logos" title={t('Logos')} about={t("Edit how your team's logos appear in the app if more than one is found")} note={t('{logos}; {wash}', { logos: two ? (logosAs === 'solo' ? t('One of two in use') : logosAs === 'swap' ? t('Two, swapped') : t('Two')) : t('One'), wash: team.wash === 0 ? t('hidden behind the page') : t('{n}% behind the page', { n: team.wash }) })}>
             <div className="team-two" data-go="team-two">
               {two ? (
                 <>
-                  <label className="look-slider">This team has two logos
+                  <label className="look-slider">{t('This team has two logos')}
                     <select value={logosAs} onChange={(e) => change({ swap: e.target.value === 'swap', solo: e.target.value === 'solo' })}>
-                      <option value="both">First small, second large and faint</option>
-                      <option value="swap">Second small, first large and faint</option>
-                      <option value="solo">The first one everywhere</option>
+                      <option value="both">{t('First small, second large and faint')}</option>
+                      <option value="swap">{t('Second small, first large and faint')}</option>
+                      <option value="solo">{t('The first one everywhere')}</option>
                     </select>
                   </label>
-                  <small>Small is the side menu and the + button on a phone; large and faint is behind the page and in the phone's menu.</small>
+                  <small>{t("Small is the side menu and the + button on a phone; large and faint is behind the page and in the phone's menu.")}</small>
                   <div className="add-actions">
-                    <label className={`button ${busy === 'second' ? 'busy' : ''}`}>{busy === 'second' ? 'Preparing…' : 'Use a different second logo'}<input type="file" accept={FILES} disabled={busy !== ''} onChange={addSecond} hidden /></label>
-                    <button type="button" onClick={dropSecond}>Remove the second logo</button>
+                    <label className={`button ${busy === 'second' ? 'busy' : ''}`}>{busy === 'second' ? t('Preparing…') : t('Use a different second logo')}<input type="file" accept={FILES} disabled={busy !== ''} onChange={addSecond} hidden /></label>
+                    <button type="button" onClick={dropSecond}>{t('Remove the second logo')}</button>
                   </div>
                 </>
               ) : (
                 <div className="add-actions">
-                  <label className={`button ${busy === 'second' ? 'busy' : ''}`}>{busy === 'second' ? 'Preparing…' : 'Add a second logo'}<input type="file" accept={FILES} disabled={busy !== ''} onChange={addSecond} hidden /></label>
-                  <small>A mascot beside a monogram, say. It is used large and faint behind the page; the first logo keeps the small spots.</small>
+                  <label className={`button ${busy === 'second' ? 'busy' : ''}`}>{busy === 'second' ? t('Preparing…') : t('Add a second logo')}<input type="file" accept={FILES} disabled={busy !== ''} onChange={addSecond} hidden /></label>
+                  <small>{t('A mascot beside a monogram, say. It is used large and faint behind the page; the first logo keeps the small spots.')}</small>
                 </div>
               )}
             </div>
-            <label className="look-slider">How strongly the logo shows behind the page<input type="range" min={0} max={60} step={1} value={team.wash} onChange={(e) => change({ wash: Number(e.target.value) })} /><span>{team.wash === 0 ? 'Not at all' : `${team.wash}%`}</span></label>
-            <label className="look-slider">The logo behind the page
-              <select value={team.shape} onChange={(e) => change({ shape: e.target.value as TeamMeta['shape'] })}><option value="color">In its own colors</option><option value="pale">As a pale outline of its shape</option></select>
+            <label className="look-slider">{t('How strongly the logo shows behind the page')}<input type="range" min={0} max={60} step={1} value={team.wash} onChange={(e) => change({ wash: Number(e.target.value) })} /><span>{team.wash === 0 ? t('Not at all') : `${team.wash}%`}</span></label>
+            <label className="look-slider">{t('The logo behind the page')}
+              <select value={team.shape} onChange={(e) => change({ shape: e.target.value as TeamMeta['shape'] })}><option value="color">{t('In its own colors')}</option><option value="pale">{t('As a pale outline of its shape')}</option></select>
             </label>
-            <label className="check"><input type="checkbox" checked={team.corner} onChange={(e) => change({ corner: e.target.checked })} /> Show the logo at the foot of the side menu (on a computer)</label>
+            <label className="check"><input type="checkbox" checked={team.corner} onChange={(e) => change({ corner: e.target.checked })} /> {t('Show the logo at the foot of the side menu (on a computer)')}</label>
           </Fold>
-          <Fold plain id="team-colors" title="Colors" about="Edit how your team's colors appear in the app" note={team.second ? 'Two colors' : 'One color'}>
+          <Fold plain id="team-colors" title={t('Colors')} about={t("Edit how your team's colors appear in the app")} note={team.second ? t('Two colors') : t('One color')}>
             <div className="team-colors">
-              <label>Team color<input type="color" value={team.team} onChange={(e) => change({ team: e.target.value })} /></label>
-              <label>Second color<input type="color" value={team.second || team.team} onChange={(e) => change({ second: e.target.value })} /></label>
-              {team.second && <button type="button" className="link" onClick={() => change({ second: '' })}>No second color</button>}
+              <label>{t('Team color')}<input type="color" value={team.team} onChange={(e) => change({ team: e.target.value })} /></label>
+              <label>{t('Second color')}<input type="color" value={team.second || team.team} onChange={(e) => change({ second: e.target.value })} /></label>
+              {team.second && <button type="button" className="link" onClick={() => change({ second: '' })}>{t('No second color')}</button>}
             </div>
             {scheme}
           </Fold>
-          <Fold plain id="team-name" title="Name" about="Edit how the team name appears on your dashboard" note={team.name ? (team.banner ? `${team.name}, across the dashboard` : `${team.name}, not shown on the dashboard`) : 'Not typed yet'}>
+          <Fold plain id="team-name" title={t('Name')} about={t('Edit how the team name appears on your dashboard')} note={team.name ? (team.banner ? t('{team}, across the dashboard', { team: team.name }) : t('{team}, not shown on the dashboard', { team: team.name })) : t('Not typed yet')}>
             <div className="team-name-row">
-              <label className="field grow"><span>Team name</span><input type="text" value={team.name} maxLength={60} placeholder="Type your team's name" onChange={(e) => change({ name: e.target.value })} /></label>
-              {ai?.ready && <button type="button" disabled={naming} onClick={readName} title="Sends this logo to the AI you have set up, to read the name written on it">{naming ? 'Reading…' : 'Read it from the logo'}</button>}
+              <label className="field grow"><span>{t('Team name')}</span><input type="text" value={team.name} maxLength={60} placeholder={t("Type your team's name")} onChange={(e) => change({ name: e.target.value })} /></label>
+              {ai?.ready && <button type="button" disabled={naming} onClick={readName} title={t('Sends this logo to the AI you have set up, to read the name written on it')}>{naming ? t('Reading…') : t('Read it from the logo')}</button>}
             </div>
-            <label className="check"><input type="checkbox" checked={team.banner} onChange={(e) => change({ banner: e.target.checked })} /> Write the team's name across the top of the dashboard (on a computer)</label>
+            <label className="check"><input type="checkbox" checked={team.banner} onChange={(e) => change({ banner: e.target.checked })} /> {t("Write the team's name across the top of the dashboard (on a computer)")}</label>
             {team.banner && (
-              <label className="look-slider">Lettering for the name
+              <label className="look-slider">{t('Lettering for the name')}
                 <select value={team.font} onChange={(e) => change({ font: e.target.value })}>{TEAM_FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
-                <span className="team-name-try" style={font?.css as React.CSSProperties}>{team.name || 'Your team'}</span>
+                <span className="team-name-try" style={font?.css as React.CSSProperties}>{team.name || t('Your team')}</span>
               </label>
             )}
           </Fold>
         </div>
-          <p className="team-own-foot"><button type="button" className="link danger" onClick={() => { removeTeam(); setTeam(null); if (inUse) standard(); }}>Remove this team</button></p>
+          <p className="team-own-foot"><button type="button" className="link danger" onClick={() => { removeTeam(); setTeam(null); if (inUse) standard(); }}>{t('Remove this team')}</button></p>
         </div>
       )}
     </div>

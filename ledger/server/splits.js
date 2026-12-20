@@ -15,6 +15,7 @@
 // A purchase the bank lists as pending can't be split: its row is replaced when it posts. One you
 // entered yourself that is waiting for the bank can (since 2026-11-18; see server/waiting.js).
 import { db } from './db.js';
+import { say } from './i18n.js';
 
 if (!db.prepare("SELECT 1 FROM pragma_table_info('transactions') WHERE name = 'split_of'").get()) {
   db.exec('ALTER TABLE transactions ADD COLUMN split_of INTEGER');
@@ -56,7 +57,7 @@ export function installSplits(app) {
     const whole = round(Math.abs(t.amount + partsTotal(t.id)));
     const already = round(Math.abs(partsTotal(t.id)));
     const taking = round(parts.reduce((a, p) => a + Number(p.amount), 0));
-    if (taking + already > whole - 0.005) return res.status(400).json({ error: `The parts add up to ${(taking + already).toFixed(2)}, which is all or more of the ${whole.toFixed(2)} purchase. Leave something for the original category, or change its category instead.` });
+    if (taking + already > whole - 0.005) return res.status(400).json({ error: say(req, 'The parts add up to {parts}, which is all or more of the {whole} purchase. Leave something for the original category, or change its category instead.', { parts: (taking + already).toFixed(2), whole: whole.toFixed(2) }) });
     db.exec('BEGIN');
     try {
       const add = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting, split_of) VALUES (?,?,?,?,?,?,?,?,?)');

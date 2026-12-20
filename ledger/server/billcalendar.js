@@ -1,5 +1,4 @@
-// A month of bills laid out by day, with paydays marked (2026-11-27; the Recurring page's calendar view,
-// picked by the owner from what Monarch has). It reads only: the same bills the list shows, each placed on
+// A month of bills laid out by day, with paydays marked (the Recurring page's calendar view). It reads only: the same bills the list shows, each placed on
 // the day it falls in the month asked for.
 //
 // Where a bill falls: one on its own rhythm (every few weeks or months) on each of its dates; a yearly one
@@ -17,8 +16,7 @@ const round = (n) => Math.round(n * 100) / 100;
 const DAY = 86400000;
 const addDays = (d, n) => iso(new Date(new Date(`${d}T12:00:00`).getTime() + n * DAY));
 
-// The checking balance projected for each day ahead (2026-11-27, the owner's go-ahead after seeing a
-// calendar-first budget app): the dashboard's own forecast, carried on to the end of the month shown or
+// The checking balance projected for each day ahead: the dashboard's own forecast, carried on to the end of the month shown or
 // six weeks, whichever is later, and never more than about three months. It counts what the forecast
 // counts: known bills, card payments and paychecks. Everyday spending is not in it; the page can take a
 // usual day's worth off for each day if asked, and can try a purchase on top. It reads only.
@@ -38,7 +36,7 @@ function projection(last) {
     const list = moves.get(d) || [];
     if (list.length) balance = list.at(-1).balance;
     if (balance < lowest.balance) lowest = { date: d, balance };
-    series.push({ date: d, balance, extra: list.filter((e) => e.kind !== 'bill').map((e) => ({ name: e.name, amount: e.amount, kind: e.kind, estimate: !!e.estimate, aside: !!e.aside, key: e.key, ...(e.usualDate ? { movedFrom: e.usualDate } : {}) })) });
+    series.push({ date: d, balance, extra: list.filter((e) => e.kind !== 'bill').map((e) => ({ name: e.name, amount: e.amount, kind: e.kind, to: e.to, estimate: !!e.estimate, aside: !!e.aside, key: e.key, ...(e.usualDate ? { movedFrom: e.usualDate } : {}) })) });
   }
   return { from: today, until, start: o.balance, lowest, perDay: o.typicalSpendPerDay, low: Number(getSetting('alert_low', '100')) || 0, accounts: o.accounts, series };
 }
@@ -52,7 +50,9 @@ export function billCalendar(month) {
   // day it was moved to with the amount typed. `key` is its usual date, which is what a change is saved under.
   const put = (date, item) => {
     if (date < first || date > last) return;
-    const changed = item.set ? null : amountOn(item.ahead, 0, date);
+    // A price change goes by the bill's usual date (the bill it belongs to), as the forecast has it, even when that one
+    // was moved across the day the change starts.
+    const changed = item.set ? null : amountOn(item.ahead, 0, item.key || date);
     const { ahead, ...rest } = item;
     on.set(date, [...(on.get(date) || []), changed != null ? { ...rest, amount: round(changed), estimate: false, changed: true } : rest]);
   };

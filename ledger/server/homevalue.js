@@ -17,9 +17,11 @@
 // free allowance), one automatic lookup per property per month, and a value typed by hand switches
 // automatic off for that property (the household may know something a model doesn't) until they turn it on
 // again. Vehicles have no such service: they stay by hand.
-import { db, getSetting, setSetting, iso } from './db.js';
+import fs from 'node:fs';
+import { db, getSetting, setSetting, iso, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { setStart } from './tap.js';
 import { restartDepreciation } from './depreciate.js';
+import { fail, sayError } from './i18n.js';
 
 const MONTH_CAP = 30;
 const KEY = /^[A-Za-z0-9_-]{16,128}$/;
@@ -43,7 +45,7 @@ const looksLikeAddress = (a) => a.length >= 10 && /\d/.test(a) && /,/.test(a) &&
 async function estimate(address) {
   const key = getSetting('rentcast_key');
   if (!key) throw new Error('Add your RentCast key first.');
-  if (used() >= MONTH_CAP) throw new Error(`Ledger has asked RentCast ${MONTH_CAP} times this month, which is its own limit, so it will wait until next month.`);
+  if (used() >= MONTH_CAP) throw fail('Ledger has asked RentCast {n} times this month, which is its own limit, so it will wait until next month.', { n: MONTH_CAP });
   const u = new URL(`${BASE()}/v1/avm/value`);
   u.searchParams.set('address', address);
   u.searchParams.set('compCount', '5');
@@ -61,9 +63,10 @@ async function estimate(address) {
   return { price: Math.round(price), low: num(body.priceRangeLow), high: num(body.priceRangeHigh), found: String(body?.subjectProperty?.formattedAddress || '').slice(0, 200) };
 }
 
-/** Looks one property up and makes the estimate its value. */
-async function refresh(acc) {
+/** Looks one property up and makes the estimate its value, in the Ledger it was asked for only (server/db.js, ledgerMark). */
+async function refresh(acc, same = ledgerMark()) {
   const e = await estimate(acc.address);
+  stillSame(same);
   setStart(acc.id, e.price);
   db.prepare('UPDATE accounts SET value_at = ?, value_low = ?, value_high = ?, value_note = ? WHERE id = ?').run(iso(new Date()), e.low, e.high, '', acc.id);
   return e;
@@ -83,11 +86,16 @@ let running = false;
 async function monthly() {
   if (running || !getSetting('rentcast_key')) return;
   running = true;
+  const same = ledgerMark();
   try {
     const due = db.prepare("SELECT id, address FROM accounts WHERE type = 'property' AND value_auto = 1 AND COALESCE(address, '') != '' AND (value_at IS NULL OR substr(value_at, 1, 7) < ?)").all(month());
     for (const acc of due) {
-      try { await refresh(acc); }
+      // The list, and the key each lookup uses, are the Ledger's this began in: once another is here, nothing more is
+      // asked or written, failures included.
+      if (!same()) return;
+      try { await refresh(acc, same); }
       catch (e) {
+        if (!same()) return;
         // Marked as looked at for this month, so a bad key or address isn't asked about every hour; the reason is kept to show.
         db.prepare('UPDATE accounts SET value_at = ?, value_note = ? WHERE id = ?').run(iso(new Date()), String(e.message).slice(0, 200), acc.id);
         console.warn('Home value: the monthly lookup for one property failed:', e.message);
@@ -124,19 +132,22 @@ export function installHomeValue(app) {
     const address = cleanAddress(req.body?.address ?? acc.address);
     if (!looksLikeAddress(address)) return res.status(400).json({ error: 'Enter the full address: street, city, state and ZIP, with commas between them.' });
     if (!getSetting('rentcast_key')) return res.status(400).json({ error: 'Add your RentCast key first.' });
+    const same = ledgerMark();
     try {
-      const e = await refresh({ id: acc.id, address });
+      const e = await refresh({ id: acc.id, address }, same);
       // One automatic way at a time: a property on the monthly lookup is not also lowered by the vehicle rule.
       db.prepare('UPDATE accounts SET value_auto = 1, address = ?, dep_rate = NULL, dep_base = NULL, dep_date = NULL, dep_use = NULL WHERE id = ?').run(address, acc.id);
       res.json({ ok: true, ...e });
-    } catch (e) { res.status(400).json({ error: e.message }); }
+    } catch (e) { if (!replacedAnswer(res, e)) res.status(400).json({ error: sayError(req, e) }); }
   });
   app.post('/api/accounts/:id/value-check', async (req, res) => {
     const acc = db.prepare("SELECT id, address FROM accounts WHERE id = ? AND type = 'property' AND value_auto = 1 AND COALESCE(address, '') != ''").get(Number(req.params.id));
     if (!acc) return res.status(400).json({ error: 'Automatic is not switched on for this one.' });
-    try { res.json({ ok: true, ...(await refresh(acc)) }); } catch (e) { res.status(400).json({ error: e.message }); }
+    try { res.json({ ok: true, ...(await refresh(acc)) }); } catch (e) { if (!replacedAnswer(res, e)) res.status(400).json({ error: sayError(req, e) }); }
   });
   // Once a month per property: looked at a minute after start-up and every six hours after.
-  setTimeout(monthly, 60_000).unref?.();
+  // LEDGER_HOMEVALUE_FIRST (ms) brings the first look sooner, for tests; a container ignores it.
+  const first = (!fs.existsSync('/.dockerenv') && Number(process.env.LEDGER_HOMEVALUE_FIRST)) || 60_000;
+  setTimeout(monthly, first).unref?.();
   setInterval(monthly, 6 * 3600 * 1000).unref?.();
 }

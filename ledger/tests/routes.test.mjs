@@ -1,4 +1,4 @@
-// What must stay closed (the main builder's test list, 2026-12-05): a copy with a password answers nothing about the
+// What must stay closed: a copy with a password answers nothing about the
 // household without a sign-in; the demo refuses what isn't on its list; the apps-only routes refuse everyone else.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,6 +34,19 @@ test('the demo refuses anything not on its list, and allows everyday changes', a
     }
     const added = await raw(ledger.url, 'POST', '/api/transactions', { name: 'Demo test', amount: -1, date: new Date().toISOString().slice(0, 10) });
     assert.notEqual(added.status, 403, 'an everyday change is allowed');
+  } finally { await ledger.stop(); }
+});
+
+test('the demo\'s lists hold whatever the address\'s capitals: routes are matched without case', async () => {
+  const ledger = await startLedger({ LEDGER_DEMO: '1' });
+  try {
+    const flip = (p) => p.replace(/[a-z]/g, (c, i) => (i % 2 ? c.toUpperCase() : c));
+    for (const p of ['/api/errors', '/api/team/site', '/api/gig/pay', '/api/repo', '/api/fly', '/api/tax/docs', '/api/export/ledger']) {
+      for (const shape of [p, p.toUpperCase(), flip(p)]) assert.equal((await raw(ledger.url, 'GET', shape)).status, 403, `demo GET ${shape}`);
+    }
+    assert.equal((await raw(ledger.url, 'POST', '/api/SimpleFIN/Connect', { token: 'x' })).status, 403, 'a refused change stays refused in capitals');
+    const added = await raw(ledger.url, 'POST', '/api/Transactions', { name: 'Demo test', amount: -1, date: new Date().toISOString().slice(0, 10) });
+    assert.notEqual(added.status, 403, 'an allowed change in capitals is still allowed');
   } finally { await ledger.stop(); }
 });
 

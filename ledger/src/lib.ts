@@ -1,23 +1,28 @@
+import { t, plural, lang, locale } from './i18n';
 import './base';
+import { wholeOf } from './wholeMoney';
+import { stopsOnly } from './stopsOnly';
 import { useCallback, useEffect, useState } from 'react';
 
 /** A SimpleFIN reading's failure in plain words: a failure of the network itself arrives as the engine's own
  *  ("fetch failed") and is said plainly instead. Setup and Settings use the same words. */
-export const bankFailWords = (raw: string) => /fetch failed|network|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket/i.test(raw) ? "Ledger couldn't reach SimpleFIN. Try again in a few minutes." : raw;
+export const bankFailWords = (raw: string) => /fetch failed|network|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket/i.test(raw) ? t("Ledger couldn't reach SimpleFIN. Try again in a few minutes.") : raw;
 
 export async function api<T = any>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
   // Inside the App Store app once its free trial has ended (`ledgerApp.access`, set by the app): everything can
   // still be seen and downloaded, and nothing can be changed until Ledger is unlocked. Signing in still works.
-  // Two things can still be done then, so nobody has to buy Ledger to take their own connections out of it:
-  // disconnecting the bank, and removing a saved AI or logo key.
-  const tidy = (init?.method === 'POST' && url === '/api/simplefin/disconnect') || (init?.method === 'DELETE' && (url === '/api/recap/key' || url === '/api/logos/key'));
+  // What can still be done then: downloading the whole Ledger as one file (its POST only makes the download), reading
+  // the list of changes to enter again, and anything that only takes a connection, a saved key or a way in out of
+  // Ledger or switches off something that reaches outside it (src/stopsOnly.ts), so nobody has to buy Ledger to stop it.
+  const tidy = (init?.method === 'POST' && (url === '/api/replay/held/read' || url === '/api/export/ledger')) || stopsOnly(init?.method, url, init?.body);
   if ((init?.method ?? 'GET') !== 'GET' && !tidy && !(window as any).ledgerMadeUp && !url.startsWith('/api/auth/') && ['expired', 'fresh'].includes((window as any).ledgerApp?.access?.state)) {
     window.dispatchEvent(new Event('ledger-trial-ended'));
-    throw new Error((window as any).ledgerApp.access.state === 'fresh' ? 'Start your free trial to make changes.' : 'Your free trial has ended. Unlock Ledger to make changes.');
+    throw new Error((window as any).ledgerApp.access.state === 'fresh' ? t('Start your free trial to make changes.') : t('Your free trial has ended. Unlock Ledger to make changes.'));
   }
   const res = await fetch(url, {
     method: init?.method ?? 'GET',
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    // The server writes its own sentences (errors, notices) in this device's language when it is told it.
+    headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...(lang() !== 'en' ? { 'X-Ledger-Lang': lang() } : {}) },
     body: init?.body ? JSON.stringify(init.body) : undefined,
   });
   // A 401 means the session ended: tell the app to show the sign-in screen.
@@ -26,7 +31,10 @@ export async function api<T = any>(url: string, init?: { method?: string; body?:
     const told = await res.json().catch(() => null);
     // A device that only shows a copy (server/viewonly.js) refused a change: point at the strip that says so.
     if (told?.viewOnly) window.dispatchEvent(new Event('ledger-view-only'));
-    throw new Error(told?.error || "Couldn't reach the app's server.");
+    // The answer's status and its other fields go with the error, so a page decides by a flag (duplicate, limit) or the
+    // status, never by reading the sentence, which is in the device's language.
+    const flags = told && typeof told === 'object' ? Object.fromEntries(Object.entries(told).filter(([k]) => !['message', 'name', 'stack', 'cause'].includes(k))) : {};
+    throw Object.assign(new Error(told?.error || t("Couldn't reach the app's server.")), flags, { status: res.status });
   }
   if ((init?.method ?? 'GET') !== 'GET') askAppToCount();
   return res.json();
@@ -82,7 +90,9 @@ let currencyNow = 'USD';
 try { const c = localStorage.getItem('ledger-currency'); if (c && /^[A-Z]{3}$/.test(c)) currencyNow = c; } catch { /* private window */ }
 let fmt0: Intl.NumberFormat, fmt2: Intl.NumberFormat;
 function buildMoney() {
-  const where = currencyNow === 'USD' ? 'en-US' : undefined;
+  // In English a US-dollar household is drawn the US way and another currency follows the device; a language
+  // chosen in Ledger writes every currency its own way (1 234,56 $ in French).
+  const where = lang() !== 'en' ? locale() : currencyNow === 'USD' ? 'en-US' : undefined;
   const make = (extra: Intl.NumberFormatOptions) => {
     try { return new Intl.NumberFormat(where, { style: 'currency', currency: currencyNow, currencyDisplay: 'narrowSymbol', ...extra }); }
     catch { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', ...extra }); }
@@ -101,20 +111,34 @@ export function setCurrency(code?: string) {
 }
 export const currencyCode = () => currencyNow;
 export const currencySymbol = () => fmt0.formatToParts(0).find((p) => p.type === 'currency')?.value || '$';
-export const money = (n: number) => fmt0.format(Math.round(n));
+export const money = (n: number) => fmt0.format(wholeOf(n));
+/** A change in whole units with its sign: +$1,000 or −$250. Formatted whole by the currency's own rules, so a
+ *  language that writes 1.000,00 is never cut short by trimming its decimals. */
+export const signedWhole = (n: number) => (wholeOf(n) > 0 ? '+' : '') + fmt0.format(wholeOf(n));
 export const cents = (n: number) => fmt2.format(n);
 export const signed = (n: number) => (n > 0 ? '+' : '') + fmt2.format(n);
-export const compact = (n: number) =>
-  Math.abs(n) >= 1000 ? `${currencySymbol()}${(n / 1000).toFixed(Math.abs(n) >= 10000 ? 0 : 1)}k` : `${currencySymbol()}${Math.round(n)}`;
+// The sign goes before the currency symbol, as money() writes it, never between the symbol and the figure.
+export const compact = (n: number) => {
+  const a = Math.abs(n), sign = n < 0 && wholeOf(a) !== 0 ? '-' : '';
+  if (lang() !== 'en') {
+    // Another language writes short figures its own way (1,2 k $), so the language's own compact form is used.
+    try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: currencyNow, currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: a >= 1000 && a < 10000 ? 1 : 0 }).format(n < 0 && sign ? -a : a); } catch { /* falls through to the English form */ }
+  }
+  return a >= 1000 ? `${sign}${currencySymbol()}${(a / 1000).toFixed(a >= 10000 ? 0 : 1)}k` : `${sign}${currencySymbol()}${wholeOf(a)}`;
+};
 
 const parse = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d || 1);
 };
-export const monthLong = (m: string) => parse(m).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-export const monthShort = (m: string) => parse(m).toLocaleDateString('en-US', { month: 'short' });
-export const dayShort = (d: string) => parse(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-export const dayLong = (d: string) => parse(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+export const monthLong = (m: string) => parse(m).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+export const monthShort = (m: string) => parse(m).toLocaleDateString(locale(), { month: 'short' });
+/** A regular transfer out of checking, by where it goes (cashflow.js transferGoesTo); never an account's name. */
+/** The same, or nothing when the row's own name already says where it goes ("Transfer to savings · to savings"). */
+export const transferNote = (name: string, to?: string) => (to && to !== 'card' && to !== 'other' && name.toLowerCase().includes(to.replace(/s$/, '')) ? '' : transferWords(to));
+export const transferWords = (to?: string) => t(({ card: 'card payment', loan: 'loan payment', savings: 'to savings', investment: 'to investments', other: 'transfer out' } as Record<string, string>)[to || 'card'] || 'card payment');
+export const dayShort = (d: string) => parse(d).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
+export const dayLong = (d: string) => parse(d).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' });
 // The budget month (server/period.js): the calendar month unless the household moved its start day.
 // A month is still named "2026-11" and means the one that starts in November.
 // The account the household last typed a purchase onto, on any device (0 when it never has).
@@ -136,7 +160,7 @@ export const currentPeriod = () => {
   return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
 };
 const periodEnds = (m: string) => { const [y, mo] = m.split('-').map(Number); return [new Date(y, mo - 1, budgetDay), new Date(y, mo, budgetDay - 1)]; };
-const md = (d: Date, year = false) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+const md = (d: Date, year = false) => d.toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
 /** "November 2026", or "Nov 20 – Dec 19, 2026" when the budget month doesn't start on the 1st. */
 export const periodLong = (m: string) => {
   if (budgetDay === 1) return monthLong(m);
@@ -154,11 +178,12 @@ export const monthsFromNow = (n: number) => {
   const d = new Date();
   d.setDate(1);
   d.setMonth(d.getMonth() + n);
-  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(locale(), { month: 'short', year: 'numeric' });
 };
 export const duration = (n: number) =>
-  n < 12 ? `${n} month${n === 1 ? '' : 's'}` : `${Math.floor(n / 12)} yr${n % 12 ? ` ${n % 12} mo` : ''}`;
-export const pct = (n: number, digits = 0) => `${(n * 100).toFixed(digits)}%`;
+  n < 12 ? plural(n, '{n} month', '{n} months') : n % 12 ? t('{y} yr {m} mo', { y: Math.floor(n / 12), m: n % 12 }) : t('{y} yr', { y: Math.floor(n / 12) });
+/** A share as a percentage: "35%" in English, "35 %" in French, each language's own way. */
+export const pct = (n: number, digits = 0) => (lang() === 'en' ? `${(n * 100).toFixed(digits)}%` : new Intl.NumberFormat(locale(), { style: 'percent', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n));
 export const daysUntil =(d: string) => {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -200,8 +225,8 @@ export function midSession() {
 /** Whose account is whose (server/owners.js): the adults' names and what to call each group. */
 export function useOwners() {
   const { data, reload } = useData<any>('/api/owners');
-  const label = (who: string) => (who === 'you' ? (data?.names?.you || 'Mine') : who === 'spouse' ? (data?.names?.spouse || "My spouse's") : 'Shared');
-  const possessive = (who: string) => (who === 'you' ? (data?.names?.you ? `${data.names.you}'s` : 'Mine') : who === 'spouse' ? (data?.names?.spouse ? `${data.names.spouse}'s` : "My spouse's") : 'Shared');
+  const label = (who: string) => (who === 'you' ? (data?.names?.you || t('Mine')) : who === 'spouse' ? (data?.names?.spouse || t("My spouse's")) : t('Shared'));
+  const possessive = (who: string) => (who === 'you' ? (data?.names?.you ? t("{name}'s", { name: data.names.you }) : t('Mine')) : who === 'spouse' ? (data?.names?.spouse ? t("{name}'s", { name: data.names.spouse }) : t("My spouse's")) : t('Shared'));
   const list: string[] = data ? Object.keys(data.groups) : [];
   return { data, reload, label, possessive, list, marked: !!data?.marked };
 }
@@ -233,5 +258,5 @@ export function useGig() {
   const { data, reload } = useData<{ on: boolean; name: string; match: string; classes: boolean; teachers: number; two: boolean; who: string; cash: number; extras: { id: number; name: string; match: string; who: string; cash: number; costs: number }[] }>('/api/gig');
   // Every part of the app that shows the gig hears when Settings changes it.
   useEffect(() => { addEventListener('ledger-gig', reload); return () => removeEventListener('ledger-gig', reload); }, [reload]);
-  return { on: !!data?.on, name: data?.name || 'Side gig', match: data?.match || '', classes: !!data?.classes, teachers: data?.teachers || 0, two: !!data?.two, who: data?.who || 'you', cash: data?.cash || 0, extras: data?.extras || [], loaded: !!data, reload };
+  return { on: !!data?.on, name: data?.name || t('Side gig'), match: data?.match || '', classes: !!data?.classes, teachers: data?.teachers || 0, two: !!data?.two, who: data?.who || 'you', cash: data?.cash || 0, extras: data?.extras || [], loaded: !!data, reload };
 }

@@ -1,5 +1,4 @@
-// Prices for holdings (2026-11-23: one of the gaps against the big budget apps, for
-// households that hold investments).
+// Prices for holdings, for households that hold investments.
 //
 // OFF until a household switches it on (setting `prices_on`), because it is the one place Ledger asks an
 // outside service about something of theirs: the ticker symbols of what they hold. Only the symbols are
@@ -11,8 +10,9 @@
 // with a share count has its value set to shares times price, and an account kept by hand then follows
 // the total of its holdings. A holding the bank reported keeps the bank's own value.
 import { currency } from './money.js';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, stillSame, onNewLedger, replacedAnswer, LedgerReplaced } from './db.js';
 import { setStart } from './tap.js';
+import { version } from './errorlog.js';
 import './holdings.js';
 
 for (const [col, type] of [['price', 'REAL'], ['price_at', 'INTEGER']]) {
@@ -23,6 +23,8 @@ const SYMBOL = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
 const EVERY = 6 * 3600 * 1000;
 const round = (n) => Math.round(n * 100) / 100;
 const base = () => process.env.LEDGER_PRICES_URL || 'https://query1.finance.yahoo.com/v8/finance/chart';
+// Ledger says what it is, never a browser: getting past a service's limits by looking like one is not ours to do.
+export const CLIENT = `Ledger/${version || 'dev'} (self-hosted personal finance app)`;
 
 export const pricesOn = () => getSetting('prices_on', '0') === '1';
 
@@ -30,7 +32,7 @@ export const pricesOn = () => getSetting('prices_on', '0') === '1';
 export async function fetchPrice(symbol) {
   if (!SYMBOL.test(symbol)) return null;
   try {
-    const r = await fetch(`${base()}/${encodeURIComponent(symbol)}?range=1d&interval=1d`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+    const r = await fetch(`${base()}/${encodeURIComponent(symbol)}?range=1d&interval=1d`, { headers: { 'User-Agent': CLIENT, Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
     if (!r.ok) return null;
     const meta = (await r.json())?.chart?.result?.[0]?.meta;
     const price = Number(meta?.regularMarketPrice);
@@ -43,15 +45,21 @@ export async function fetchPrice(symbol) {
 }
 
 let running = null;
-/** Looks up every symbol held and applies the prices. Returns how many symbols were asked about and how many answered. */
+// A round of look-ups belongs to the Ledger it began in; one brought in afterwards starts its own.
+onNewLedger(() => { running = null; });
+/** Looks up every symbol held and applies the prices. Returns how many symbols were asked about and how many answered.
+ *  Prices go only into the Ledger whose holdings were listed (server/db.js, ledgerMark). */
 export function refreshPrices() {
   if (running) return running;
-  running = (async () => {
+  const same = ledgerMark();
+  const job = (async () => {
     const symbols = db.prepare("SELECT DISTINCT upper(symbol) s FROM holdings WHERE symbol != ''").all().map((r) => r.s).filter((s) => SYMBOL.test(s));
     let found = 0;
     const touched = new Set();
     for (const s of symbols) {
+      stillSame(same);
       const p = await fetchPrice(s);
+      stillSame(same);
       if (p) {
         found++;
         db.prepare('UPDATE holdings SET price = ?, price_at = ? WHERE upper(symbol) = ?').run(p.price, p.at, s);
@@ -62,6 +70,7 @@ export function refreshPrices() {
       }
       await new Promise((ok) => setTimeout(ok, 400)); // one at a time, unhurried
     }
+    stillSame(same);
     // An account kept by hand is worth what its holdings are worth.
     for (const id of touched) {
       const a = db.prepare('SELECT id, sfin_id, manual FROM accounts WHERE id = ?').get(id);
@@ -69,8 +78,9 @@ export function refreshPrices() {
     }
     setSetting('prices_last', JSON.stringify({ at: Date.now(), asked: symbols.length, found }));
     return { asked: symbols.length, found };
-  })().finally(() => { running = null; });
-  return running;
+  })().finally(() => { if (running === job) running = null; });
+  running = job;
+  return job;
 }
 
 const status = () => {
@@ -82,14 +92,19 @@ const status = () => {
 
 export function installPrices(app) {
   app.get('/api/prices', (_req, res) => res.json(status()));
+  // A Ledger replaced while the look-ups ran answers 409, so the switch isn't reported as on, nor noted to be made again.
   app.put('/api/prices', async (req, res) => {
+    const same = ledgerMark();
     setSetting('prices_on', req.body?.on ? '1' : '0');
     if (pricesOn()) await refreshPrices().catch(() => null);
+    if (!same()) return replacedAnswer(res, new LedgerReplaced());
     res.json(status());
   });
   app.post('/api/prices/refresh', async (_req, res) => {
     if (!pricesOn()) return res.status(400).json({ error: 'Switch price look-ups on first.' });
+    const same = ledgerMark();
     await refreshPrices().catch(() => null);
+    if (!same()) return replacedAnswer(res, new LedgerReplaced());
     res.json(status());
   });
   const tick = () => {

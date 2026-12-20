@@ -1,6 +1,7 @@
 // Local SQLite database (a single file in ./data) plus sample-data seeding.
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +9,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // LEDGER_DATA_DIR points the app at a different database (used for testing).
 const dataDir = process.env.LEDGER_DATA_DIR || path.join(root, 'data');
 export const dbPath = path.join(dataDir, 'ledger.db');
+// Under the test runner (or a test's own Ledger) a database is opened only inside the system's temporary folder. A test
+// that imports a server file without a throwaway LEDGER_DATA_DIR would otherwise open this folder's own data/, which
+// can hold a real Ledger, and change it as it opens.
+const underTest = !!(process.env.NODE_TEST_CONTEXT || process.env.LEDGER_TEST);
+// The system's temporary places, whatever TMPDIR a test gives its own Ledger.
+const TEMP = [os.tmpdir(), '/tmp', '/var/folders'].flatMap((t) => { try { return [path.resolve(t), fs.realpathSync(t)]; } catch { return [path.resolve(t)]; } });
+const inTemp = (dir) => TEMP.some((t) => (path.resolve(dir) + path.sep).startsWith(t + path.sep));
+if (underTest && !inTemp(dataDir)) throw new Error(`Under test, Ledger opens a database only in a temporary folder, not ${dataDir}. Set LEDGER_DATA_DIR to one.`);
 
 if (process.argv.includes('--reset') && fs.existsSync(dbPath)) fs.rmSync(dbPath);
 fs.mkdirSync(dataDir, { recursive: true });
@@ -18,6 +27,31 @@ fs.mkdirSync(dataDir, { recursive: true });
 process.umask(0o077);
 export const db = new DatabaseSync(dbPath);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+// Told before each statement that changes the Ledger (server/localmark.js notes a person's change there, before it is
+// made, so a change is never saved with no note). Statements are sorted once, as they are prepared; a statement that
+// only reads is left as it is.
+let beforeWrite = null;
+// `fn(does)` is told of a statement that may change the Ledger; it calls `does()` only if it still needs to know, so a
+// request already noted pays nothing more.
+export const onWrite = (fn) => { beforeWrite = fn; };
+const yes = () => true;
+export const WRITES = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:INSERT|UPDATE|DELETE|REPLACE|BEGIN|SAVEPOINT|CREATE|DROP|ALTER)\b/i;
+export const changes = (sql) => { const s = String(sql); return WRITES.test(s) || (/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*WITH\b/i.test(s) && /\b(?:INSERT|UPDATE|DELETE|REPLACE)\b/i.test(s)); };
+{
+  const prepare = db.prepare.bind(db), exec = db.exec.bind(db);
+  db.prepare = (sql, ...rest) => {
+    const st = prepare(sql, ...rest);
+    if (!changes(sql)) return st;
+    for (const how of ['run', 'get', 'all', 'iterate']) {
+      const own = st[how];
+      if (typeof own !== 'function') continue;
+      st[how] = function (...args) { if (beforeWrite) beforeWrite(yes); return own.apply(st, args); };
+    }
+    return st;
+  };
+  db.exec = (sql, ...rest) => { if (beforeWrite) beforeWrite(() => changes(sql)); return exec(sql, ...rest); };
+}
 for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) { try { fs.chmodSync(f, 0o600); } catch { /* not there yet */ } }
 
 db.exec(`
@@ -51,6 +85,9 @@ CREATE TABLE IF NOT EXISTS rules (
 
 export const iso = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** A date as YYYY-MM-DD that the calendar has: Date.parse reads "2027-02-30" as March 2, so a
+ *  shape test and Date.parse let impossible days in. Used where a date is typed in; rows already kept are left as they are. */
+export const realDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && iso(new Date(`${d}T12:00:00`)) === d;
 
 function seed() {
   // Deterministic random numbers so the sample data is the same on every reset.
@@ -242,6 +279,35 @@ const settingsNow = new Map();
 let settingsTimer = null;
 export const forgetSettings = () => { settingsNow.clear(); };
 process.on('ledger-data-replaced', forgetSettings);
+
+// Which Ledger this copy holds right now. Work that waits on something outside (a look-up, an AI's answer) takes a
+// mark when it starts, `const same = ledgerMark()`, and checks `same()` directly before each further request and each
+// write, with nothing awaited in between: once another whole Ledger has replaced this one (brought in from a file,
+// Undo, Delete everything, or another device's Ledger taken in by the apps), what the earlier work learned belongs
+// to a household that is no longer here, and is neither written nor acted on. `stillSame(same)` throws
+// LedgerReplaced, so a loop unwinds in one place; a route answers it with 409 (`replacedAnswer`).
+let ledgerNumber = 0;
+const forNewLedger = [];
+/** Runs `fn` whenever another Ledger replaces this one: for what a module keeps in memory about the household. */
+export const onNewLedger = (fn) => { forNewLedger.push(fn); };
+export const newLedger = () => {
+  ledgerNumber++; settingsNow.clear();
+  for (const fn of forNewLedger) { try { fn(); } catch { /* the replacement itself stands */ } }
+};
+process.on('ledger-data-replaced', newLedger);
+/** Which Ledger is in place, as a number that changes each time it is replaced (see ledgerMark). */
+export const ledgerNow = () => ledgerNumber;
+export const ledgerMark = () => { const at = ledgerNumber; return () => at === ledgerNumber; };
+export class LedgerReplaced extends Error {
+  constructor() { super('The Ledger was replaced while this was under way, so nothing was saved.'); this.name = 'LedgerReplaced'; }
+}
+export const stillSame = (same) => { if (!same()) throw new LedgerReplaced(); };
+/** Answers a route whose work found the Ledger replaced part-way; true when it did. */
+export const replacedAnswer = (res, e) => {
+  if (!(e instanceof LedgerReplaced)) return false;
+  res.status(409).json({ error: 'Your Ledger was replaced while this was running, so nothing was saved. Try again.' });
+  return true;
+};
 export const getSetting = (key, fallback = '') => {
   if (settingsNow.has(key)) return settingsNow.get(key) ?? fallback;
   const value = db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value;

@@ -1,5 +1,5 @@
-// A third way to the AI features: an AI service the household chooses, on a key of its own (2026-12-06:
-// not only Grok but any AI, after a tester asked for Grok in place of Claude).
+// A third way to the AI features: an AI service the household chooses, on a key of its own (any service that
+// takes the common request shape, not only one).
 //
 // Almost every AI service now accepts one request shape, the "chat completions" format OpenAI made common: Grok
 // (xAI), ChatGPT (OpenAI), Gemini (Google), Mistral, OpenRouter (which reaches many models), and programs that run a
@@ -20,8 +20,9 @@
 // address of the household's own (a model on their own computer) is offered only where the household runs Ledger
 // itself; on a copy someone else hosts it is refused, so a household can't point the host's server at the host's own
 // network. Redirects are never followed, so the key never goes on to another address.
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, replacedAnswer, stillSame, LedgerReplaced } from './db.js';
 import { guardedRequest } from './safefetch.js';
+import { say, fail, sayError } from './i18n.js';
 
 const ADDON = () => process.env.LEDGER_INGRESS === '1';   // the Home Assistant app
 
@@ -73,7 +74,7 @@ export const sentTo = (model) => { const s = serviceOf(String(model || '').split
 /** Whether the household has chosen another AI service for the basic features. */
 // A known service needs its key too: a Ledger brought in from a file made without its connections keeps the choice but
 // not the key, and must not start sending the month's figures without one (2026-12-08, the security review).
-export const viaOther = () => getSetting('ai_via') === 'other' && !!baseOf(chosen(), getSetting('ai_other_url')) && !!getSetting('ai_other_model') && (chosen()?.id === 'own' || !!getSetting('ai_other_key'));
+export const viaOther = () => getSetting('ai_paused') !== '1' && getSetting('ai_via') === 'other' && !!baseOf(chosen(), getSetting('ai_other_url')) && !!getSetting('ai_other_model') && (chosen()?.id === 'own' || !!getSetting('ai_other_key'));
 
 /** What to call it on screen: the service's own product name, or "your AI" when Ledger can't know what it is. */
 export function otherName() {
@@ -110,18 +111,19 @@ async function readCapped(res, most, stop) {
 
 /** One request to the service. Errors are turned into plain words here; the service's own text is never logged. */
 async function call(service, base, key, path, body) {
-  const tooBig = () => new Error(`${label(service)} sent back far more than an answer. Check the address.`);
-  const slow = () => new Error(`${label(service)} took too long to answer.`);
-  const unreachable = () => new Error(service.id === 'own' ? "Ledger couldn't reach that address. Check the program is running and the address is right." : `Ledger couldn't reach ${service.name}. Try again in a moment.`);
+  const who = label(service);
+  const tooBig = () => fail('{service} sent back far more than an answer. Check the address.', { service: who });
+  const slow = () => fail('{service} took too long to answer.', { service: who });
+  const unreachable = () => (service.id === 'own' ? new Error("Ledger couldn't reach that address. Check the program is running and the address is right.") : fail("Ledger couldn't reach {service}. Try again in a moment.", { service: service.name }));
   // A redirect is never followed, so the key can't be carried to another address.
-  const moved = () => new Error(`${label(service)} sent Ledger to another address. Type the address it ends up at.`);
+  const moved = () => fail('{service} sent Ledger to another address. Type the address it ends up at.', { service: who });
   const headers = { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) };
   const method = body ? 'POST' : 'GET', payload = body ? JSON.stringify(body) : null, wait = body ? 120_000 : 20_000;
   let status, text = '';
   if (service.id === 'own' && ADDON()) {
     // In the Home Assistant app an address of the household's own goes under the same rules as the calendar and
     // team-website readers (server/safefetch.js), checked as the connection is made: never the Supervisor, its network,
-    // Home Assistant, or this Ledger itself (2026-12-09, the main builder's review).
+    // Home Assistant, or this Ledger itself.
     let r;
     try { r = await guardedRequest(new URL(`${base}${path}`), { method, headers, body: payload, most: MAX, timeout: wait }); } catch (e) {
       if (e.refused) throw new Error(e.message);
@@ -145,7 +147,7 @@ async function call(service, base, key, path, body) {
       if ((res.status >= 300 && res.status < 400) || res.type === 'opaqueredirect') { stop.abort(); throw moved(); }
       if (Number(res.headers.get('content-length')) > MAX) { stop.abort(); throw tooBig(); }
       status = res.status;
-      // Read in pieces and stopped at the cap (2026-12-09, the main builder's review: before, the whole answer was read
+      // Read in pieces and stopped at the cap (2026-12-09; before, the whole answer was read
       // first and only then measured).
       try { text = await readCapped(res, MAX, () => stop.abort()); } catch (e) {
         if (e.tooLarge) throw tooBig();
@@ -161,12 +163,12 @@ async function call(service, base, key, path, body) {
   // The service's own explanation is shown, cut short, because it is often the useful part ("model not found",
   // "credit balance too low"); it is never written to a log.
   const said = typeof data?.error?.message === 'string' ? data.error.message : typeof data?.error === 'string' ? data.error : typeof data?.message === 'string' ? data.message : '';
-  const theirs = said ? ` It said: "${said.replace(/\s+/g, ' ').trim().slice(0, 160)}"` : '';
-  if (status === 401 || status === 403) throw new Error(`${label(service)} didn't accept that key.${theirs}`);
-  if (status === 404) throw new Error(`${label(service)} doesn't know that model, or that address isn't an AI service.${theirs}`);
-  if (status === 402 || status === 429) throw new Error(`${label(service)} turned the request down: out of credit, or too many requests for now.${theirs}`);
-  if (!ok) throw new Error(`${label(service)} answered with an error (${status}).${theirs}`);
-  throw new Error(`${label(service)} gave an answer Ledger couldn't read.`);
+  const theirs = said ? [' It said: "{said}"', { said: [said.replace(/\s+/g, ' ').trim().slice(0, 160)] }] : '';
+  if (status === 401 || status === 403) throw fail("{service} didn't accept that key.{theirs}", { service: who, theirs });
+  if (status === 404) throw fail("{service} doesn't know that model, or that address isn't an AI service.{theirs}", { service: who, theirs });
+  if (status === 402 || status === 429) throw fail('{service} turned the request down: out of credit, or too many requests for now.{theirs}', { service: who, theirs });
+  if (!ok) throw fail('{service} answered with an error ({status}).{theirs}', { service: who, status, theirs });
+  throw fail("{service} gave an answer Ledger couldn't read.", { service: who });
 }
 
 // Models that can't hold a conversation, left out of the menu.
@@ -192,7 +194,7 @@ export async function otherModels({ service: id, key, url } = {}) {
   const base = baseOf(service, url);
   if (!base) throw new Error('Type the address the program on your computer gives, such as http://localhost:11434/v1 for Ollama.');
   const useKey = String(key || '').trim() || savedKeyFor(service, url);
-  if (service.id !== 'own' && !useKey) throw new Error(`Paste your ${service.name} key first.`);
+  if (service.id !== 'own' && !useKey) throw fail('Paste your {service} key first.', { service: service.name });
   const data = await call(service, base, useKey, '/models');
   const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
   return [...new Set(list.map((m) => String(m?.id || m?.name || '').replace(/^models\//, '')).filter((m) => m && m.length < 120 && !NOT_CHAT.test(m)))].sort().slice(0, 300);
@@ -202,12 +204,18 @@ export async function otherModels({ service: id, key, url } = {}) {
  * One request: instructions in, text out, like haAsk. `sent` says in plain words what went, for the household's own
  * record (Settings, "What has been sent"). What it costs is billed by the service; Ledger records the request only.
  */
-export async function otherAsk(task, instructions, feature, sent = '') {
+export async function otherAsk(_task, instructions, feature, sent = '') {
   if (!viaOther()) throw new Error('No other AI is switched on for Ledger.');
-  const service = chosen(), model = getSetting('ai_other_model');
-  const data = await call(service, baseOf(service, getSetting('ai_other_url')), getSetting('ai_other_key'), '/chat/completions', {
+  return askService(chosen(), getSetting('ai_other_url'), getSetting('ai_other_key'), getSetting('ai_other_model'), instructions, feature, sent);
+}
+
+/** One request to a given service, saved or not yet: choosing one checks it this way before anything is saved. */
+async function askService(service, url, key, model, instructions, feature, sent, same = ledgerMark()) {
+  const data = await call(service, baseOf(service, url), key, '/chat/completions', {
     model, messages: [{ role: 'user', content: String(instructions).slice(0, 60000) }],
   });
+  // The record of what was sent belongs to the Ledger it was sent for; if another has replaced it meanwhile, nothing is written.
+  stillSame(same);
   const content = data?.choices?.[0]?.message?.content;
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('') : '';
   try {
@@ -216,8 +224,7 @@ export async function otherAsk(task, instructions, feature, sent = '') {
   } catch { /* the reply still stands */ }
   // Some models think aloud between <think> marks before answering; only the answer is kept.
   const answer = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-  if (!answer) throw new Error(`${label(service)} gave no answer. Try again.`);
-  void task;
+  if (!answer) throw fail('{service} gave no answer. Try again.', { service: label(service) });
   return answer;
 }
 
@@ -239,7 +246,7 @@ function forget() {
 export function installOtherAi(app) {
   app.get('/api/ai/other', (_req, res) => res.json(otherStatus()));
   app.post('/api/ai/other/models', async (req, res) => {
-    try { const models = await otherModels(req.body || {}); res.json({ models, suggested: suggestModel(String(req.body?.service || ''), models) }); } catch (e) { res.status(400).json({ error: e.message }); }
+    try { const models = await otherModels(req.body || {}); res.json({ models, suggested: suggestModel(String(req.body?.service || ''), models) }); } catch (e) { res.status(400).json({ error: sayError(req, e) }); }
   });
   app.put('/api/ai/other', async (req, res) => {
     const b = req.body || {};
@@ -250,18 +257,24 @@ export function installOtherAi(app) {
     const url = service.id === 'own' ? ownAddress(b.url) : '';
     if (service.id === 'own' && !url) return res.status(400).json({ error: 'Type the address the program on your computer gives, such as http://localhost:11434/v1 for Ollama.' });
     const key = String(b.key || '').trim() || savedKeyFor(service, url);
-    if (service.id !== 'own' && !key) return res.status(400).json({ error: `Paste your ${service.name} key.` });
+    if (service.id !== 'own' && !key) return res.status(400).json({ error: say(req, 'Paste your {service} key.', { service: service.name }) });
     if (key.length > 400 || /\s/.test(key)) return res.status(400).json({ error: "That doesn't look like a key. Copy it again, without spaces." });
     const model = String(b.model || '').trim();
     if (!model || model.length > 120) return res.status(400).json({ error: 'Choose a model.' });
-    const before = Object.fromEntries(['ai_via', 'ai_other_key', 'ai_other_service', 'ai_other_model', 'ai_other_url'].map((k) => [k, getSetting(k)]));
-    setSetting('ai_other_service', service.id); setSetting('ai_other_key', key); setSetting('ai_other_model', model); setSetting('ai_other_url', url || '');
-    setSetting('ai_via', 'other');
-    // Prove it answers before anything relies on it; if it doesn't, everything goes back as it was.
-    try { await otherAsk('a quick check', 'Reply with the single word: ready', 'check', 'a one-word test, to see that it answers'); } catch (e) {
-      for (const [k, v] of Object.entries(before)) setSetting(k, v);
-      return res.status(502).json({ error: e.message });
+    // Prove it answers before anything is saved: the choice is checked as it stands, and only an answer saves it, all
+    // at once, ending a pause (server/ai.js, aiPaused) in the same step. Nothing saved before means nothing to put
+    // back if it fails, and a stop part-way through leaves the Ledger as it was.
+    const same = ledgerMark();
+    try { await askService(service, url || '', key, model, 'Reply with the single word: ready', 'check', 'a one-word test, to see that it answers', same); } catch (e) {
+      if (replacedAnswer(res, e)) return;
+      return res.status(502).json({ error: sayError(req, e) });
     }
+    if (!same()) return replacedAnswer(res, new LedgerReplaced());
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const [k, v] of [['ai_other_service', service.id], ['ai_other_key', key], ['ai_other_model', model], ['ai_other_url', url || ''], ['ai_via', 'other'], ['ai_paused', '']]) setSetting(k, v);
+      db.exec('COMMIT');
+    } catch (e) { try { db.exec('ROLLBACK'); } catch { /* nothing open */ } throw e; }
     res.json(otherStatus());
   });
 }

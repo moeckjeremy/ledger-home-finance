@@ -8,17 +8,20 @@ import { CatIcon } from '../icons';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addedToast, type Added } from '../addedToast';
+import { clearOfFloating } from '../floatClear';
 import { api, cents, money, dayLong, dayShort, useData, useGig, useOwners, handoff, budgetStartDay, periodLong, householdAddAccount } from '../lib';
-import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck, sure, More, Empty, openIn } from '../ui';
+import { CategoryPicker, Logo, LogoPicker, Roll, Sheet, SwipeRow, TxAmount, isPhone, offerUndo, pickReceipt, shrinkPicture, Tuck, sure, More, Empty, openIn, Swap } from '../ui';
 import type { SheetItem } from '../ui';
 import { GuideLink, showGuide } from '../GuideLink';
+import { t, plural, locale, deviceLocale } from '../i18n';
+import { tn } from '../tNodes';
 
 // Payment apps and checks cover many unrelated things (a haircut one week,
 // groceries the next), so a category chosen for one should never spread to the rest.
 const MIXED_PAYEE = /venmo|cash ?app|paypal|square|zelle|apple pay|check #|check first|teller|withdrawal|deposit|transfer/i;
 
 type ToastAction = { label: string; run: () => void };
-type Toast = { text: string; note?: string; warn?: boolean; after?: string; actions?: ToastAction[] } | null;
+type Toast = { text: string; note?: string; warn?: boolean; after?: string; actions?: ToastAction[]; added?: boolean } | null;
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -58,10 +61,10 @@ function AddForm({ cats, accounts, onAdded, onClose, onNewCategory, start = 'out
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.merchant.trim()) return setErr(dir === 'in' ? 'Enter where the money came from.' : 'Enter where the money went.');
-    if (!(Number(f.amount) > 0)) return setErr('Enter an amount above 0.');
-    if (!f.date) return setErr('Choose a date.');
-    if (f.category_id === 'new' && !newCat.name.trim()) return setErr('Give the new category a name.');
+    if (!f.merchant.trim()) return setErr(dir === 'in' ? t('Enter where the money came from.') : t('Enter where the money went.'));
+    if (!(Number(f.amount) > 0)) return setErr(t('Enter an amount above 0.'));
+    if (!f.date) return setErr(t('Choose a date.'));
+    if (f.category_id === 'new' && !newCat.name.trim()) return setErr(t('Give the new category a name.'));
     try {
       let categoryId = Number(f.category_id);
       if (f.category_id === 'new') {
@@ -76,48 +79,48 @@ function AddForm({ cats, accounts, onAdded, onClose, onNewCategory, start = 'out
       onAdded({ name: f.merchant.trim(), amount: Number(f.amount), into: dir === 'in', waiting: !!r.waiting, budget: r.budget ?? null });
     } catch (e: any) {
       setErr(e.message);
-      setDup(/already lists/.test(e.message));
+      setDup(!!e.duplicate);
     }
   };
 
   return (
-    <form className="card add-form" onSubmit={submit} noValidate>
-      <div className="card-head"><h2>Add a transaction</h2><GuideLink id="add" /></div>
-      <div className="seg dir-pick" role="group" aria-label="Which way the money went">
-        <button type="button" className={dir === 'out' ? 'on' : ''} aria-pressed={dir === 'out'} onClick={() => turn('out')}>Money out</button>
-        <button type="button" className={dir === 'in' ? 'on' : ''} aria-pressed={dir === 'in'} onClick={() => turn('in')}>Money in</button>
+    <form className="card add-form" ref={clearOfFloating} onSubmit={submit} noValidate>
+      <div className="card-head"><h2>{t('Add a transaction')}</h2><GuideLink id="add" /></div>
+      <div className="seg dir-pick" role="group" aria-label={t('Which way the money went')}>
+        <button type="button" className={dir === 'out' ? 'on' : ''} aria-pressed={dir === 'out'} onClick={() => turn('out')}>{t('Money out')}</button>
+        <button type="button" className={dir === 'in' ? 'on' : ''} aria-pressed={dir === 'in'} onClick={() => turn('in')}>{t('Money in')}</button>
       </div>
       <div className="add-grid">
-        <label>{dir === 'in' ? 'From' : 'Description'}<input type="text" value={f.merchant} onChange={set('merchant')} placeholder={dir === 'in' ? 'Paycheck, refund, reimbursement' : 'Farmers market'} autoFocus /></label>
-        <label>Amount<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="24.50" /></label>
-        <label>Date<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
-        <label>Category
+        <label>{dir === 'in' ? t('From') : t('Description')}<input type="text" value={f.merchant} onChange={set('merchant')} placeholder={dir === 'in' ? t('Paycheck, refund, reimbursement') : t('Farmers market')} autoFocus /></label>
+        <label>{t('Amount')}<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="24.50" /></label>
+        <label>{t('Date')}<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
+        <label>{t('Category')}
           <select value={f.category_id} onChange={pickCategory}>
-            {cats.filter((c) => !c.hidden || String(c.id) === String(f.category_id)).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
-            <option value="new">＋ New category…</option>
+            {cats.filter((c) => !c.hidden || String(c.id) === String(f.category_id)).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ` ${t('(not counted)')}` : ''}</option>)}
+            <option value="new">＋ {t('New category…')}</option>
           </select>
         </label>
         {f.category_id === 'new' && (
           <div className="new-cat-inline">
-            <label>New category's name<input type="text" value={newCat.name} maxLength={40} placeholder="Haircuts" autoFocus onChange={(e) => { setNewCat({ ...newCat, name: e.target.value }); setErr(''); }} /></label>
+            <label>{t("New category's name")}<input type="text" value={newCat.name} maxLength={40} placeholder={t('Haircuts')} autoFocus onChange={(e) => { setNewCat({ ...newCat, name: e.target.value }); setErr(''); }} /></label>
             <EmojiPick value={newCat.icon} onChange={(v) => setNewCat({ ...newCat, icon: v })} />
           </div>
         )}
-        <label>{dir === 'in' ? 'Into' : 'Paid with'}
+        <label>{dir === 'in' ? t('Into') : t('Paid with')}
           <select value={f.account_id} onChange={set('account_id')}>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
-        <label>Note<input type="text" value={f.notes} onChange={set('notes')} placeholder="Split with Sam" /></label>
+        <label>{t('Note')}<input type="text" value={f.notes} onChange={set('notes')} placeholder={t('Split with Sam')} /></label>
       </div>
-      {dir === 'in' && chosen?.kind === 'expense' && <p className="sub">Filed under {chosen.name}, this counts against that spending, the way a refund or a reimbursement should. Pay goes under Income.</p>}
-      {dir === 'in' && chosen?.key === 'Deposit' && <Tuck q="What a plain deposit is">A plain deposit: it doesn't count as income or as spending. Use it for a gift, card rewards, money you moved, or anything you're unsure of. Choose Income for pay, or a spending category for a refund or reimbursement.</Tuck>}
-      {willWait && dir === 'out' && <Tuck q="What happens when the bank lists it">The bank will list this purchase itself in a day or two. Until then it shows as waiting for the bank, and the bank's entry replaces it, keeping your category and note. It doesn't change the account balance.</Tuck>}
-      {willWait && dir === 'in' && <Tuck q="What happens when the bank lists it">The bank will list this deposit itself in a day or two. Until then it shows as waiting for the bank and counts toward your checking estimate; the bank's entry then replaces it, keeping your category and note. If the bank holds part of a deposit, the estimate runs ahead until the hold clears.</Tuck>}
+      {dir === 'in' && chosen?.kind === 'expense' && <p className="sub">{t('Filed under {name}, this counts against that spending, the way a refund or a reimbursement should. Pay goes under Income.', { name: chosen.name })}</p>}
+      {dir === 'in' && chosen?.key === 'Deposit' && <Tuck q={t('What a plain deposit is')}>{t("A plain deposit: it doesn't count as income or as spending. Use it for a gift, card rewards, money you moved, or anything you're unsure of. Choose Income for pay, or a spending category for a refund or reimbursement.")}</Tuck>}
+      {willWait && dir === 'out' && <Tuck q={t('What happens when the bank lists it')}>{t("The bank will list this purchase itself in a day or two. Until then it shows as waiting for the bank, and the bank's entry replaces it, keeping your category and note. It doesn't change the account balance.")}</Tuck>}
+      {willWait && dir === 'in' && <Tuck q={t('What happens when the bank lists it')}>{t("The bank will list this deposit itself in a day or two. Until then it shows as waiting for the bank and counts toward your checking estimate; the bank's entry then replaces it, keeping your category and note. If the bank holds part of a deposit, the estimate runs ahead until the hold clears.")}</Tuck>}
       {err && <p className="error" role="alert">{err}</p>}
       <div className="add-actions">
-        <button type="submit" className="primary">{dup ? 'Add anyway' : dir === 'in' ? 'Add deposit' : 'Add transaction'}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="submit" className="primary">{dup ? t('Add anyway') : dir === 'in' ? t('Add deposit') : t('Add transaction')}</button>
+        <button type="button" onClick={onClose}>{t('Cancel')}</button>
       </div>
     </form>
   );
@@ -141,9 +144,9 @@ function DepositReview({ onChanged }: { onChanged: () => void }) {
   return (
     <section className="card deposit-review">
       <div className="row">
-        <span className="grow wrap"><b>{data.count} deposit{data.count === 1 ? ' is' : 's are'} counted as income but {data.count === 1 ? "doesn't" : "don't"} match a paycheck</b>
-          <small>{cents(data.total)} in all. Ledger used to treat every deposit as income. Say which of these really are; the rest become "Other deposits", which count as neither income nor spending.</small></span>
-        <button onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Review them'}</button>
+        <span className="grow wrap"><b>{plural(data.count, "{n} deposit is counted as income but doesn't match a paycheck", "{n} deposits are counted as income but don't match a paycheck")}</b>
+          <small>{t('{amount} in all. Ledger used to treat every deposit as income. Say which of these really are; the rest become "Other deposits", which count as neither income nor spending.', { amount: cents(data.total) })}</small></span>
+        <button onClick={() => setOpen(!open)}>{open ? t('Hide') : t('Review them')}</button>
       </div>
       {open && <>
         {data.rows.map((r) => (
@@ -151,14 +154,14 @@ function DepositReview({ onChanged }: { onChanged: () => void }) {
             <span className="grow wrap">{r.merchant}<small>{dayShort(r.date)} · {r.account}{r.notes ? ` · ${r.notes}` : ''}</small></span>
             <span className="num good">+{cents(r.amount)}</span>
             <span className="review-answers">
-              <button disabled={busy} onClick={() => answer([r.id], true)}>Income</button>
-              <button disabled={busy} onClick={() => answer([r.id], false)}>Not income</button>
+              <button disabled={busy} onClick={() => answer([r.id], true)}>{t('Income')}</button>
+              <button disabled={busy} onClick={() => answer([r.id], false)}>{t('Not income')}</button>
             </span>
           </div>
         ))}
         <div className="add-actions">
-          <button disabled={busy} onClick={async () => { if ((await sure(`Move all ${all.length} to "Other deposits"? They will stop counting as income.`))) answer(all, false); }}>None of these are income</button>
-          <button disabled={busy} onClick={() => answer(all, true)}>All of these are income</button>
+          <button disabled={busy} onClick={async () => { if ((await sure(t('Move all {n} to "Other deposits"? They will stop counting as income.', { n: all.length })))) answer(all, false); }}>{t('None of these are income')}</button>
+          <button disabled={busy} onClick={() => answer(all, true)}>{t('All of these are income')}</button>
         </div>
         <p className="guide-line"><GuideLink id="leave-out" /></p>
       </>}
@@ -191,12 +194,12 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
     setErr('');
     try {
       const r = await api('/api/categories/suggest/apply', { method: 'POST', body: { items: ready.map((x) => ({ merchant: x.merchant, category_id: Number(chosen[x.merchant]) })), remember } });
-      const names = new Map(ready.map((x) => [x.merchant, expense.find((c) => String(c.id) === String(chosen[x.merchant]))?.name || 'its new category']));
-      setShops((shops || []).map((x) => (names.has(x.merchant) ? { ...x, filed: `${x.count} purchase${x.count === 1 ? '' : 's'} moved to ${names.get(x.merchant)}${r.rules ? ', and put there from now on' : ''}` } : x)));
+      const names = new Map(ready.map((x) => [x.merchant, expense.find((c) => String(c.id) === String(chosen[x.merchant]))?.name || t('its new category')]));
+      setShops((shops || []).map((x) => (names.has(x.merchant) ? { ...x, filed: r.rules ? plural(x.count, '{n} purchase moved to {name}, and put there from now on', '{n} purchases moved to {name}, and put there from now on', { name: names.get(x.merchant)! }) : plural(x.count, '{n} purchase moved to {name}', '{n} purchases moved to {name}', { name: names.get(x.merchant)! }) } : x)));
       reload(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh'));
     } catch (e: any) { setErr(e.message); }
   };
-  const allButton = ready.length > 1 ? <div className="add-actions other-all"><button className="primary" onClick={saveAll}>Save all {ready.length}</button><small>{ready.length} shops have a category chosen and aren't saved yet.</small></div> : null;
+  const allButton = ready.length > 1 ? <div className="add-actions other-all"><button className="primary" onClick={saveAll}>{t('Save all {n}', { n: ready.length })}</button><small>{t("{n} shops have a category chosen and aren't saved yet.", { n: ready.length })}</small></div> : null;
   const hideFor = (days: number) => { try { localStorage.setItem('ledger-other-hide', String(Date.now() + days * 86400000)); } catch { /* private window */ } setHidden(true); setShops(null); };
   const show = async () => {
     if (shops) return setShops(null);
@@ -209,28 +212,28 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
     try {
       const r = await api('/api/categories/suggest/apply', { method: 'POST', body: { items: [{ merchant: m, category_id: Number(chosen[m]) }], remember } });
       // The shop stays in the list with a check mark, so it is plain that it was saved and where it went.
-      const name = expense.find((c) => String(c.id) === String(chosen[m]))?.name || 'its new category';
-      setShops((shops || []).map((x) => (x.merchant === m ? { ...x, filed: `${r.moved} purchase${r.moved === 1 ? '' : 's'} moved to ${name}${r.rules ? ', and put there from now on' : ''}` } : x)));
+      const name = expense.find((c) => String(c.id) === String(chosen[m]))?.name || t('its new category');
+      setShops((shops || []).map((x) => (x.merchant === m ? { ...x, filed: r.rules ? plural(r.moved, '{n} purchase moved to {name}, and put there from now on', '{n} purchases moved to {name}, and put there from now on', { name }) : plural(r.moved, '{n} purchase moved to {name}', '{n} purchases moved to {name}', { name }) } : x)));
       reload(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh'));
     } catch (e: any) { setErr(e.message); }
   };
   const ask = async () => {
-    setErr(''); setNote(''); setBusy('Asking Claude…');
+    setErr(''); setNote(''); setBusy(t('Asking Claude…'));
     try {
       const r = await api('/api/categories/suggest', { method: 'POST' });
       setRows(r.suggestions.map((s: any) => ({ ...s, on: true })));
-      if (!r.suggestions.length) setNote("Claude didn't recognize any of them well enough to suggest a category.");
-      else if (r.unsure) setNote(`${r.unsure} it wasn't sure about were left in Other.`);
+      if (!r.suggestions.length) setNote(t("Claude didn't recognize any of them well enough to suggest a category."));
+      else if (r.unsure) setNote(t("{n} it wasn't sure about were left in Other.", { n: r.unsure }));
     } catch (e: any) { setErr(e.message); }
     setBusy('');
   };
   const set = (m: string, change: any) => setRows((rows || []).map((r) => (r.merchant === m ? { ...r, ...change } : r)));
   const picked = (rows || []).filter((r) => r.on);
   const file = async () => {
-    setErr(''); setBusy('Saving…');
+    setErr(''); setBusy(t('Saving…'));
     try {
       const r = await api('/api/categories/suggest/apply', { method: 'POST', body: { items: picked.map((p) => ({ merchant: p.merchant, category_id: Number(p.category_id) })), remember } });
-      setRows(null); setNote(`${r.moved} purchase${r.moved === 1 ? '' : 's'} filed${r.rules ? `, and Ledger will file those shops the same way from now on` : ''}.`);
+      setRows(null); setNote(r.rules ? plural(r.moved, '{n} purchase filed, and Ledger will file those shops the same way from now on.', '{n} purchases filed, and Ledger will file those shops the same way from now on.') : plural(r.moved, '{n} purchase filed.', '{n} purchases filed.'));
       reload(); onChanged(); dispatchEvent(new CustomEvent('ledger-refresh'));
     } catch (e: any) { setErr(e.message); }
     setBusy('');
@@ -238,48 +241,48 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
   return (
     <section className="card deposit-review other-review">
       <div className="row">
-        <span className="grow wrap"><b>{data.purchases} purchase{data.purchases === 1 ? '' : 's'} from {data.merchants} shop{data.merchants === 1 ? '' : 's'} {data.purchases === 1 ? 'is' : 'are'} filed under "Other"</b>
-          <small>{cents(data.total)} in all.</small></span>
-        {!rows && data.canAsk && <button disabled={!!busy} onClick={ask}>{busy || 'Suggest categories'}</button>}
-        {!rows && <button data-go="other-show" onClick={show}>{shops ? 'Close the list' : 'Show them'}</button>}
-        {!rows && <More name="Purchases filed under Other" items={() => [
-          { label: 'Hide for a month', hint: 'On this device', run: () => hideFor(30) },
-          { label: 'Hide for good', hint: 'On this device. Nothing changes: they simply stay in Other.', run: () => hideFor(36500) },
+        <span className="grow wrap"><b>{data.purchases === 1 ? plural(data.merchants, '{n} purchase from {shops} shop is filed under "Other"', '{n} purchase from {shops} shops is filed under "Other"', { n: data.purchases, shops: data.merchants }) : plural(data.merchants, '{n} purchases from {shops} shop are filed under "Other"', '{n} purchases from {shops} shops are filed under "Other"', { n: data.purchases, shops: data.merchants })}</b>
+          <small>{t('{amount} in all.', { amount: cents(data.total) })}</small></span>
+        {!rows && data.canAsk && <button disabled={!!busy} onClick={ask}><Swap>{busy || t('Suggest categories')}</Swap></button>}
+        {!rows && <button data-go="other-show" onClick={show}>{shops ? t('Close the list') : t('Show them')}</button>}
+        {!rows && <More name={t('Purchases filed under Other')} items={() => [
+          { label: t('Hide for a month'), hint: t('On this device'), run: () => hideFor(30) },
+          { label: t('Hide for good'), hint: t('On this device. Nothing changes: they simply stay in Other.'), run: () => hideFor(36500) },
         ]} />}
       </div>
-      {!rows && data.canAsk && <Tuck q="How suggestions work">Claude can suggest a category for each shop from its name. Only the names are sent, and you check every suggestion before anything moves.</Tuck>}
+      {!rows && data.canAsk && <Tuck q={t('How suggestions work')}>{t('Claude can suggest a category for each shop from its name. Only the names are sent, and you check every suggestion before anything moves.')}</Tuck>}
       {shops && !rows && <>
-        <Tuck q="How this list works">Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the <b>Save</b> button that appears beside it (or <b>Save all</b> once you've chosen several), and the shop turns into a green check mark saying where it went.</Tuck>
-        {shops.length === 0 && <p className="sub">Nothing is left in Other.</p>}
+        <Tuck q={t('How this list works')}>{tn(t("Shop by shop, largest first. Tap a shop to see its purchases. Choose a category to move all of that shop's purchases out of Other, or leave any you like where they are: Other is a fine place for them. Choosing a category doesn't save by itself: press the {save} button that appears beside it (or {saveAll} once you've chosen several), and the shop turns into a green check mark saying where it went."), { save: <b>{t('Save')}</b>, saveAll: <b>{t('Save all')}</b> })}</Tuck>
+        {shops.length === 0 && <p className="sub">{t('Nothing is left in Other.')}</p>}
         {allButton}
         {shops.map((sh) => sh.filed ? (
-          <div key={sh.merchant} className="row other-filed" role="status"><span className="grow wrap"><b>✓ {sh.merchant}</b><small>Saved: {sh.filed}.</small></span></div>
+          <div key={sh.merchant} className="row other-filed" role="status"><span className="grow wrap"><b>✓ {sh.merchant}</b><small>{t('Saved: {what}.', { what: sh.filed })}</small></span></div>
         ) : (
           <div key={sh.merchant} className="other-shop">
             <div className="row">
-              <button type="button" className="grow wrap other-shop-name" aria-expanded={openShop === sh.merchant} onClick={() => setOpenShop(openShop === sh.merchant ? '' : sh.merchant)}><span>{sh.merchant} {openShop === sh.merchant ? '▴' : '▾'}<small>{sh.count} purchase{sh.count === 1 ? '' : 's'} · {cents(sh.total)} · last {dayShort(sh.last)}</small></span></button>
-              <span className="review-answers"><CategoryPicker cats={expense} value={chosen[sh.merchant] || ''} blank="Choose a category…" onChange={(id) => setChosen({ ...chosen, [sh.merchant]: String(id) })} label={`Category for ${sh.merchant}`} />
-                {chosen[sh.merchant] && <button className="primary" onClick={() => fileShop(sh.merchant)}>Save</button>}</span>
+              <button type="button" className="grow wrap other-shop-name" aria-expanded={openShop === sh.merchant} onClick={() => setOpenShop(openShop === sh.merchant ? '' : sh.merchant)}><span>{sh.merchant} {openShop === sh.merchant ? '▴' : '▾'}<small>{plural(sh.count, '{n} purchase', '{n} purchases')} · {cents(sh.total)} · {t('last {day}', { day: dayShort(sh.last) })}</small></span></button>
+              <span className="review-answers"><CategoryPicker cats={expense} value={chosen[sh.merchant] || ''} blank={t('Choose a category…')} onChange={(id) => setChosen({ ...chosen, [sh.merchant]: String(id) })} label={t('Category for {name}', { name: sh.merchant })} />
+                {chosen[sh.merchant] && <button className="primary" onClick={() => fileShop(sh.merchant)}>{t('Save')}</button>}</span>
             </div>
-            {chosen[sh.merchant] && <small className="other-unsaved">Not saved yet: press Save to move {sh.count === 1 ? 'this purchase' : `these ${sh.count} purchases`}.</small>}
-            {openShop === sh.merchant && <div className="other-shop-list">{sh.purchases.map((p: any) => <div key={p.id} className="row"><span className="grow">{dayShort(p.date)}<small>{p.account}</small></span><span className="num">{cents(p.amount)}</span></div>)}{sh.count > sh.purchases.length && <small>and {sh.count - sh.purchases.length} older</small>}</div>}
+            {chosen[sh.merchant] && <small className="other-unsaved">{sh.count === 1 ? t('Not saved yet: press Save to move this purchase.') : t('Not saved yet: press Save to move these {n} purchases.', { n: sh.count })}</small>}
+            {openShop === sh.merchant && <div className="other-shop-list">{sh.purchases.map((p: any) => <div key={p.id} className="row"><span className="grow">{dayShort(p.date)}<small>{p.account}</small></span><span className="num">{cents(p.amount)}</span></div>)}{sh.count > sh.purchases.length && <small>{t('and {n} older', { n: sh.count - sh.purchases.length })}</small>}</div>}
           </div>
         ))}
         {allButton}
-        {shops.length > 0 && <label className="other-pick"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Put these shops in the same category from now on</span></label>}
+        {shops.length > 0 && <label className="other-pick"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>{t('Put these shops in the same category from now on')}</span></label>}
       </>}
-      {!rows && !data.canAsk && <Tuck q="Suggested categories"><Hint text={data.why} /></Tuck>}
+      {!rows && !data.canAsk && <Tuck q={t('Suggested categories')}><Hint text={data.why} /></Tuck>}
       {rows && rows.length > 0 && <>
         {rows.map((r) => (
           <div key={r.merchant} className="row">
-            <label className="grow wrap other-pick"><input type="checkbox" checked={r.on} onChange={(e) => set(r.merchant, { on: e.target.checked })} /> <span>{r.merchant}<small>{r.count} purchase{r.count === 1 ? '' : 's'} · {cents(r.total)} · last {dayShort(r.last)}</small></span></label>
-            <span className="review-answers"><CategoryPicker cats={expense} value={r.category_id} onChange={(id) => set(r.merchant, { category_id: id })} label={`Category for ${r.merchant}`} /></span>
+            <label className="grow wrap other-pick"><input type="checkbox" checked={r.on} onChange={(e) => set(r.merchant, { on: e.target.checked })} /> <span>{r.merchant}<small>{plural(r.count, '{n} purchase', '{n} purchases')} · {cents(r.total)} · {t('last {day}', { day: dayShort(r.last) })}</small></span></label>
+            <span className="review-answers"><CategoryPicker cats={expense} value={r.category_id} onChange={(id) => set(r.merchant, { category_id: id })} label={t('Category for {name}', { name: r.merchant })} /></span>
           </div>
         ))}
-        <label className="hint-every"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Put these shops in the same category from now on</label>
+        <label className="hint-every"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t('Put these shops in the same category from now on')}</label>
         <div className="add-actions">
-          <button className="primary" disabled={!!busy || !picked.length} onClick={file}>{busy || `Save ${picked.length} shop${picked.length === 1 ? '' : 's'}`}</button>
-          <button disabled={!!busy} onClick={() => setRows(null)}>Cancel</button>
+          <button className="primary" disabled={!!busy || !picked.length} onClick={file}><Swap>{busy || plural(picked.length, 'Save {n} shop', 'Save {n} shops')}</Swap></button>
+          <button disabled={!!busy} onClick={() => setRows(null)}>{t('Cancel')}</button>
         </div>
       </>}
       {note && <p className="sub" role="status">{note}</p>}
@@ -292,28 +295,28 @@ function OtherReview({ cats, onChanged }: { cats: any[]; onChanged: () => void }
 const NOT_PAID_FROM = ['property', 'insurance', 'auto', 'mortgage', 'loan'];
 
 /** Correcting an entry you typed in: its name, amount, date and the account it was paid with. The bank's own entries can't be changed. */
-function EditForm({ t, accounts = [], onDone, onClose }: { t: any; accounts?: any[]; onDone: () => void; onClose: () => void }) {
-  const [f, setF] = useState({ merchant: t.merchant, amount: Math.abs(t.amount).toFixed(2), date: t.date, account_id: String(t.account_id) });
+function EditForm({ tx, accounts = [], onDone, onClose }: { tx: any; accounts?: any[]; onDone: () => void; onClose: () => void }) {
+  const [f, setF] = useState({ merchant: tx.merchant, amount: Math.abs(tx.amount).toFixed(2), date: tx.date, account_id: String(tx.account_id) });
   const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: any) => { setF({ ...f, [k]: e.target.value }); setErr(''); };
   // A transfer's two halves belong to their two accounts, so a transfer keeps its account.
-  const movable = t.pair == null && accounts.length > 1;
-  const choices = accounts.filter((a) => !NOT_PAID_FROM.includes(a.type) || a.id === t.account_id);
+  const movable = tx.pair == null && accounts.length > 1;
+  const choices = accounts.filter((a) => !NOT_PAID_FROM.includes(a.type) || a.id === tx.account_id);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: any = { merchant: f.merchant, amount: Number(f.amount), date: f.date };
-    if (movable && f.account_id !== String(t.account_id)) body.account_id = Number(f.account_id);
-    try { await api(`/api/transactions/${t.id}`, { method: 'PATCH', body }); onDone(); } catch (e: any) { setErr(e.message); }
+    if (movable && f.account_id !== String(tx.account_id)) body.account_id = Number(f.account_id);
+    try { await api(`/api/transactions/${tx.id}`, { method: 'PATCH', body }); onDone(); } catch (e: any) { setErr(e.message); }
   };
   return (
     <form className="split-form edit-form" onSubmit={save} noValidate>
-      <b>Change this {t.amount > 0 ? 'deposit' : 'entry'}</b>
+      <b>{tx.amount > 0 ? t('Change this deposit') : t('Change this entry')}</b>
       <div className="edit-fields">
-        <label>Name<input type="text" value={f.merchant} maxLength={120} onChange={set('merchant')} autoFocus /></label>
-        <label>Amount<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} /></label>
-        <label>Date<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
+        <label>{t('Name')}<input type="text" value={f.merchant} maxLength={120} onChange={set('merchant')} autoFocus /></label>
+        <label>{t('Amount')}<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} /></label>
+        <label>{t('Date')}<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
         {movable && (
-          <label>{t.amount > 0 ? 'Into' : 'Paid with'}
+          <label>{tx.amount > 0 ? t('Into') : t('Paid with')}
             <select value={f.account_id} onChange={set('account_id')} data-go="edit-account">
               {choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
@@ -321,7 +324,7 @@ function EditForm({ t, accounts = [], onDone, onClose }: { t: any; accounts?: an
         )}
       </div>
       {err && <p className="error" role="alert">{err}</p>}
-      <div className="add-actions"><button type="submit" className="primary">Save</button><button type="button" onClick={onClose}>Cancel</button></div>
+      <div className="add-actions"><button type="submit" className="primary">{t('Save')}</button><button type="button" onClick={onClose}>{t('Cancel')}</button></div>
     </form>
   );
 }
@@ -350,40 +353,40 @@ function TransferForm({ accounts, onAdded, onClose }: { accounts: any[]; onAdded
   const set = (k: keyof typeof f) => (e: any) => { setF({ ...f, [k]: e.target.value }); setErr(''); };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.from || !f.to) return setErr('Choose both accounts.');
-    if (f.from === f.to) return setErr('Choose two different accounts.');
-    if (!(Number(f.amount) > 0)) return setErr('Enter an amount above 0.');
+    if (!f.from || !f.to) return setErr(t('Choose both accounts.'));
+    if (f.from === f.to) return setErr(t('Choose two different accounts.'));
+    if (!(Number(f.amount) > 0)) return setErr(t('Enter an amount above 0.'));
     setBusy(true);
     try {
       const r = await api('/api/transfers', { method: 'POST', body: { from: Number(f.from), to: Number(f.to), amount: Number(f.amount), date: f.date } });
-      onAdded(`${cents(r.amount)} from ${r.from} to ${r.to} recorded. The bank's entries will replace it when they arrive.`);
+      onAdded(t("{amount} from {from} to {to} recorded. The bank's entries will replace it when they arrive.", { amount: cents(r.amount), from: r.from, to: r.to }));
     } catch (x: any) { setErr(x.message); setBusy(false); }
   };
   return (
-    <form className="card add-form" onSubmit={submit} noValidate>
-      <div className="card-head"><h2>{paying ? 'Record a card payment' : 'Record a transfer'}</h2></div>
+    <form className="card add-form" ref={clearOfFloating} onSubmit={submit} noValidate>
+      <div className="card-head"><h2>{paying ? t('Record a card payment') : t('Record a transfer')}</h2></div>
       <p className="sub first">{paying
-        ? "Ledger can't move money. Make the payment with your bank or card, then enter it here: it comes out of your checking forecast straight away and counts toward what you've paid on the card this month. Any amount, as often as you like."
-        : "Ledger can't move money. Make the transfer in your bank's app, then enter it here so the balance and forecast are right straight away."}</p>
+        ? t("Ledger can't move money. Make the payment with your bank or card, then enter it here: it comes out of your checking forecast straight away and counts toward what you've paid on the card this month. Any amount, as often as you like.")
+        : t("Ledger can't move money. Make the transfer in your bank's app, then enter it here so the balance and forecast are right straight away.")}</p>
       <div className="add-grid">
-        <label>From
+        <label>{t('From')}
           <select value={f.from} onChange={set('from')}>
             {own.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
-        <label>To
+        <label>{t('To')}
           <select value={f.to} onChange={set('to')}>
             {own.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            {cards.length > 0 && <optgroup label="Pay a card">{cards.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
+            {cards.length > 0 && <optgroup label={t('Pay a card')}>{cards.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
           </select>
         </label>
-        <label>Amount<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="250.00" autoFocus /></label>
-        <label>Date<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
+        <label>{t('Amount')}<input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="250.00" autoFocus /></label>
+        <label>{t('Date')}<input type="date" value={f.date} max={todayIso()} onChange={set('date')} /></label>
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       <div className="add-actions">
-        <button type="submit" className="primary" disabled={busy}>{paying ? 'Record payment' : 'Record transfer'}</button>
-        <button type="button" onClick={() => { onClose(); if (fromDebt) setPage('#debt'); }}>Cancel</button>
+        <button type="submit" className="primary" disabled={busy}>{paying ? t('Record payment') : t('Record transfer')}</button>
+        <button type="button" onClick={() => { onClose(); if (fromDebt) setPage('#debt'); }}>{t('Cancel')}</button>
       </div>
     </form>
   );
@@ -430,7 +433,7 @@ function OwlReading({ picture, done }: { picture: string; done: boolean }) {
       <span className="owl-reading-art">
         <CfoOwl size={150} reading done={done} paper={picture} />
       </span>
-      {done ? <span>Got it</span> : <span>Your CFO is reading your receipt<span className="cfo-dots"><i /><i /><i /></span></span>}
+      {done ? <span>{t('Got it')}</span> : <span>{t('Your CFO is reading your receipt')}<span className="cfo-dots"><i /><i /><i /></span></span>}
     </div>
   );
 }
@@ -440,30 +443,34 @@ function OwlReading({ picture, done }: { picture: string; done: boolean }) {
  * and which account. Nothing is added until the button below is pressed, and the sentence says so.
  */
 function ReadSummary({ rows, cats, account }: { rows: any[]; cats: any[]; account: string }) {
-  const name = (id: any) => cats.find((c) => String(c.id) === String(id))?.name || 'Other';
-  const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const name = (id: any) => cats.find((c) => String(c.id) === String(id))?.name || t('Other');
+  const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : t('{a} and {b}', { a: xs.slice(0, -1).join(', '), b: xs[xs.length - 1] }));
   const one = rows.length === 1 ? rows[0] : null;
   let said: React.ReactNode;
   if (one) {
     const lines: any[] = one.lines || [];
     const kinds = [...new Set(lines.map((x) => String(x.category_id)))];
-    const what = lines.length === 1 ? <>for <b>{lines[0].name}</b> ({name(lines[0].category_id)})</>
-      : kinds.length > 1 ? <>for {lines.length} items across <b>{list(kinds.map(name))}</b></>
-      : lines.length > 1 ? <>for {lines.length} items of <b>{name(kinds[0])}</b></>
-      : <>under <b>{name(one.category_id)}</b></>;
+    const what = lines.length === 1 ? tn(t('for {item} ({category})'), { item: <b>{lines[0].name}</b>, category: name(lines[0].category_id) })
+      : kinds.length > 1 ? tn(t('for {n} items across {categories}'), { n: lines.length, categories: <b>{list(kinds.map(name))}</b> })
+      : lines.length > 1 ? tn(t('for {n} items of {category}'), { n: lines.length, category: <b>{name(kinds[0])}</b> })
+      : tn(t('under {category}'), { category: <b>{name(one.category_id)}</b> });
     const money = cents(Math.abs(Number(one.amount) || 0));
+    const parts = { amount: <b>{money}</b>, shop: <b>{one.merchant}</b>, account: <b>{account}</b>, what, day: one.date ? dayShort(one.date) : '' };
     said = one.direction === 'in'
-      ? <>You received <b>{money}</b> from <b>{one.merchant}</b>{account ? <>, into your <b>{account}</b></> : null}.</>
-      : <>You made a purchase at <b>{one.merchant}</b> {what} for <b>{money}</b>{one.date ? <> on {dayShort(one.date)}</> : null}{account ? <>, using your <b>{account}</b></> : null}.</>;
+      ? tn(account ? t('You received {amount} from {shop}, into your {account}.') : t('You received {amount} from {shop}.'), parts)
+      : tn(one.date
+        ? (account ? t('You made a purchase at {shop} {what} for {amount} on {day}, using your {account}.') : t('You made a purchase at {shop} {what} for {amount} on {day}.'))
+        : (account ? t('You made a purchase at {shop} {what} for {amount}, using your {account}.') : t('You made a purchase at {shop} {what} for {amount}.')), parts);
   } else {
     const fresh = rows.filter((r) => !r.already).length;
-    said = <>I found <b>{rows.length} transactions</b>{account ? <> for your <b>{account}</b></> : null}{fresh < rows.length ? <>; {rows.length - fresh} {rows.length - fresh === 1 ? 'is' : 'are'} already in Ledger and left unchecked</> : null}.</>;
+    const found = { n: <b>{t('{n} transactions', { n: rows.length })}</b>, account: <b>{account}</b> };
+    said = <>{tn(account ? t('I found {n} for your {account}') : t('I found {n}'), found)}{fresh < rows.length ? plural(rows.length - fresh, '; {n} is already in Ledger and left unchecked', '; {n} are already in Ledger and left unchecked') : null}.</>;
   }
   const known = one?.already;
   return (
     <div className="read-summary" data-go="read-summary">
       <CfoOwl size={52} />
-      <p><b>{one ? 'Receipt read!' : 'All read!'}</b> {said} {known ? `${known === 'bank' ? 'Your bank has' : 'You have'} already recorded this one, so nothing new will be added.` : 'Nothing is added yet: change anything below that I got wrong, then add it.'}</p>
+      <p><b>{one ? t('Receipt read!') : t('All read!')}</b> {said} {known ? (known === 'bank' ? t('Your bank has already recorded this one, so nothing new will be added.') : t('You have already recorded this one, so nothing new will be added.')) : t('Nothing is added yet: change anything below that I got wrong, then add it.')}</p>
     </div>
   );
 }
@@ -498,12 +505,12 @@ function FuelAsk({ row, cats }: { row: any; cats: any[] }) {
       <CfoOwl size={44} />
       {said ? <p>{said}</p> : (
         <form onSubmit={save} noValidate>
-          <p><b>A fill-up?</b> If you're by the car, tell me what the odometer says and I'll keep the mileage {cars.length === 1 ? <>for <b>{chosen.name}</b></> : 'for it'} up to date. {chosen.lowering ? "It helps Ledger judge how much it's driven, which sets how fast its value is lowered." : "It's then at hand when you check its value on Kelley Blue Book."}{chosen.last ? ` Last time: ${Number(chosen.last.miles).toLocaleString()} miles on ${dayShort(chosen.last.date)}.` : ''}</p>
+          <p><b>{t('A fill-up?')}</b> {cars.length === 1 ? tn(t("If you're by the car, tell me what the odometer says and I'll keep the mileage for {name} up to date."), { name: <b>{chosen.name}</b> }) : t("If you're by the car, tell me what the odometer says and I'll keep the mileage for it up to date.")} {chosen.lowering ? t("It helps Ledger judge how much it's driven, which sets how fast its value is lowered.") : t("It's then at hand when you check its value on Kelley Blue Book.")}{chosen.last ? ` ${t('Last time: {miles} miles on {day}.', { miles: Number(chosen.last.miles).toLocaleString(deviceLocale()), day: dayShort(chosen.last.date) })}` : ''}</p>
           <div className="fuel-ask-fields">
-            {cars.length > 1 && <select value={String(chosen.id)} onChange={(e) => setCar(e.target.value)} aria-label="Which vehicle">{cars.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
-            <input type="text" inputMode="numeric" value={miles} placeholder="Odometer, in miles" aria-label="Odometer reading in miles" onChange={(e) => { setMiles(e.target.value.replace(/[^0-9,]/g, '')); setErr(''); }} />
-            <button type="submit" className="primary" disabled={!miles}>Save mileage</button>
-            <button type="button" className="link" onClick={() => setGone(true)}>Not now</button>
+            {cars.length > 1 && <select value={String(chosen.id)} onChange={(e) => setCar(e.target.value)} aria-label={t('Which vehicle')}>{cars.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+            <input type="text" inputMode="numeric" value={miles} placeholder={t('Odometer, in miles')} aria-label={t('Odometer reading in miles')} onChange={(e) => { setMiles(e.target.value.replace(/[^0-9,]/g, '')); setErr(''); }} />
+            <button type="submit" className="primary" disabled={!miles}>{t('Save mileage')}</button>
+            <button type="button" className="link" onClick={() => setGone(true)}>{t('Not now')}</button>
           </div>
           {err && <small className="error" role="alert">{err}</small>}
         </form>
@@ -527,8 +534,8 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
   useEffect(() => {
     if (!rows || settled) return;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const t = setTimeout(() => setSettled(true), still ? 0 : 1250);
-    return () => clearTimeout(t);
+    const tx = setTimeout(() => setSettled(true), still ? 0 : 1250);
+    return () => clearTimeout(tx);
   }, [rows, settled]);
   const keep = (id: number) => api(`/api/transactions/${id}/receipt`, { method: 'POST', body: { image: picture } }).catch(() => {});
   const { data: ai } = useData<any>('/api/recap/settings');
@@ -539,10 +546,10 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
     if ((window as any).ledgerMadeUp && !ai?.hasKey) return;
     setErr(''); setRows(null); setSettled(false); setBusy(true);
     try {
-      const image = await shrink(file).catch(() => { throw new Error("That file isn't a picture the app can read. Use a PNG or JPEG screenshot."); });
+      const image = await shrink(file).catch(() => { throw new Error(t("That file isn't a picture the app can read. Use a PNG or JPEG screenshot.")); });
       setPicture(image);
       const r = await api('/api/transactions/scan', { method: 'POST', body: { image, account_id: Number(accountId) } });
-      if (!r.items.length) setErr("Claude didn't find any transactions in that picture.");
+      if (!r.items.length) setErr(t("Claude didn't find any transactions in that picture."));
 // A receipt arrives with its items (`lines`: name, amount, category). The suggested split is worked
       // out from them, so moving an item to another category here changes the split.
       else setRows(r.items.map((it: any, i: number) => { const lines = (it.lines ?? []).map((x: any) => ({ ...x, category_id: String(x.category_id) })); return { ...it, key: i, on: !it.already, lines, split: new Set(lines.map((x: any) => x.category_id)).size > 1, showLines: false }; }));
@@ -596,11 +603,11 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
   // Move one item, or every item of a category, to another category.
   const moveLine = (r: any, n: number, to: string) => { const lines = r.lines.map((x: any, j: number) => (j === n ? { ...x, category_id: to } : x)); edit(r.key, { lines, split: new Set(lines.map((x: any) => x.category_id)).size > 1 }); };
   const movePart = (r: any, from: string, to: string) => { const lines = r.lines.map((x: any) => (x.category_id === from ? { ...x, category_id: to } : x)); edit(r.key, { lines, split: new Set(lines.map((x: any) => x.category_id)).size > 1 }); };
-  const catName = (id: string) => { const c = cats.find((x) => String(x.id) === String(id)); return c ? `${c.icon} ${c.name}` : 'a category'; };
+  const catName = (id: string) => { const c = cats.find((x) => String(x.id) === String(id)); return c ? `${c.icon} ${c.name}` : t('a category'); };
 
   // A receipt for a purchase the bank has already listed: split that purchase as suggested, without adding anything.
   const splitExisting = async (r: any) => {
-    if (!(restOf(r) > 0)) return setErr(`The items of ${r.merchant} add up to more than its total. Check the amount.`);
+    if (!(restOf(r) > 0)) return setErr(t('The items of {name} add up to more than its total. Check the amount.', { name: r.merchant }));
     setBusy(true); setErr('');
     try {
       await api('/api/transactions/categorize', { method: 'POST', body: { ids: [r.existing_id], category_id: Number(partsOf(r)[0].category_id) } });
@@ -614,11 +621,11 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
 
   const addAll = async () => {
     for (const r of chosen) {
-      if (!r.merchant.trim()) return setErr('Every row you add needs a description.');
-      if (!(Number(r.amount) > 0)) return setErr(`Enter an amount above 0 for ${r.merchant}.`);
-      if (!r.date) return setErr(`Choose a date for ${r.merchant}.`);
+      if (!r.merchant.trim()) return setErr(t('Every row you add needs a description.'));
+      if (!(Number(r.amount) > 0)) return setErr(t('Enter an amount above 0 for {name}.', { name: r.merchant }));
+      if (!r.date) return setErr(t('Choose a date for {name}.', { name: r.merchant }));
       if (r.split) {
-        if (!(restOf(r) > 0)) return setErr(`The items of ${r.merchant} add up to more than its total. Check the amount.`);
+        if (!(restOf(r) > 0)) return setErr(t('The items of {name} add up to more than its total. Check the amount.', { name: r.merchant }));
       }
     }
     setBusy(true);
@@ -638,26 +645,26 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
   };
 
   return (
-    <section className="card add-form">
-      <div className="card-head"><h2>Add from a receipt</h2><GuideLink id="receipt" /></div>
+    <section className="card add-form" ref={clearOfFloating}>
+      <div className="card-head"><h2>{t('Add from a receipt')}</h2><GuideLink id="receipt" /></div>
       {ai && !ai.hasKey && madeUp ? (
         <>
-          <p className="sub first">In your own Ledger, with AI on, you photograph a receipt and it's filed item by item.</p>
-          <p className="sub">Nothing here is sent anywhere.</p>
-          {!rows && <div className="add-actions"><button className="primary" data-go="sample-receipt" disabled={busy} onClick={readSample}>Read a sample receipt</button></div>}
+          <p className="sub first">{t("In your own Ledger, with AI on, you photograph a receipt and it's filed item by item.")}</p>
+          <p className="sub">{t('Nothing here is sent anywhere.')}</p>
+          {!rows && <div className="add-actions"><button className="primary" data-go="sample-receipt" disabled={busy} onClick={readSample}>{t('Read a sample receipt')}</button></div>}
         </>
       ) : ai && !ai.hasKey ? (
-        <p className="sub first">{ai.limitNote || <>This uses Claude to read the picture, so it needs an Anthropic API key. Add one in <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI and logos"</a>.</>}</p>
+        <p className="sub first">{ai.limitNote || tn(t('This uses Claude to read the picture, so it needs an Anthropic API key. Add one in {link}.'), { link: <a href="#connections" onClick={jump(GO.ai)}>{t('Settings, "AI and logos"')}</a> })}</p>
       ) : (
         <>
-          <p className="sub first">Photograph a paper receipt, or upload a picture you already have: a receipt, or a screenshot of your bank's list of pending or recent purchases. Claude reads it for you to check before anything is added. The picture is sent to Anthropic to be read. A receipt's picture is then kept with its purchase, in your own copy of Ledger, so you can look at it later; a bank screenshot isn't kept.</p>
+          <p className="sub first">{t("Photograph a paper receipt, or upload a picture you already have: a receipt, or a screenshot of your bank's list of pending or recent purchases. Claude reads it for you to check before anything is added. The picture is sent to Anthropic to be read. A receipt's picture is then kept with its purchase, in your own copy of Ledger, so you can look at it later; a bank screenshot isn't kept.")}</p>
           <div className="add-grid">
-            <label>{rows ? 'Account to add these to' : 'Account in the picture'}
+            <label>{rows ? t('Account to add these to') : t('Account in the picture')}
               <select value={accountId} disabled={busy} onChange={(e) => setAccountId(e.target.value)}>
                 {banks.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </label>
-            <label>Upload a receipt
+            <label>{t('Upload a receipt')}
               <input type="file" accept="image/*" disabled={busy} onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
             {typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && (
@@ -666,12 +673,12 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
                 const w = window as any, app = w.ledgerApp?.scanner && w.webkit?.messageHandlers?.ledger;
                 if (!app || busy) return;
                 try { app.postMessage({ type: 'scan-receipt' }); e.preventDefault(); } catch { /* fall back to the camera */ }
-              }}>Read a receipt
+              }}>{t('Read a receipt')}
                 <input type="file" accept="image/*" capture="environment" disabled={busy} onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
             )}
           </div>
-          {!rows && !busy && <p className="sub">Or copy a picture and paste it here.</p>}
+          {!rows && !busy && <p className="sub">{t('Or copy a picture and paste it here.')}</p>}
         </>
       )}
       {((busy && !rows) || (rows && !settled)) && <OwlReading picture={picture} done={!!rows} />}
@@ -682,49 +689,49 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
           {rows.map((r) => (
             <div key={r.key} className="scan-item">
             <div className={`scan-row ${r.on ? '' : 'off'}`}>
-              <input type="checkbox" checked={r.on} onChange={(e) => edit(r.key, { on: e.target.checked })} aria-label={`Add ${r.merchant}`} />
-              <input type="date" value={r.date} max={todayIso()} onChange={(e) => edit(r.key, { date: e.target.value })} aria-label={`Date for ${r.merchant}`} />
+              <input type="checkbox" checked={r.on} onChange={(e) => edit(r.key, { on: e.target.checked })} aria-label={t('Add {name}', { name: r.merchant })} />
+              <input type="date" value={r.date} max={todayIso()} onChange={(e) => edit(r.key, { date: e.target.value })} aria-label={t('Date for {name}', { name: r.merchant })} />
               <span className="scan-name">
-                <input type="text" value={r.merchant} onChange={(e) => edit(r.key, { merchant: e.target.value })} aria-label="Description" />
-                {r.already === 'bank' && <small>Already in your transactions from the bank</small>}
-                {r.already === 'typed' && <small>You already added this one</small>}
-                {!r.already && r.direction === 'in' && <small>Money in</small>}
+                <input type="text" value={r.merchant} onChange={(e) => edit(r.key, { merchant: e.target.value })} aria-label={t('Description')} />
+                {r.already === 'bank' && <small>{t('Already in your transactions from the bank')}</small>}
+                {r.already === 'typed' && <small>{t('You already added this one')}</small>}
+                {!r.already && r.direction === 'in' && <small>{t('Money in')}</small>}
               </span>
-              {r.split ? <span className="scan-splitnote">Split below</span> : <CategoryPicker cats={cats} value={r.category_id} onChange={(id) => edit(r.key, { category_id: id })} label={`Category for ${r.merchant}`} />}
-              <input type="number" min="0" step="0.01" inputMode="decimal" value={r.amount} onChange={(e) => edit(r.key, { amount: e.target.value })} aria-label={`Amount for ${r.merchant}`} />
+              {r.split ? <span className="scan-splitnote">{t('Split below')}</span> : <CategoryPicker cats={cats} value={r.category_id} onChange={(id) => edit(r.key, { category_id: id })} label={t('Category for {name}', { name: r.merchant })} />}
+              <input type="number" min="0" step="0.01" inputMode="decimal" value={r.amount} onChange={(e) => edit(r.key, { amount: e.target.value })} aria-label={t('Amount for {name}', { name: r.merchant })} />
             </div>
             {(() => {
               const parts = partsOf(r);
               const forBank = !r.on && r.already === 'bank' && !!r.existing_id;
-              if (r.done) return <p className="scan-split-off good" role="status">Done. The purchase already in your transactions is now split across {parts.length} categories.</p>;
-              if (!r.lines.length || !(r.on || forBank)) return r.lines.length && r.already === 'bank' ? <p className="scan-split-off">This purchase is already in your transactions and has been split before, so there is nothing to add.</p> : null;
+              if (r.done) return <p className="scan-split-off good" role="status">{t('Done. The purchase already in your transactions is now split across {n} categories.', { n: parts.length })}</p>;
+              if (!r.lines.length || !(r.on || forBank)) return r.lines.length && r.already === 'bank' ? <p className="scan-split-off">{t('This purchase is already in your transactions and has been split before, so there is nothing to add.')}</p> : null;
               // Every item on the receipt, each with its category: change one and the split follows.
               const review = (
                 <>
-                  <button type="button" className="scan-lines-toggle" aria-expanded={r.showLines} onClick={() => edit(r.key, { showLines: !r.showLines })}>{`Review the ${r.lines.length} item${r.lines.length === 1 ? '' : 's'}`}</button>
+                  <button type="button" className="scan-lines-toggle" aria-expanded={r.showLines} onClick={() => edit(r.key, { showLines: !r.showLines })}>{plural(r.lines.length, 'Review the {n} item', 'Review the {n} items')}</button>
                   {r.showLines && createPortal(
                     // The items open in their own glass window, so the form underneath stays short.
                     <div className="about-overlay" onClick={() => edit(r.key, { showLines: false })}>
-                      <div className="about-pop scan-pop" role="dialog" aria-modal="true" aria-label={`Items on the ${r.merchant} receipt`} onClick={(e) => e.stopPropagation()}>
+                      <div className="about-pop scan-pop" role="dialog" aria-modal="true" aria-label={t('Items on the {name} receipt', { name: r.merchant })} onClick={(e) => e.stopPropagation()}>
                         <header className="about-pop-head">
                           <h2>{r.merchant}</h2>
-                          <button className="about-close" onClick={() => edit(r.key, { showLines: false })} aria-label="Close">×</button>
+                          <button className="about-close" onClick={() => edit(r.key, { showLines: false })} aria-label={t('Close')}>×</button>
                         </header>
                         <div className="about-page">
-                          <p className="sub">{r.lines.length} item{r.lines.length === 1 ? '' : 's'}, {cents(Number(r.amount))} in all. Change where any item is filed; amounts include each item's tax.</p>
+                          <p className="sub">{plural(r.lines.length, "{n} item, {amount} in all. Change where any item is filed; amounts include each item's tax.", "{n} items, {amount} in all. Change where any item is filed; amounts include each item's tax.", { amount: cents(Number(r.amount)) })}</p>
                           <div className="scan-lines">
                             {r.lines.map((x: any, n: number) => (
                               <div key={n} className="scan-line">
                                 <span className="scan-line-name">{x.name}</span>
                                 <span className="num">{cents(x.amount)}</span>
-                                <CategoryPicker cats={cats.filter((c) => c.kind === 'expense' || c.kind === 'aside')} value={x.category_id} onChange={(id) => moveLine(r, n, id)} label={`Category for ${x.name}`} />
+                                <CategoryPicker cats={cats.filter((c) => c.kind === 'expense' || c.kind === 'aside')} value={x.category_id} onChange={(id) => moveLine(r, n, id)} label={t('Category for {name}', { name: x.name })} />
                               </div>
                             ))}
                           </div>
                         </div>
                         <footer className="about-pop-foot scan-pop-foot">
                           <span className="scan-pop-sum">{parts.map((p, i) => <span key={p.category_id}>{catName(p.category_id)} <b>{cents(i === 0 ? Math.max(0, restOf(r)) : p.amount)}</b></span>)}</span>
-                          <button className="primary" onClick={() => edit(r.key, { showLines: false })}>Done</button>
+                          <button className="primary" onClick={() => edit(r.key, { showLines: false })}>{t('Done')}</button>
                         </footer>
                       </div>
                     </div>,
@@ -732,32 +739,32 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
                   )}
                 </>
               );
-              if (!r.split) return <div className="scan-split-off">{parts.length > 1 ? <>Kept as one purchase. <button type="button" className="link" onClick={() => edit(r.key, { split: true })}>Split it as suggested</button></> : <>Everything on this receipt was filed under {catName(parts[0].category_id)}.</>} {review}</div>;
+              if (!r.split) return <div className="scan-split-off">{parts.length > 1 ? <>{t('Kept as one purchase.')} <button type="button" className="link" onClick={() => edit(r.key, { split: true })}>{t('Split it as suggested')}</button></> : <>{t('Everything on this receipt was filed under {category}.', { category: catName(parts[0].category_id) })}</>} {review}</div>;
               return (
                 <div className="scan-split">
-                  <div className="scan-split-head"><b>{forBank ? 'Suggested split for the purchase already there' : 'Suggested split'}</b>{r.on && <button type="button" className="link" onClick={() => edit(r.key, { split: false, category_id: parts[0].category_id })}>Keep it as one purchase</button>}</div>
+                  <div className="scan-split-head"><b>{forBank ? t('Suggested split for the purchase already there') : t('Suggested split')}</b>{r.on && <button type="button" className="link" onClick={() => edit(r.key, { split: false, category_id: parts[0].category_id })}>{t('Keep it as one purchase')}</button>}</div>
                   {parts.map((p, i) => (
                     <div key={p.category_id} className="split-part">
                       <span className="num scan-rest">{cents(i === 0 ? Math.max(0, restOf(r)) : p.amount)}</span>
-                      <CategoryPicker cats={cats.filter((c) => c.kind === 'expense' || c.kind === 'aside')} value={p.category_id} onChange={(id) => movePart(r, p.category_id, id)} label={`Category of part ${i + 1}`} />
-                      <small>{r.lines.filter((x: any) => x.category_id === p.category_id).length} item{r.lines.filter((x: any) => x.category_id === p.category_id).length === 1 ? '' : 's'}</small>
+                      <CategoryPicker cats={cats.filter((c) => c.kind === 'expense' || c.kind === 'aside')} value={p.category_id} onChange={(id) => movePart(r, p.category_id, id)} label={t('Category of part {n}', { n: i + 1 })} />
+                      <small>{plural(r.lines.filter((x: any) => x.category_id === p.category_id).length, '{n} item', '{n} items')}</small>
                     </div>
                   ))}
                   {review}
-                  {forBank && <div><button type="button" className="primary" disabled={busy} onClick={() => splitExisting(r)}>Split that purchase this way</button></div>}
-                  <small className="sub">{forBank && 'Your bank has already listed this purchase, so nothing new is added: this splits the one that is there. '}Ledger sorted the receipt's items into your categories and put each tax line with the items it was charged on, as far as the receipt shows. Changing a category here moves every item in it; open the items to move just one.</small>
+                  {forBank && <div><button type="button" className="primary" disabled={busy} onClick={() => splitExisting(r)}>{t('Split that purchase this way')}</button></div>}
+                  <small className="sub">{forBank && `${t('Your bank has already listed this purchase, so nothing new is added: this splits the one that is there.')} `}{t("Ledger sorted the receipt's items into your categories and put each tax line with the items it was charged on, as far as the receipt shows. Changing a category here moves every item in it; open the items to move just one.")}</small>
                 </div>
               );
             })()}
             </div>
           ))}
-          <p className="sub">Check the amounts against the picture. Each one you add shows as waiting for the bank and is replaced by the bank's entry when it posts.</p>
+          <p className="sub">{t("Check the amounts against the picture. Each one you add shows as waiting for the bank and is replaced by the bank's entry when it posts.")}</p>
         </div>
       )}
       {err && <p className="error" role="alert">{err}</p>}
       <div className="add-actions">
-        {rows && <button type="button" className="primary" disabled={busy || !chosen.length} onClick={addAll}>{busy ? 'Adding…' : `Add ${chosen.length} transaction${chosen.length === 1 ? '' : 's'}`}</button>}
-        <button type="button" onClick={onClose}>{rows ? 'Cancel' : 'Close'}</button>
+        {rows && <button type="button" className="primary" disabled={busy || !chosen.length} onClick={addAll}>{busy ? t('Adding…') : plural(chosen.length, 'Add {n} transaction', 'Add {n} transactions')}</button>}
+        <button type="button" onClick={onClose}>{rows ? t('Cancel') : t('Close')}</button>
       </div>
     </section>
   );
@@ -767,39 +774,39 @@ function ScanForm({ cats, accounts, onAdded, onClose }: { cats: any[]; accounts:
  * Splits one purchase across categories. Each part takes an amount and a category; whatever is left
  * stays on the original in its own category. Nothing changes until "Split it".
  */
-function SplitForm({ t, cats, onDone, onClose }: { t: any; cats: any[]; onDone: () => void; onClose: () => void }) {
+function SplitForm({ tx, cats, onDone, onClose }: { tx: any; cats: any[]; onDone: () => void; onClose: () => void }) {
   const [parts, setParts] = useState([{ category_id: '', amount: '' }]);
   const [err, setErr] = useState('');
-  const own = Math.abs(t.amount);
+  const own = Math.abs(tx.amount);
   const taking = parts.reduce((a, p) => a + (Number(p.amount) || 0), 0);
   const left = Math.round((own - taking) * 100) / 100;
   const set = (i: number, k: 'category_id' | 'amount', v: string) => { setParts(parts.map((p, j) => (j === i ? { ...p, [k]: v } : p))); setErr(''); };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const filled = parts.filter((p) => p.amount !== '' || p.category_id !== '');
-    if (!filled.length || filled.some((p) => !(Number(p.amount) > 0) || !p.category_id)) return setErr('Give each part an amount and a category.');
-    if (left <= 0) return setErr('Leave something for the original category. To move the whole purchase, change its category instead.');
+    if (!filled.length || filled.some((p) => !(Number(p.amount) > 0) || !p.category_id)) return setErr(t('Give each part an amount and a category.'));
+    if (left <= 0) return setErr(t('Leave something for the original category. To move the whole purchase, change its category instead.'));
     try {
-      await api(`/api/transactions/${t.id}/split`, { method: 'POST', body: { parts: filled.map((p) => ({ category_id: Number(p.category_id), amount: Number(p.amount) })) } });
+      await api(`/api/transactions/${tx.id}/split`, { method: 'POST', body: { parts: filled.map((p) => ({ category_id: Number(p.category_id), amount: Number(p.amount) })) } });
       onDone();
     } catch (e: any) { setErr(e.message); }
   };
   return (
     <form className="split-form" onSubmit={save} noValidate>
       <p className="guide-line"><GuideLink id="split" /></p>
-      <p className="sub first">Split {t.merchant}, {cents(own)}. Say how much belongs somewhere else; the rest stays in {t.category}.</p>
+      <p className="sub first">{t('Split {name}, {amount}. Say how much belongs somewhere else; the rest stays in {category}.', { name: tx.merchant, amount: cents(own), category: tx.category })}</p>
       {parts.map((p, i) => (
         <div key={i} className="split-part">
-          <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="Amount" aria-label={`Amount of part ${i + 1}`} value={p.amount} onChange={(e) => set(i, 'amount', e.target.value)} autoFocus={i === 0} />
-          <CategoryPicker cats={cats.filter((c) => c.kind === t.kind || c.kind === 'transfer' || (c.kind === 'aside' && t.kind === 'expense') || (c.kind === 'expense' && t.kind === 'aside'))} value={p.category_id} onChange={(id) => set(i, 'category_id', id)} label={`Category of part ${i + 1}`} blank="Choose a category" allowNew={t.kind === 'expense'} />
-          {parts.length > 1 && <button type="button" className="link" onClick={() => setParts(parts.filter((_, j) => j !== i))}>Remove</button>}
+          <input type="number" min="0" step="0.01" inputMode="decimal" placeholder={t('Amount')} aria-label={t('Amount of part {n}', { n: i + 1 })} value={p.amount} onChange={(e) => set(i, 'amount', e.target.value)} autoFocus={i === 0} />
+          <CategoryPicker cats={cats.filter((c) => c.kind === tx.kind || c.kind === 'transfer' || (c.kind === 'aside' && tx.kind === 'expense') || (c.kind === 'expense' && tx.kind === 'aside'))} value={p.category_id} onChange={(id) => set(i, 'category_id', id)} label={t('Category of part {n}', { n: i + 1 })} blank={t('Choose a category')} allowNew={tx.kind === 'expense'} />
+          {parts.length > 1 && <button type="button" className="link" onClick={() => setParts(parts.filter((_, j) => j !== i))}>{t('Remove')}</button>}
         </div>
       ))}
-      <div className="split-part split-rest"><input type="text" readOnly tabIndex={-1} aria-label={`What stays in ${t.category}`} className={left <= 0 ? 'bad' : ''} value={cents(Math.max(0, left))} /><span className="sub">stays in {t.category}, worked out for you</span></div>
+      <div className="split-part split-rest"><input type="text" readOnly tabIndex={-1} aria-label={t('What stays in {category}', { category: tx.category })} className={left <= 0 ? 'bad' : ''} value={cents(Math.max(0, left))} /><span className="sub">{t('stays in {category}, worked out for you', { category: tx.category })}</span></div>
       <div className="add-actions">
-        <button type="submit" className="primary">Split it</button>
-        {parts.length < 8 && <button type="button" onClick={() => setParts([...parts, { category_id: '', amount: '' }])}>Add another part</button>}
-        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="submit" className="primary">{t('Split it')}</button>
+        {parts.length < 8 && <button type="button" onClick={() => setParts([...parts, { category_id: '', amount: '' }])}>{t('Add another part')}</button>}
+        <button type="button" onClick={onClose}>{t('Cancel')}</button>
       </div>
       {err && <p className="error" role="alert">{err}</p>}
     </form>
@@ -822,7 +829,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   // The month before this one, when Ledger has it: an empty new month offers it by name.
   const { data: monthList } = useData<string[]>('/api/months');
   const before = (() => { const [y, mo] = month.split('-').map(Number); const d = new Date(y, mo - 2, 1); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return monthList?.includes(k) ? k : ''; })();
-  const monthWord = (m: string) => (budgetStartDay() === 1 ? new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString('en-US', { month: 'long' }) : periodLong(m));
+  const monthWord = (m: string) => (budgetStartDay() === 1 ? new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString(locale(), { month: 'long' }) : periodLong(m));
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [bulkCat, setBulkCat] = useState('');
   const [toast, setToast] = useState<Toast>(null);
@@ -839,7 +846,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   // The purchase whose receipt picture is being looked at.
   const [receipt, setReceipt] = useState<number | null>(null);
   // Keeps a picture with a purchase the bank brought in, or any other without one.
-  const addReceipt = (t: any) => pickReceipt(t.split_of || t.id, (error) => { if (error) alert(error); else reload(); });
+  const addReceipt = (tx: any) => pickReceipt(tx.split_of || tx.id, (error) => { if (error) alert(error); else reload(); });
   // The round "+" button asks this page to open a form.
   useEffect(() => {
     const onAdd = (e: Event) => { const what = (e as CustomEvent).detail; setAddDir(what === 'deposit' ? 'in' : 'out'); setAdding(what === 'add' || what === 'deposit'); setScanning(what === 'scan'); setTransferring(what === 'transfer'); };
@@ -875,15 +882,15 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   useEffect(() => {
     if (!toast) return;
     // Messages with buttons stay up longer, so there's time to press Undo.
-    const t = setTimeout(() => setToast(null), toast.actions?.length ? 20000 : 6000);
-    return () => clearTimeout(t);
+    const tx = setTimeout(() => setToast(null), toast.actions?.length ? 20000 : 6000);
+    return () => clearTimeout(tx);
   }, [toast]);
 
   const days = useMemo(() => {
     const out: { date: string; items: any[] }[] = [];
-    for (const t of txs ?? []) {
-      if (out.at(-1)?.date !== t.date) out.push({ date: t.date, items: [] });
-      out.at(-1)!.items.push(t);
+    for (const tx of txs ?? []) {
+      if (out.at(-1)?.date !== tx.date) out.push({ date: tx.date, items: [] });
+      out.at(-1)!.items.push(tx);
     }
     return out;
   }, [txs]);
@@ -900,12 +907,12 @@ export default function Transactions({ month, review = false, start = '' }: { mo
     }
   };
   const undoAction = (undo: any): ToastAction => ({
-    label: 'Undo',
+    label: t('Undo'),
     run: async () => {
       try {
         await api('/api/transactions/restore', { method: 'POST', body: undo });
         reload();
-        setToast({ text: 'Undone.' });
+        setToast({ text: t('Undone.') });
       } catch (e: any) {
         setToast({ text: e.message });
       }
@@ -917,20 +924,20 @@ export default function Transactions({ month, review = false, start = '' }: { mo
    * same category to the merchant's other transactions unless it's a payment
    * app or similar, where each payment is for something different.
    */
-  const afterMove = async (t: any, category_id: number, name: string, first: { undo: any }, text: string) => {
+  const afterMove = async (tx: any, category_id: number, name: string, first: { undo: any }, text: string) => {
     if (!first.undo) return;
-    const { n } = await api(`/api/merchant-count?merchant=${encodeURIComponent(t.merchant)}`);
+    const { n } = await api(`/api/merchant-count?merchant=${encodeURIComponent(tx.merchant)}`);
     const actions: ToastAction[] = [];
-    if (n > 1 && !MIXED_PAYEE.test(t.merchant)) {
+    if (n > 1 && !MIXED_PAYEE.test(tx.merchant)) {
       actions.push({
-        label: `Apply to all ${n} from ${t.merchant}`,
+        label: t('Apply to all {n} from {name}', { n, name: tx.merchant }),
         run: async () => {
-          const all = await categorize({ category_id, applyToMerchant: t.merchant });
+          const all = await categorize({ category_id, applyToMerchant: tx.merchant });
           if (!all.undo) return;
           // Undoing this should also put the first transaction back where it started.
           const original = new Map(first.undo.items.map((it: any) => [it.id, it.category_id]));
           const items = all.undo.items.map((it: any) => (original.has(it.id) ? { id: it.id, category_id: original.get(it.id) } : it));
-          setToast({ text: `${all.changed} transactions from ${t.merchant} are now ${name}. Future ones will follow.`, actions: [undoAction({ items, rule: all.undo.rule })] });
+          setToast({ text: t('{n} transactions from {name} are now {category}. Future ones will follow.', { n: all.changed, name: tx.merchant, category: name }), actions: [undoAction({ items, rule: all.undo.rule })] });
         },
       });
     }
@@ -938,23 +945,23 @@ export default function Transactions({ month, review = false, start = '' }: { mo
     setToast({ text, actions });
   };
 
-  const changeOne = async (t: any, category_id: number) => {
-    const name = cats?.find((c) => c.id === category_id)?.name ?? 'the new category';
-    const first = await categorize({ ids: [t.id], category_id });
-    await afterMove(t, category_id, name, first, `${t.merchant} moved to ${name}.`);
+  const changeOne = async (tx: any, category_id: number) => {
+    const name = cats?.find((c) => c.id === category_id)?.name ?? t('the new category');
+    const first = await categorize({ ids: [tx.id], category_id });
+    await afterMove(tx, category_id, name, first, t('{name} moved to {category}.', { name: tx.merchant, category: name }));
   };
 
   const createAndApply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCat.name.trim()) return setNewErr('Enter a name for the category.');
+    if (!newCat.name.trim()) return setNewErr(t('Enter a name for the category.'));
     try {
       const c = await api('/api/categories', { method: 'POST', body: newCat });
       reloadCats();
-      const t = creating;
+      const tx = creating;
       setCreating(null);
       setNewCat({ name: '', icon: '' });
-      const first = await categorize({ ids: [t.id], category_id: c.id });
-      await afterMove(t, c.id, c.name, first, `${c.name} created and applied to ${t.merchant}.`);
+      const first = await categorize({ ids: [tx.id], category_id: c.id });
+      await afterMove(tx, c.id, c.name, first, t('{category} created and applied to {name}.', { category: c.name, name: tx.merchant }));
     } catch (e: any) {
       setNewErr(e.message);
     }
@@ -963,7 +970,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   const applyBulk = async () => {
     if (!bulkCat) return;
     const r = await categorize({ ids: [...picked], category_id: Number(bulkCat) });
-    if (r.undo) setToast({ text: `${r.changed} transactions recategorized.`, actions: [undoAction(r.undo)] });
+    if (r.undo) setToast({ text: t('{n} transactions recategorized.', { n: r.changed }), actions: [undoAction(r.undo)] });
     setPicked(new Set());
     setBulkCat('');
   };
@@ -973,33 +980,33 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   // Every side gig a purchase can be claimed for (server/gigreport.js): the first has no id.
   const gigs: { id: number | null; name: string }[] = gig.on ? [{ id: null, name: gig.name }, ...(gig.extras || []).map((x: any) => ({ id: x.id, name: x.name }))] : [];
   const gigName = (id: any) => gigs.find((g) => (g.id ?? null) === (id ?? null))?.name || gig.name;
-  const claimedFor = (t: any) => (t.deduct_kind === 'teaching' ? 'teaching' : gigName(t.gig_id));
+  const claimedFor = (tx: any) => (tx.deduct_kind === 'teaching' ? t('teaching') : gigName(tx.gig_id));
   const [kindFor, setKindFor] = useState<any>(null);
-  const claim = async (t: any, pct: number, kind: 'vipkid' | 'teaching' = t.deduct_kind, gigId: number | null = t.gig_id ?? null) => {
-    const label = kind === 'teaching' ? 'teaching' : gigName(gigId);
+  const claim = async (tx: any, pct: number, kind: 'vipkid' | 'teaching' = tx.deduct_kind, gigId: number | null = tx.gig_id ?? null) => {
+    const label = kind === 'teaching' ? t('teaching') : gigName(gigId);
     try {
-      await api('/api/transactions/deduct', { method: 'POST', body: { id: t.id, pct, kind, gig: gigId } });
+      await api('/api/transactions/deduct', { method: 'POST', body: { id: tx.id, pct, kind, gig: gigId } });
       reload();
-      const { n } = await api(`/api/merchant-count?merchant=${encodeURIComponent(t.merchant)}`);
-      const what = pct > 0 ? `${pct}% of ${t.merchant} claimed for ${label}.` : `${t.merchant} is no longer claimed.`;
+      const { n } = await api(`/api/merchant-count?merchant=${encodeURIComponent(tx.merchant)}`);
+      const what = pct > 0 ? t('{pct}% of {name} claimed for {what}.', { pct, name: tx.merchant, what: label }) : t('{name} is no longer claimed.', { name: tx.merchant });
       const actions: ToastAction[] = [];
-      if (n > 1 && !MIXED_PAYEE.test(t.merchant)) {
+      if (n > 1 && !MIXED_PAYEE.test(tx.merchant)) {
         actions.push({
-          label: pct > 0 ? `Claim all ${n} from ${t.merchant}` : `Unclaim all ${n} from ${t.merchant}`,
+          label: pct > 0 ? t('Claim all {n} from {name}', { n, name: tx.merchant }) : t('Unclaim all {n} from {name}', { n, name: tx.merchant }),
           run: async () => {
-            const r = await api('/api/transactions/deduct', { method: 'POST', body: { pct, kind, gig: gigId, applyToMerchant: t.merchant } });
+            const r = await api('/api/transactions/deduct', { method: 'POST', body: { pct, kind, gig: gigId, applyToMerchant: tx.merchant } });
             reload();
-            setToast({ text: pct > 0 ? `${r.changed} purchases from ${t.merchant} claimed at ${pct}%. Future ones will follow.` : `${r.changed} purchases from ${t.merchant} unclaimed.` });
+            setToast({ text: pct > 0 ? t('{n} purchases from {name} claimed at {pct}%. Future ones will follow.', { n: r.changed, name: tx.merchant, pct }) : t('{n} purchases from {name} unclaimed.', { n: r.changed, name: tx.merchant }) });
           },
         });
       }
       // Undo puts this one purchase back to how it was claimed before.
       actions.push({
-        label: 'Undo',
+        label: t('Undo'),
         run: async () => {
-          await api('/api/transactions/deduct', { method: 'POST', body: { id: t.id, pct: t.deduct_pct, kind: t.deduct_kind, gig: t.gig_id ?? null } });
+          await api('/api/transactions/deduct', { method: 'POST', body: { id: tx.id, pct: tx.deduct_pct, kind: tx.deduct_kind, gig: tx.gig_id ?? null } });
           reload();
-          setToast({ text: 'Undone.' });
+          setToast({ text: t('Undone.') });
         },
       });
       setToast({ text: what, actions });
@@ -1009,57 +1016,57 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   };
 
   // Puts a split purchase back together as one.
-  const unsplit = async (t: any) => {
-    try { await api(`/api/transactions/${t.id}/unsplit`, { method: 'POST' }); reload(); } catch (e: any) { setToast({ text: e.message }); }
+  const unsplit = async (tx: any) => {
+    try { await api(`/api/transactions/${tx.id}/unsplit`, { method: 'POST' }); reload(); } catch (e: any) { setToast({ text: e.message }); }
   };
   // Leave a transaction out of spending and income (a double-posted charge, say), or put it back.
-  const leaveOut = async (t: any, on: boolean) => {
-    if (on && !(await sure(`Leave ${t.merchant} (${cents(Math.abs(t.amount))}) out of your ${t.amount > 0 ? 'income' : 'spending and budgets'}? It stays in the list, and "Put back" undoes this.`))) return;
+  const leaveOut = async (tx: any, on: boolean) => {
+    if (on && !(await sure(tx.amount > 0 ? t('Leave {name} ({amount}) out of your income? It stays in the list, and "Put back" undoes this.', { name: tx.merchant, amount: cents(Math.abs(tx.amount)) }) : t('Leave {name} ({amount}) out of your spending and budgets? It stays in the list, and "Put back" undoes this.', { name: tx.merchant, amount: cents(Math.abs(tx.amount)) })))) return;
     try {
-      await api(`/api/transactions/${t.id}/leave-out`, { method: 'POST', body: { on } });
+      await api(`/api/transactions/${tx.id}/leave-out`, { method: 'POST', body: { on } });
       reload();
-      setToast({ text: on ? `${t.merchant} is left out of your totals.` : `${t.merchant} counts again.` });
+      setToast({ text: on ? t('{name} is left out of your totals.', { name: tx.merchant }) : t('{name} counts again.', { name: tx.merchant }) });
     } catch (e: any) { setToast({ text: e.message }); }
   };
-  const asIncome = async (t: any) => {
-    try { await api(`/api/transactions/${t.id}/income`, { method: 'POST' }); reload(); setToast({ text: `${t.merchant} now counts as income.` }); } catch (e: any) { setToast({ text: e.message }); }
+  const asIncome = async (tx: any) => {
+    try { await api(`/api/transactions/${tx.id}/income`, { method: 'POST' }); reload(); setToast({ text: t('{name} now counts as income.', { name: tx.merchant }) }); } catch (e: any) { setToast({ text: e.message }); }
   };
-  const asRefund = async (t: any) => {
-    try { const r = await api(`/api/transactions/${t.id}/refund`, { method: 'POST' }); alert(`Filed as a refund under ${r.category}, so it comes off that spending${r.from ? ` (matched to ${r.from})` : ''}.`); reload(); } catch (e: any) { alert(e.message); }
+  const asRefund = async (tx: any) => {
+    try { const r = await api(`/api/transactions/${tx.id}/refund`, { method: 'POST' }); alert(r.from ? t('Filed as a refund under {category}, so it comes off that spending (matched to {from}).', { category: r.category, from: r.from }) : t('Filed as a refund under {category}, so it comes off that spending.', { category: r.category })); reload(); } catch (e: any) { alert(e.message); }
   };
-  const remove = async (t: any) => {
+  const remove = async (tx: any) => {
     // No "are you sure": Undo is offered for a few seconds, and for ten minutes the server can put it back.
     try {
-      const r = await api(`/api/transactions/${t.id}`, { method: 'DELETE' });
+      const r = await api(`/api/transactions/${tx.id}`, { method: 'DELETE' });
       reload();
       setToast(null);
-      offerUndo(r.both ? 'Transfer removed, both sides of it.' : `${t.merchant} removed.`, r.undo);
+      offerUndo(r.both ? t('Transfer removed, both sides of it.') : t('{name} removed.', { name: tx.merchant }), r.undo);
     } catch (e: any) {
       setToast({ text: e.message });
     }
   };
 
   // The bank never listed a purchase you typed in: keep it as an ordinary hand-added transaction.
-  const keep = async (t: any) => {
+  const keep = async (tx: any) => {
     try {
-      await api(`/api/transactions/${t.id}`, { method: 'PATCH', body: { waiting: false } });
+      await api(`/api/transactions/${tx.id}`, { method: 'PATCH', body: { waiting: false } });
       reload();
-      setToast({ text: `${t.merchant} kept.` });
+      setToast({ text: t('{name} kept.', { name: tx.merchant }) });
     } catch (e: any) {
       setToast({ text: e.message });
     }
   };
 
   // What sliding a row left uncovers on a phone.
-  const swipeActions = (t: any) => {
-    const canClaim = t.amount < 0 && t.kind === 'expense' && (gig.on || gig.teachers > 0 || t.deduct_pct > 0);
-    if (!canClaim && !t.manual) return null;
+  const swipeActions = (tx: any) => {
+    const canClaim = tx.amount < 0 && tx.kind === 'expense' && (gig.on || gig.teachers > 0 || tx.deduct_pct > 0);
+    if (!canClaim && !tx.manual) return null;
     return (
       <>
-        {canClaim && (t.deduct_pct > 0
-          ? <button className="quiet" onClick={() => claim(t, 0)}>Unclaim</button>
-          : <>{gigs.map((g) => <button key={g.id ?? 0} onClick={() => claim(t, 100, 'vipkid', g.id)}>Claim for {g.name}</button>)}{gig.teachers > 0 && <button onClick={() => claim(t, 100, 'teaching')}>Claim for teaching</button>}</>)}
-        {t.manual ? <button className="danger" onClick={() => remove(t)}>Remove</button> : null}
+        {canClaim && (tx.deduct_pct > 0
+          ? <button className="quiet" onClick={() => claim(tx, 0)}>{t('Unclaim')}</button>
+          : <>{gigs.map((g) => <button key={g.id ?? 0} onClick={() => claim(tx, 100, 'vipkid', g.id)}>{t('Claim for {name}', { name: g.name })}</button>)}{gig.teachers > 0 && <button onClick={() => claim(tx, 100, 'teaching')}>{t('Claim for teaching')}</button>}</>)}
+        {tx.manual ? <button className="danger" onClick={() => remove(tx)}>{t('Remove')}</button> : null}
       </>
     );
   };
@@ -1071,38 +1078,38 @@ export default function Transactions({ month, review = false, start = '' }: { mo
   const [sheetAt, setSheetAt] = useState<DOMRect | null>(null);
   // On a phone the checking card is one line until tapped.
   const [estOpen, setEstOpen] = useState(false);
-  const sheetFor = (t: any): SheetItem[] => {
-    const whole = !t.split_of && !t.parts && t.kind !== 'transfer';
-    const stale = t.waiting && daysAgo(t.date) > WAITING_DAYS;
-    const expense = t.amount < 0 && t.kind === 'expense';
+  const sheetFor = (tx: any): SheetItem[] => {
+    const whole = !tx.split_of && !tx.parts && tx.kind !== 'transfer';
+    const stale = tx.waiting && daysAgo(tx.date) > WAITING_DAYS;
+    const expense = tx.amount < 0 && tx.kind === 'expense';
     return [
-      !t.split_of && !t.parts && !t.pending && !t.waiting && t.kind !== 'transfer' && Math.abs(t.amount) >= 0.02 && { label: 'Split across categories', run: () => { setSplitting(t.id); setOpen(t.id); } },
-      t.parts > 0 && { label: 'Split again', run: () => setSplitting(t.id) },
-      (t.split_of || t.parts > 0) && { label: 'Undo the split', run: () => unsplit(t) },
-      ...(expense && !t.deduct_pct ? gigs.map((g) => ({ label: `Claim for ${g.name}`, hint: 'A business expense on your taxes', run: () => claim(t, 100, 'vipkid', g.id) })) : []),
-      expense && t.deduct_pct > 0 && t.deduct_kind !== 'teaching' && gig.on && { label: t.cost_kind ? `Kind: ${kindLabel(t.cost_kind)}` : 'Kind of cost', hint: 'Equipment, meals, supplies, fees and dues, or other', run: () => setKindFor(t) },
-      expense && !t.deduct_pct && gig.teachers > 0 && { label: 'Claim for teaching', hint: 'A classroom expense on your taxes', run: () => claim(t, 100, 'teaching') },
-      expense && t.deduct_pct > 0 && { label: 'Unclaim', hint: `${t.deduct_pct}% is claimed for ${claimedFor(t)}`, run: () => claim(t, 0) },
-      t.cat_key === 'Deposit' && t.amount > 0 && !t.pending && !t.split_of && { label: "It's income", hint: 'Not counted as income now', run: () => asIncome(t) },
-      t.amount > 0 && t.kind !== 'expense' && (t.kind !== 'transfer' || t.cat_key === 'Deposit') && !t.pending && !t.split_of && { label: "It's a refund", hint: 'Comes off the spending it refunds', run: () => asRefund(t) },
-      stale && { label: 'Keep it', hint: `Not found at the bank after ${WAITING_DAYS} days`, run: () => keep(t) },
-      (t.waiting || t.manual) && !stale && whole && { label: 'Edit', hint: 'Name, amount, date or account', run: () => { setEditing(t.id); setOpen(t.id); } },
-      t.receipt && { label: 'See the receipt', run: () => setReceipt(t.split_of || t.id) },
-      !t.receipt && t.amount < 0 && !t.pending && { label: 'Add a receipt', hint: 'A picture kept with this purchase', run: () => addReceipt(t) },
-      { label: 'Change the icon', run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: t.merchant, label: String(t.merchant).trim() } })) },
-      t.left_out ? { label: 'Put back in your totals', run: () => leaveOut(t, false) }
-        : !t.pending && whole && { label: 'Leave out', hint: 'Out of your totals: for a charge posted twice, or one that should not count', run: () => leaveOut(t, true) },
-      t.kind !== 'transfer' && { label: 'Show me how these work', hint: 'A short guide to Leave out, refund and income', run: () => showGuide('leave-out') },
-      (t.waiting || t.manual) && { label: 'Remove', danger: true, run: () => remove(t) },
+      !tx.split_of && !tx.parts && !tx.pending && !tx.waiting && tx.kind !== 'transfer' && Math.abs(tx.amount) >= 0.02 && { label: t('Split across categories'), run: () => { setSplitting(tx.id); setOpen(tx.id); } },
+      tx.parts > 0 && { label: t('Split again'), run: () => setSplitting(tx.id) },
+      (tx.split_of || tx.parts > 0) && { label: t('Undo the split'), run: () => unsplit(tx) },
+      ...(expense && !tx.deduct_pct ? gigs.map((g) => ({ label: t('Claim for {name}', { name: g.name }), hint: t('A business expense on your taxes'), run: () => claim(tx, 100, 'vipkid', g.id) })) : []),
+      expense && tx.deduct_pct > 0 && tx.deduct_kind !== 'teaching' && gig.on && { label: tx.cost_kind ? t('Kind: {kind}', { kind: kindLabel(tx.cost_kind) }) : t('Kind of cost'), hint: t('Equipment, meals, supplies, fees and dues, or other'), run: () => setKindFor(tx) },
+      expense && !tx.deduct_pct && gig.teachers > 0 && { label: t('Claim for teaching'), hint: t('A classroom expense on your taxes'), run: () => claim(tx, 100, 'teaching') },
+      expense && tx.deduct_pct > 0 && { label: t('Unclaim'), hint: t('{pct}% is claimed for {what}', { pct: tx.deduct_pct, what: claimedFor(tx) }), run: () => claim(tx, 0) },
+      tx.cat_key === 'Deposit' && tx.amount > 0 && !tx.pending && !tx.split_of && { label: t("It's income"), hint: t('Not counted as income now'), run: () => asIncome(tx) },
+      tx.amount > 0 && tx.kind !== 'expense' && (tx.kind !== 'transfer' || tx.cat_key === 'Deposit') && !tx.pending && !tx.split_of && { label: t("It's a refund"), hint: t('Comes off the spending it refunds'), run: () => asRefund(tx) },
+      stale && { label: t('Keep it'), hint: t('Not found at the bank after {n} days', { n: WAITING_DAYS }), run: () => keep(tx) },
+      (tx.waiting || tx.manual) && !stale && whole && { label: t('Edit'), hint: t('Name, amount, date or account'), run: () => { setEditing(tx.id); setOpen(tx.id); } },
+      tx.receipt && { label: t('See the receipt'), run: () => setReceipt(tx.split_of || tx.id) },
+      !tx.receipt && tx.amount < 0 && !tx.pending && { label: t('Add a receipt'), hint: t('A picture kept with this purchase'), run: () => addReceipt(tx) },
+      { label: t('Change the icon'), run: () => dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: tx.merchant, label: String(tx.merchant).trim() } })) },
+      tx.left_out ? { label: t('Put back in your totals'), run: () => leaveOut(tx, false) }
+        : !tx.pending && whole && { label: t('Leave out'), hint: t('Out of your totals: for a charge posted twice, or one that should not count'), run: () => leaveOut(tx, true) },
+      tx.kind !== 'transfer' && { label: t('Show me how these work'), hint: t('A short guide to Leave out, refund and income'), run: () => showGuide('leave-out') },
+      (tx.waiting || tx.manual) && { label: t('Remove'), danger: true, run: () => remove(tx) },
     ];
   };
-  const sheetSub = (t: any) => [
-    dayLong(t.date), t.account, t.notes,
-    t.pending && 'pending', t.waiting && 'waiting for the bank', !t.waiting && t.manual && 'added by you',
-    t.left_out && 'left out of your totals',
-    t.split_of && `part of a ${cents(Math.abs(t.whole))} purchase`, t.parts > 0 && `split: ${cents(Math.abs(t.amount))} of a ${cents(Math.abs(t.whole))} purchase`,
+  const sheetSub = (tx: any) => [
+    dayLong(tx.date), tx.account, tx.notes,
+    tx.pending && t('pending'), tx.waiting && t('waiting for the bank'), !tx.waiting && tx.manual && t('added by you'),
+    tx.left_out && t('left out of your totals'),
+    tx.split_of && t('part of a {amount} purchase', { amount: cents(Math.abs(tx.whole)) }), tx.parts > 0 && t('split: {part} of a {amount} purchase', { part: cents(Math.abs(tx.amount)), amount: cents(Math.abs(tx.whole)) }),
   ].filter(Boolean).join(' · ');
-  const sheetTx = sheet == null ? null : txs?.find((t: any) => t.id === sheet);
+  const sheetTx = sheet == null ? null : txs?.find((tx: any) => tx.id === sheet);
 
   const toggle = (id: number) =>
     setPicked((p) => {
@@ -1117,12 +1124,12 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       {kindFor && <KindWindow t={kindFor} onClose={() => setKindFor(null)} onDone={reload} />}
       {receipt != null && createPortal(
         <div className="about-overlay" onClick={() => setReceipt(null)}>
-          <div className="about-pop scan-pop" role="dialog" aria-modal="true" aria-label="Receipt" onClick={(e) => e.stopPropagation()}>
-            <header className="about-pop-head"><h2>Receipt</h2><button className="about-close" onClick={() => setReceipt(null)} aria-label="Close">×</button></header>
-            <div className="about-page receipt-view"><img src={at(`/api/transactions/${receipt}/receipt`)} alt="The receipt kept for this purchase" /></div>
+          <div className="about-pop scan-pop" role="dialog" aria-modal="true" aria-label={t('Receipt')} onClick={(e) => e.stopPropagation()}>
+            <header className="about-pop-head"><h2>{t('Receipt')}</h2><button className="about-close" onClick={() => setReceipt(null)} aria-label={t('Close')}>×</button></header>
+            <div className="about-page receipt-view"><img src={at(`/api/transactions/${receipt}/receipt`)} alt={t('The receipt kept for this purchase')} /></div>
             <footer className="about-pop-foot scan-pop-foot">
-              <button onClick={async () => { if ((await sure('Remove this picture? The purchase itself stays.'))) { await api(`/api/transactions/${receipt}/receipt`, { method: 'DELETE' }); setReceipt(null); reload(); } }}>Remove the picture</button>
-              <button className="primary" onClick={() => setReceipt(null)}>Done</button>
+              <button onClick={async () => { if ((await sure(t('Remove this picture? The purchase itself stays.')))) { await api(`/api/transactions/${receipt}/receipt`, { method: 'DELETE' }); setReceipt(null); reload(); } }}>{t('Remove the picture')}</button>
+              <button className="primary" onClick={() => setReceipt(null)}>{t('Done')}</button>
             </footer>
           </div>
         </div>,
@@ -1132,37 +1139,37 @@ export default function Transactions({ month, review = false, start = '' }: { mo
         {/* On a phone the search box and filters sit behind this one button. */}
         <button className="search-toggle" aria-expanded={searching} onClick={() => setSearching(!searching)}>
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <span>Search transactions</span>
+          <span>{t('Search transactions')}</span>
           {filtersOn > 0 && <b className="count">{filtersOn}</b>}
           <svg className="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
-        <input type="search" placeholder="Search names, notes or an amount" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" />
-        <select value={range} onChange={(e) => setRange(e.target.value as any)} aria-label="Date range">
-          <option value="month">This month</option>
-          <option value="all">All time</option>
+        <input type="search" placeholder={t('Search names, notes or an amount')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('Search transactions')} />
+        <select value={range} onChange={(e) => setRange(e.target.value as any)} aria-label={t('Date range')}>
+          <option value="month">{t('This month')}</option>
+          <option value="all">{t('All time')}</option>
         </select>
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-          <option value="">All categories</option>
-          {cats?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t('Category')}>
+          <option value="">{t('All categories')}</option>
+          {cats?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ` ${t('(not counted)')}` : ''}</option>)}
         </select>
-        <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Account">
-          <option value="">All accounts</option>
-          {owners.marked && owners.list.map((w) => <option key={w} value={`who:${w}`}>{owners.possessive(w)} accounts</option>)}
+        <select value={account} onChange={(e) => setAccount(e.target.value)} aria-label={t('Account')}>
+          <option value="">{t('All accounts')}</option>
+          {owners.marked && owners.list.map((w) => <option key={w} value={`who:${w}`}>{t('{who} accounts', { who: owners.possessive(w) })}</option>)}
           {acc?.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
         <label className="check inline">
           <input type="checkbox" checked={reviewOnly} onChange={(e) => setReviewOnly(e.target.checked)} />
-          Needs a category
+          {t('Needs a category')}
         </label>
         <label className="check inline">
           <input type="checkbox" checked={claimedOnly} onChange={(e) => setClaimedOnly(e.target.checked)} />
-          Tax deductions only
+          {t('Tax deductions only')}
         </label>
-        {filtersOn > 0 && <button className="link clear-filters" onClick={() => { setQ(''); setRange('month'); setCategory(''); setAccount(''); setReviewOnly(false); setClaimedOnly(false); }}>Clear search</button>}
+        {filtersOn > 0 && <button className="link clear-filters" onClick={() => { setQ(''); setRange('month'); setCategory(''); setAccount(''); setReviewOnly(false); setClaimedOnly(false); }}>{t('Clear search')}</button>}
         {/* On a phone the round "+" button does these two. */}
-        {!adding && <button className="primary add-btn" onClick={() => { setAddDir('out'); setAdding(true); setScanning(false); setTransferring(false); }}>Add transaction</button>}
-        {!scanning && <button className="add-btn" onClick={() => { setScanning(true); setAdding(false); setTransferring(false); }}>Add from a receipt</button>}
-        {!transferring && <button className="add-btn" onClick={() => { setTransferring(true); setAdding(false); setScanning(false); }}>Record a transfer</button>}
+        {!adding && <button className="primary add-btn" onClick={() => { setAddDir('out'); setAdding(true); setScanning(false); setTransferring(false); }}>{t('Add transaction')}</button>}
+        {!scanning && <button className="add-btn" onClick={() => { setScanning(true); setAdding(false); setTransferring(false); }}>{t('Add from a receipt')}</button>}
+        {!transferring && <button className="add-btn" onClick={() => { setTransferring(true); setAdding(false); setScanning(false); }}>{t('Record a transfer')}</button>}
       </div>
 
       {adding && cats && acc && (
@@ -1173,7 +1180,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
           cats={cats.filter((c) => c.kind !== 'transfer' || c.key === 'Deposit')}
           accounts={acc.accounts}
           onClose={() => setAdding(false)}
-          onAdded={(a) => { setAdding(false); reload(); let paycheck = false; try { paycheck = localStorage.getItem('ledger-budget-view') === 'paycheck'; } catch { /* private window */ } setToast(addedToast(a, paycheck, { cents, money })); }}
+          onAdded={(a) => { setAdding(false); reload(); let paycheck = false; try { paycheck = localStorage.getItem('ledger-budget-view') === 'paycheck'; } catch { /* private window */ } setToast({ ...addedToast(a, paycheck, { cents, money }), added: true }); }}
         />
       )}
 
@@ -1188,7 +1195,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
           onClose={() => setScanning(false)}
           onAdded={(added, failed) => {
             setScanning(false); reload();
-            setToast({ text: `${added} transaction${added === 1 ? '' : 's'} added.${failed ? ` ${failed} couldn't be added.` : ''} They'll be replaced by the bank's entries as those arrive.` });
+            setToast({ text: `${plural(added, '{n} transaction added.', '{n} transactions added.')}${failed ? ` ${t("{n} couldn't be added.", { n: failed })}` : ''} ${t("They'll be replaced by the bank's entries as those arrive.")}` });
           }}
         />
       )}
@@ -1198,25 +1205,27 @@ export default function Transactions({ month, review = false, start = '' }: { mo
       {est && est.accounts.length > 0 && (
         <section className={`card estimate ${estOpen ? 'open' : ''}`}>
           <div className="estimate-top" onClick={() => setEstOpen(!estOpen)}>
-            <div className="label">Estimated in checking</div>
+            <div className="label">{t('Estimated in checking')}</div>
             <div className="value"><Roll value={est.estimate} format={cents} /></div>
-            <button type="button" className="estimate-more" aria-expanded={estOpen} aria-label="How this figure is worked out"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+            <button type="button" className="estimate-more" aria-expanded={estOpen} aria-label={t('How this figure is worked out')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
           </div>
           {est.byHand ? (
             <div className="estimate-how">
-              <small>You keep this account yourself, so this is the balance you gave it plus everything entered on it since. To correct it, use "Set balance" on the <a href="#accounts" onClick={jump(GO.setBalance)}>Accounts</a> page.</small>
+              <small>{tn(t('You keep this account yourself, so this is the balance you gave it plus everything entered on it since. To correct it, use "Set balance" on the {accounts} page.'), { accounts: <a href="#accounts" onClick={jump(GO.setBalance)}>{t('Accounts')}</a> })}</small>
             </div>
           ) : (
           <div className="estimate-how">
-            <div><span>Posted at the bank</span><span className="num">{cents(est.posted)}</span></div>
-            <div className={est.basis === 'bank' ? 'used' : ''}><span>Pending purchases and payments at the bank</span><span className="num">{(est.bankOut ?? est.bankPending) > 0 ? `-${cents(est.bankOut ?? est.bankPending)}` : cents(0)}</span></div>
-            <div className={est.basis === 'waiting' ? 'used' : ''}><span>Entered by you, waiting for the bank{est.waitingCount ? ` (${est.waitingCount})` : ''}</span><span className="num">{est.waiting > 0 ? `-${cents(est.waiting)}` : est.waiting < 0 ? `+${cents(-est.waiting)}` : cents(0)}</span></div>
-            {est.fileOut > 0 && <div className={est.basis === 'waiting' ? 'used' : ''}><span>From your bank's file, newer than the bank's last reading{est.fileCount ? ` (${est.fileCount})` : ''}</span><span className="num">-{cents(est.fileOut)}</span></div>}
-            {est.bankIn > 0 && <div className={est.bankIn >= est.incoming ? 'used' : ''}><span>Money in the bank has received and not yet posted</span><span className="num">+{cents(est.bankIn)}</span></div>}
-            {est.incoming > 0 && <div className={est.incoming > (est.bankIn || 0) ? 'used' : ''}><span>Money in you've recorded, waiting for the bank{est.incomingCount ? ` (${est.incomingCount})` : ''}</span><span className="num">+{cents(est.incoming)}</span></div>}
+            <div><span>{t('Posted at the bank')}</span><span className="num">{cents(est.posted)}</span></div>
+            <div className={est.basis === 'bank' || est.basis === 'each' ? 'used' : ''}><span>{t('Pending purchases and payments at the bank')}</span><span className="num">{(est.bankOut ?? est.bankPending) > 0 ? `-${cents(est.bankOut ?? est.bankPending)}` : cents(0)}</span></div>
+            <div className={est.basis === 'waiting' || est.basis === 'each' ? 'used' : ''}><span>{t('Entered by you, waiting for the bank')}{est.waitingCount ? ` (${est.waitingCount})` : ''}</span><span className="num">{est.waiting > 0 ? `-${cents(est.waiting)}` : est.waiting < 0 ? `+${cents(-est.waiting)}` : cents(0)}</span></div>
+            {est.fileOut > 0 && <div className={est.basis === 'waiting' || est.basis === 'each' ? 'used' : ''}><span>{t("From your bank's file, newer than the bank's last reading")}{est.fileCount ? ` (${est.fileCount})` : ''}</span><span className="num">-{cents(est.fileOut)}</span></div>}
+            {est.bankIn > 0 && <div className={est.bankIn >= est.incoming ? 'used' : ''}><span>{t('Money in the bank has received and not yet posted')}</span><span className="num">+{cents(est.bankIn)}</span></div>}
+            {est.incoming > 0 && <div className={est.incoming > (est.bankIn || 0) ? 'used' : ''}><span>{t("Money in you've recorded, waiting for the bank")}{est.incomingCount ? ` (${est.incomingCount})` : ''}</span><span className="num">+{cents(est.incoming)}</span></div>}
             <small>
-              The pending and waiting lines mostly cover the same purchases, so only the larger one is taken off.
-              {est.bankAsOf || est.syncedAt ? ` The bank's figures are from ${new Date(est.bankAsOf ?? est.syncedAt).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}; anything since then only counts if you've entered it.` : ''}
+              {est.basis === 'each'
+                ? t('Pending and waiting purchases mostly overlap, so each account takes off only the larger of the two: {amount} in all.', { amount: cents(est.held) })
+                : t('The pending and waiting lines mostly cover the same purchases, so only the larger one is taken off.')}
+              {est.bankAsOf || est.syncedAt ? ` ${t("The bank's figures are from {when}; anything since then only counts if you've entered it.", { when: new Date(est.bankAsOf ?? est.syncedAt).toLocaleString(locale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) })}` : ''}
             </small>
           </div>
           )}
@@ -1225,22 +1234,22 @@ export default function Transactions({ month, review = false, start = '' }: { mo
 
       {creating && (
         <form className="card add-form" onSubmit={createAndApply} noValidate>
-          <div className="card-head"><h2>New category for {creating.merchant}</h2></div>
+          <div className="card-head"><h2>{t('New category for {name}', { name: creating.merchant })}</h2></div>
           <div className="add-grid">
-            <label>Name<input type="text" value={newCat.name} autoFocus placeholder="Haircuts" onChange={(e) => { setNewCat({ ...newCat, name: e.target.value }); setNewErr(''); }} /></label>
+            <label>{t('Name')}<input type="text" value={newCat.name} autoFocus placeholder={t('Haircuts')} onChange={(e) => { setNewCat({ ...newCat, name: e.target.value }); setNewErr(''); }} /></label>
             <EmojiPick value={newCat.icon} onChange={(v) => setNewCat({ ...newCat, icon: v })} />
           </div>
           {newErr && <p className="error" role="alert">{newErr}</p>}
           <div className="add-actions">
-            <button type="submit" className="primary">Create and apply</button>
-            <button type="button" onClick={() => setCreating(null)}>Cancel</button>
+            <button type="submit" className="primary">{t('Create and apply')}</button>
+            <button type="button" onClick={() => setCreating(null)}>{t('Cancel')}</button>
           </div>
         </form>
       )}
 
       {reviewOnly && (
         <p className="sub" style={{ margin: '0 0 12px' }}>
-          Showing what still needs a category: everything in "Other", plus Venmo and Cash App transfers. The bank doesn't pass along Venmo's notes, so those need you to say what each was.
+          {t('Showing what still needs a category: everything in "Other", plus Venmo and Cash App transfers. The bank doesn\'t pass along Venmo\'s notes, so those need you to say what each was.')}
         </p>
       )}
 
@@ -1248,81 +1257,81 @@ export default function Transactions({ month, review = false, start = '' }: { mo
         {error && <p className="error">{error}</p>}
         {!txs && !error && <div className="skel" aria-busy="true">{[72, 58, 80, 64, 76, 52].map((w, i) => <i key={i} style={{ width: `${w}%`, height: 16 }} />)}</div>}
         {txs && txs.length === 0 && (q || category || account || review
-          ? <p className="sub">No transactions match. Try a different search or date range.</p>
+          ? <p className="sub">{t('No transactions match. Try a different search or date range.')}</p>
           : range === 'month'
             // A month with nothing in it yet (the 1st, before the bank has reported) says which month
             // and offers the way to everything earlier.
-            ? <Empty icon="🧾" action={{ label: 'Add a purchase', run: () => openIn('add') }} quiet={before ? { label: `See ${monthWord(before)}`, run: () => dispatchEvent(new CustomEvent('ledger-month', { detail: before })) } : { label: 'Show every month', run: () => setRange('all') }}>No transactions recorded for {monthWord(month)}, yet. Purchases show up here as they come in.</Empty>
-            : <Empty icon="🧾" action={{ label: 'Add a purchase', run: () => openIn('add') }} quiet={{ label: 'Connect your bank', run: () => goTo(GO.bank) }}>No transactions recorded yet. Purchases and deposits show up here as they come in.</Empty>)}
-        {txs?.length === 500 && <p className="sub">Showing the latest 500. Narrow the search to see older ones.</p>}
+            ? <Empty icon="🧾" action={{ label: t('Add a purchase'), run: () => openIn('add') }} quiet={before ? { label: t('See {month}', { month: monthWord(before) }), run: () => dispatchEvent(new CustomEvent('ledger-month', { detail: before })) } : { label: t('Show every month'), run: () => setRange('all') }}>{t('No transactions recorded for {month}, yet. Purchases show up here as they come in.', { month: monthWord(month) })}</Empty>
+            : <Empty icon="🧾" action={{ label: t('Add a purchase'), run: () => openIn('add') }} quiet={{ label: t('Connect your bank'), run: () => goTo(GO.bank) }}>{t('No transactions recorded yet. Purchases and deposits show up here as they come in.')}</Empty>)}
+        {txs?.length === 500 && <p className="sub">{t('Showing the latest 500. Narrow the search to see older ones.')}</p>}
         {days.map((d) => (
           <div key={d.date}>
             <div className="day-head">{dayLong(d.date)}</div>
-            {d.items.map((t) => (
-              <div key={t.id}>
-              <SwipeRow actions={swipeActions(t)}>
-              <div className={`tx ${picked.has(t.id) ? 'picked' : ''} ${open === t.id ? 'open' : ''}`}>
-                <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Select ${t.merchant}`} />
-                <button type="button" className="logo-btn" aria-label={`Change the icon for ${t.merchant}`} title="Change this icon" onClick={() => { if (isPhone()) return dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: t.merchant, label: String(t.merchant).trim() } })); setOpen(t.id); setTimeout(() => dispatchEvent(new CustomEvent('ledger-logo-open', { detail: t.id })), 0); }}><Logo name={t.merchant} fallback={t.icon} /></button>
-                <span className="grow" onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input, select, a')) { if (isPhone()) { setSheetAt(null); setSheet(t.id); } } }}>
+            {d.items.map((tx) => (
+              <div key={tx.id}>
+              <SwipeRow actions={swipeActions(tx)}>
+              <div className={`tx ${picked.has(tx.id) ? 'picked' : ''} ${open === tx.id ? 'open' : ''}`}>
+                <input type="checkbox" checked={picked.has(tx.id)} onChange={() => toggle(tx.id)} aria-label={t('Select {name}', { name: tx.merchant })} />
+                <button type="button" className="logo-btn" aria-label={t('Change the icon for {name}', { name: tx.merchant })} title={t('Change this icon')} onClick={() => { if (isPhone()) return dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: tx.merchant, label: String(tx.merchant).trim() } })); setOpen(tx.id); setTimeout(() => dispatchEvent(new CustomEvent('ledger-logo-open', { detail: tx.id })), 0); }}><Logo name={tx.merchant} fallback={tx.icon} /></button>
+                <span className="grow" onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input, select, a')) { if (isPhone()) { setSheetAt(null); setSheet(tx.id); } } }}>
                   <span className="tx-name">
-                    {t.merchant}
-                    {t.waiting ? <i className="pulse" role="img" aria-label="Waiting for the bank" /> : null}
-                    {t.left_out ? <em className="left-out-tag">left out</em> : null}
-                    {t.kind === 'aside' ? <em className="left-out-tag" title="This category is left out of the budget (Budgets page).">not counted</em> : null}
-                    {!t.left_out && t.acct_out ? <em className="left-out-tag" title="This account is left out of the budget (Accounts page). Choose a category to count this one purchase.">account left out</em> : null}
-                    {!t.waiting && t.settled_at && Date.now() - t.settled_at < 3 * 86400000 ? <i className="matched" role="img" aria-label="The bank's entry matched the one you added">✓</i> : null}
+                    {tx.merchant}
+                    {tx.waiting ? <i className="pulse" role="img" aria-label={t('Waiting for the bank')} /> : null}
+                    {tx.left_out ? <em className="left-out-tag">{t('left out')}</em> : null}
+                    {tx.kind === 'aside' ? <em className="left-out-tag" title={t('This category is left out of the budget (Budgets page).')}>{t('not counted')}</em> : null}
+                    {!tx.left_out && tx.acct_out ? <em className="left-out-tag" title={t('This account is left out of the budget (Accounts page). Choose a category to count this one purchase.')}>{t('account left out')}</em> : null}
+                    {!tx.waiting && tx.settled_at && Date.now() - tx.settled_at < 3 * 86400000 ? <i className="matched" role="img" aria-label={t("The bank's entry matched the one you added")}>✓</i> : null}
                   </span>
-                  <small className="tx-info">{sheetSub(t).split(' · ').slice(1).join(' · ')}{t.deduct_pct > 0 ? ` · claimed for ${claimedFor(t)}${t.cost_kind ? `, ${kindLabel(t.cost_kind).toLowerCase()}` : ''}${t.deduct_pct < 100 ? `, ${t.deduct_pct}%` : ''}` : ''}{t.receipt ? ' · receipt kept' : ''}</small>
+                  <small className="tx-info">{sheetSub(tx).split(' · ').slice(1).join(' · ')}{tx.deduct_pct > 0 ? ` · ${t('claimed for {what}', { what: claimedFor(tx) })}${tx.cost_kind ? `, ${kindLabel(tx.cost_kind).toLowerCase()}` : ''}${tx.deduct_pct < 100 ? `, ${tx.deduct_pct}%` : ''}` : ''}{tx.receipt ? ` · ${t('receipt kept')}` : ''}</small>
                   <small className="tx-fine">
-                    {t.account}{t.notes ? ` · ${t.notes}` : ''}
-                    {t.receipt ? <> · <button className="link" onClick={() => setReceipt(t.split_of || t.id)}>Receipt</button></> : t.amount < 0 && !t.pending ? <> · <button className="link" onClick={() => addReceipt(t)}>Add a receipt</button></> : null}
-                    {t.left_out
-                      ? <> · <span className="bad">left out of your totals</span> · <button className="link" onClick={() => leaveOut(t, false)}>Put back</button></>
-                      : !t.pending && !t.split_of && !t.parts && t.kind !== 'transfer' ? <> · <button className="link" onClick={() => leaveOut(t, true)} title="For a charge the bank posted twice, or one that shouldn't count">Leave out</button></> : null}
-                    {t.pending ? ' · pending' : null}
-                    {!t.waiting && t.settled_at && Date.now() - t.settled_at < 3 * 86400000 ? ' · matched to the purchase you entered' : null}
-                    {t.waiting ? (
-                      daysAgo(t.date) > WAITING_DAYS
-                        ? <> · <span className="bad">not found at the bank after {WAITING_DAYS} days</span> · <button className="link" onClick={() => keep(t)}>Keep</button> · <button className="link" onClick={() => remove(t)}>Remove</button></>
-                        : <> · waiting for the bank{!t.split_of && !t.parts && t.kind !== 'transfer' ? <> · <button className="link" onClick={() => { setEditing(t.id); setOpen(t.id); }}>Edit</button></> : null} · <button className="link" onClick={() => remove(t)}>Remove</button></>
-                    ) : t.manual ? <> · added by you{!t.split_of && !t.parts && t.kind !== 'transfer' ? <> · <button className="link" onClick={() => { setEditing(t.id); setOpen(t.id); }}>Edit</button></> : null} · <button className="link" onClick={() => remove(t)}>Remove</button></> : null}
-                    {t.split_of ? <> · part of a {cents(Math.abs(t.whole))} purchase · <button className="link" onClick={() => unsplit(t)}>Undo split</button></>
-                      : t.parts > 0 ? <> · split: {cents(Math.abs(t.amount))} of a {cents(Math.abs(t.whole))} purchase · <button className="link" onClick={() => setSplitting(t.id)}>Split again</button> · <button className="link" onClick={() => unsplit(t)}>Undo split</button></>
-                        : !t.pending && !t.waiting && t.kind !== 'transfer' && Math.abs(t.amount) >= 0.02 ? <> · <button className="link" onClick={() => { setSplitting(t.id); setOpen(t.id); }}>Split</button></> : null}
+                    {tx.account}{tx.notes ? ` · ${tx.notes}` : ''}
+                    {tx.receipt ? <> · <button className="link" onClick={() => setReceipt(tx.split_of || tx.id)}>{t('Receipt')}</button></> : tx.amount < 0 && !tx.pending ? <> · <button className="link" onClick={() => addReceipt(tx)}>{t('Add a receipt')}</button></> : null}
+                    {tx.left_out
+                      ? <> · <span className="bad">{t('left out of your totals')}</span> · <button className="link" onClick={() => leaveOut(tx, false)}>{t('Put back')}</button></>
+                      : !tx.pending && !tx.split_of && !tx.parts && tx.kind !== 'transfer' ? <> · <button className="link" onClick={() => leaveOut(tx, true)} title={t("For a charge the bank posted twice, or one that shouldn't count")}>{t('Leave out')}</button></> : null}
+                    {tx.pending ? ` · ${t('pending')}` : null}
+                    {!tx.waiting && tx.settled_at && Date.now() - tx.settled_at < 3 * 86400000 ? ` · ${t('matched to the purchase you entered')}` : null}
+                    {tx.waiting ? (
+                      daysAgo(tx.date) > WAITING_DAYS
+                        ? <> · <span className="bad">{t('not found at the bank after {n} days', { n: WAITING_DAYS })}</span> · <button className="link" onClick={() => keep(tx)}>{t('Keep')}</button> · <button className="link" onClick={() => remove(tx)}>{t('Remove')}</button></>
+                        : <> · {t('waiting for the bank')}{!tx.split_of && !tx.parts && tx.kind !== 'transfer' ? <> · <button className="link" onClick={() => { setEditing(tx.id); setOpen(tx.id); }}>{t('Edit')}</button></> : null} · <button className="link" onClick={() => remove(tx)}>{t('Remove')}</button></>
+                    ) : tx.manual ? <> · {t('added by you')}{!tx.split_of && !tx.parts && tx.kind !== 'transfer' ? <> · <button className="link" onClick={() => { setEditing(tx.id); setOpen(tx.id); }}>{t('Edit')}</button></> : null} · <button className="link" onClick={() => remove(tx)}>{t('Remove')}</button></> : null}
+                    {tx.split_of ? <> · {t('part of a {amount} purchase', { amount: cents(Math.abs(tx.whole)) })} · <button className="link" onClick={() => unsplit(tx)}>{t('Undo split')}</button></>
+                      : tx.parts > 0 ? <> · {t('split: {part} of a {amount} purchase', { part: cents(Math.abs(tx.amount)), amount: cents(Math.abs(tx.whole)) })} · <button className="link" onClick={() => setSplitting(tx.id)}>{t('Split again')}</button> · <button className="link" onClick={() => unsplit(tx)}>{t('Undo split')}</button></>
+                        : !tx.pending && !tx.waiting && tx.kind !== 'transfer' && Math.abs(tx.amount) >= 0.02 ? <> · <button className="link" onClick={() => { setSplitting(tx.id); setOpen(tx.id); }}>{t('Split')}</button></> : null}
                     {/* Money back from a shop: file it under the category of the purchase it refunds, so it comes off that spending. */}
-                    {t.cat_key === 'Deposit' && t.amount > 0 && !t.pending && !t.split_of && <> · not counted as income · <button className="link" onClick={() => asIncome(t)}>It's income</button></>}
-                    {t.amount > 0 && t.kind !== 'expense' && (t.kind !== 'transfer' || t.cat_key === 'Deposit') && !t.pending && !t.split_of && <> · <button className="link" onClick={() => asRefund(t)}>It's a refund</button></>}
-                    {t.amount < 0 && t.kind === 'expense' && (
-                      t.deduct_pct > 0 ? (
-                        <> · <span className="claimed">{t.deduct_kind === 'teaching' ? 'Teaching' : gigName(t.gig_id)} deduction{' '}
+                    {tx.cat_key === 'Deposit' && tx.amount > 0 && !tx.pending && !tx.split_of && <> · {t('not counted as income')} · <button className="link" onClick={() => asIncome(tx)}>{t("It's income")}</button></>}
+                    {tx.amount > 0 && tx.kind !== 'expense' && (tx.kind !== 'transfer' || tx.cat_key === 'Deposit') && !tx.pending && !tx.split_of && <> · <button className="link" onClick={() => asRefund(tx)}>{t("It's a refund")}</button></>}
+                    {tx.amount < 0 && tx.kind === 'expense' && (
+                      tx.deduct_pct > 0 ? (
+                        <> · <span className="claimed">{tx.deduct_kind === 'teaching' ? t('Teaching deduction') : t('{name} deduction', { name: gigName(tx.gig_id) })}{' '}
                           <input
-                            key={t.deduct_pct} type="number" min="1" max="100" defaultValue={t.deduct_pct} aria-label={`Share of ${t.merchant} to claim, in percent`}
-                            onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 100 && v !== t.deduct_pct) claim(t, v); else e.target.value = String(t.deduct_pct); }}
+                            key={tx.deduct_pct} type="number" min="1" max="100" defaultValue={tx.deduct_pct} aria-label={t('Share of {name} to claim, in percent', { name: tx.merchant })}
+                            onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 100 && v !== tx.deduct_pct) claim(tx, v); else e.target.value = String(tx.deduct_pct); }}
                             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                          />%</span> · <button className="link" onClick={() => claim(t, 0)}>Unclaim</button>
-                          {t.deduct_kind !== 'teaching' && gig.on && <><br /><KindChips t={t} onDone={() => reload()} />{t.cost_kind === 'meals' && <span className="meals-note">{MEALS_NOTE}</span>}</>}</>
+                          />%</span> · <button className="link" onClick={() => claim(tx, 0)}>{t('Unclaim')}</button>
+                          {tx.deduct_kind !== 'teaching' && gig.on && <><br /><KindChips t={tx} onDone={() => reload()} />{tx.cost_kind === 'meals' && <span className="meals-note">{MEALS_NOTE}</span>}</>}</>
                       ) : (gig.on || gig.teachers > 0) ? (
-                        <> · Claim for {gigs.map((g, i) => <span key={g.id ?? 0}>{i > 0 && (i === gigs.length - 1 && !gig.teachers ? ' or ' : ', ')}<button className="link" onClick={() => claim(t, 100, 'vipkid', g.id)} aria-label={`Claim ${t.merchant} for ${g.name}`}>{g.name}</button></span>)}{gig.on && gig.teachers > 0 && ' or '}{gig.teachers > 0 && <button className="link" onClick={() => claim(t, 100, 'teaching')} aria-label={`Claim ${t.merchant} for teaching`}>teaching</button>}</>
+                        <> · {tn(t('Claim for {list}'), { list: <>{gigs.map((g, i) => <span key={g.id ?? 0}>{i > 0 && (i === gigs.length - 1 && !gig.teachers ? t(' or ') : ', ')}<button className="link" onClick={() => claim(tx, 100, 'vipkid', g.id)} aria-label={t('Claim {name} for {gig}', { name: tx.merchant, gig: g.name })}>{g.name}</button></span>)}{gig.on && gig.teachers > 0 && t(' or ')}{gig.teachers > 0 && <button className="link" onClick={() => claim(tx, 100, 'teaching')} aria-label={t('Claim {name} for teaching', { name: tx.merchant })}>{t('teaching')}</button>}</> })}</>
                       ) : null
                     )}
-                    {' · '}<LogoPicker name={t.merchant} openOn={t.id} />
+                    {' · '}<LogoPicker name={tx.merchant} openOn={tx.id} />
                   </small>
                 </span>
                 <span className="cat">
-                  <span className="cat-chip" aria-hidden="true"><CatIcon icon={t.icon} /><span>{t.category}</span></span>
-                  <select value={t.category_id} aria-label={`Category for ${t.merchant}`}
-                    onChange={(e) => { if (e.target.value === 'new') { setCreating(t); setNewErr(''); } else changeOne(t, Number(e.target.value)); }}>
-                    {cats?.filter((c) => !c.hidden || c.id === t.category_id).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
-                    <option value="new">＋ New category…</option>
+                  <span className="cat-chip" aria-hidden="true"><CatIcon icon={tx.icon} /><span>{tx.category}</span></span>
+                  <select value={tx.category_id} aria-label={t('Category for {name}', { name: tx.merchant })}
+                    onChange={(e) => { if (e.target.value === 'new') { setCreating(tx); setNewErr(''); } else changeOne(tx, Number(e.target.value)); }}>
+                    {cats?.filter((c) => !c.hidden || c.id === tx.category_id).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ` ${t('(not counted)')}` : ''}</option>)}
+                    <option value="new">＋ {t('New category…')}</option>
                   </select>
                 </span>
-                <TxAmount amount={t.amount} />
-                <button type="button" className="more-btn" data-go="tx-more" aria-label={`More for ${t.merchant}`} aria-haspopup="menu" onClick={(e) => { setSheetAt(isPhone() ? null : e.currentTarget.getBoundingClientRect()); setSheet(t.id); }}>⋯</button>
+                <TxAmount amount={tx.amount} />
+                <button type="button" className="more-btn" data-go="tx-more" aria-label={t('More for {name}', { name: tx.merchant })} aria-haspopup="menu" onClick={(e) => { setSheetAt(isPhone() ? null : e.currentTarget.getBoundingClientRect()); setSheet(tx.id); }}>⋯</button>
               </div>
               </SwipeRow>
-              {editing === t.id && <EditForm t={t} accounts={acc?.accounts} onDone={() => { setEditing(null); reload(); setToast({ text: 'Saved.' }); }} onClose={() => setEditing(null)} />}
-              {splitting === t.id && cats && <SplitForm t={t} cats={cats} onDone={() => { setSplitting(null); reload(); }} onClose={() => setSplitting(null)} />}
+              {editing === tx.id && <EditForm tx={tx} accounts={acc?.accounts} onDone={() => { setEditing(null); reload(); setToast({ text: t('Saved.') }); }} onClose={() => setEditing(null)} />}
+              {splitting === tx.id && cats && <SplitForm tx={tx} cats={cats} onDone={() => { setSplitting(null); reload(); }} onClose={() => setSplitting(null)} />}
               </div>
             ))}
           </div>
@@ -1331,17 +1340,17 @@ export default function Transactions({ month, review = false, start = '' }: { mo
 
       {picked.size > 0 && (
         <div className="bulk">
-          <span>{picked.size} selected</span>
-          <CategoryPicker cats={cats ?? []} value={bulkCat} onChange={setBulkCat} label="Category to move them to" blank="Choose a category" />
-          <button onClick={applyBulk}>Recategorize</button>
-          <button onClick={() => setPicked(new Set())}>Clear</button>
+          <span>{t('{n} selected', { n: picked.size })}</span>
+          <CategoryPicker cats={cats ?? []} value={bulkCat} onChange={setBulkCat} label={t('Category to move them to')} blank={t('Choose a category')} />
+          <button onClick={applyBulk}>{t('Recategorize')}</button>
+          <button onClick={() => setPicked(new Set())}>{t('Clear')}</button>
         </div>
       )}
 
       {sheetTx && (
         <Sheet title={`${sheetTx.merchant}  ${sheetTx.amount > 0 ? '+' : ''}${cents(Math.abs(sheetTx.amount))}`} sub={sheetSub(sheetTx)} items={sheetFor(sheetTx)} anchor={sheetAt} onClose={() => setSheet(null)}>
           {sheetTx.amount < 0 && sheetTx.kind === 'expense' && sheetTx.deduct_pct > 0 && (
-            <label className="sheet-field">Share claimed for {sheetTx.deduct_kind === 'teaching' ? 'teaching' : gig.name}
+            <label className="sheet-field">{t('Share claimed for {what}', { what: sheetTx.deduct_kind === 'teaching' ? t('teaching') : gig.name })}
               <span><input key={sheetTx.deduct_pct} type="number" min="1" max="100" inputMode="decimal" defaultValue={sheetTx.deduct_pct}
                 onBlur={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 100 && v !== sheetTx.deduct_pct) claim(sheetTx, v); else e.target.value = String(sheetTx.deduct_pct); }}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />%</span>
@@ -1352,7 +1361,7 @@ export default function Transactions({ month, review = false, start = '' }: { mo
 
       {toast && (
         <div className="toast" role="status">
-          <span>{toast.text}{toast.note && <> · <span className={toast.warn ? 'warn' : undefined}>{toast.note}</span></>}{toast.after && <>. {toast.after}</>}</span>
+          <span>{toast.added && <svg className="drawn-check" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" /><path d="M5.5 10.4l3 3 6-6.4" pathLength={1} /></svg>}{toast.text}{toast.note && <> · <span className={toast.warn ? 'warn' : undefined}>{toast.note}</span></>}{toast.after && <>. {toast.after}</>}</span>
           {toast.actions?.map((a) => <button key={a.label} onClick={a.run}>{a.label}</button>)}
         </div>
       )}

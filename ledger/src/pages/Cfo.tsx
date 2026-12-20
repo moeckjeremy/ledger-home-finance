@@ -7,20 +7,27 @@ import { useEffect, useRef, useState } from 'react';
 import { api, cents, dayShort, useAi, useData, useGig } from '../lib';
 import { shrinkPicture, Empty, Skeleton } from '../ui';
 import { GuideLink } from '../GuideLink';
+import { t, plural, locale } from '../i18n';
+import { tn } from '../tNodes';
 
 // `actions`: changes the CFO proposed in this answer, each waiting for Confirm or Cancel; `result` once answered.
 type Turn = { who: 'you' | 'cfo'; text: string; links?: { id: string; label: string }[]; sources?: { url: string; title: string }[]; looked?: string[]; cost?: number; failed?: boolean; file?: File; actions?: { id: string; summary: string; result?: string; bad?: boolean }[] };
 
+// Asked in the reader's language, so the answer comes back in it. The forecast one is kept apart because the basic
+// CFO, which can't see why a forecast moved, leaves it out.
+const FORECAST_IDEA = t('Why did my forecast change?');
 const IDEAS = [
-  'How much do we have left before the next paycheck, and what comes out before then?',
-  'Why did my forecast change?',
-  'What have we spent on groceries and eating out this month?',
-  'Which bills are due in the next two weeks?',
+  t('How much do we have left before the next paycheck, and what comes out before then?'),
+  FORECAST_IDEA,
+  t('What have we spent on groceries and eating out this month?'),
+  t('Which bills are due in the next two weeks?'),
   // About the app itself: the CFO is given a map of Ledger (server/howto.js).
-  'What can Ledger do that I might not have found yet?',
+  t('What can Ledger do that I might not have found yet?'),
 ];
+/** What a question cost: Anthropic's price, in US dollars whatever the household's own currency. */
+const usd = (n: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency: 'USD' }).format(n);
 // One more for a household with a side gig. It says "my side gig", not the gig's name.
-const gigIdea = () => 'How much have I set aside for my side gig taxes, and how much should it be?';
+const gigIdea = () => t('How much have I set aside for my side gig taxes, and how much should it be?');
 
 /** The seal: CFO in the middle, "Claude Financial Officer" round the ring. */
 export function CfoSeal({ size = 96 }: { size?: number }) {
@@ -32,7 +39,7 @@ export function CfoSeal({ size = 96 }: { size?: number }) {
       <defs><path id="cfo-arc" d="M 50 50 m -34 0 a 34 34 0 1 1 68 0 a 34 34 0 1 1 -68 0" /></defs>
       <circle className="outer" cx="50" cy="50" r="47" />
       <circle className="inner" cx="50" cy="50" r="25" />
-      <text className="ring"><textPath href="#cfo-arc" startOffset="1%" textLength="212" lengthAdjust="spacing">{claude ? 'CLAUDE' : 'CHIEF'} · FINANCIAL · OFFICER ·</textPath></text>
+      <text className="ring"><textPath href="#cfo-arc" startOffset="1%" textLength="212" lengthAdjust="spacing">{claude ? t('CLAUDE · FINANCIAL · OFFICER ·') : t('CHIEF · FINANCIAL · OFFICER ·')}</textPath></text>
       <text className="mid" x="50" y="50" textAnchor="middle" dominantBaseline="central">CFO</text>
     </svg>
   );
@@ -161,18 +168,18 @@ function FileCard({ file }: { file: File }) {
     file.text().then(async (t) => { setText(t); try { setPv(await api('/api/import/preview', { method: 'POST', body: { csv: t } })); } catch (e: any) { setErr(e.message); } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const accountName = accounts?.find((a) => String(a.id) === accountId)?.name ?? 'the account';
+  const accountName = accounts?.find((a) => String(a.id) === accountId)?.name ?? t('the account');
   const pickAccount = (
-    <label className="cfo-file-account">From which account?
+    <label className="cfo-file-account">{t('From which account?')}
       <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>{(accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
     </label>
   );
   const read = async () => {
     setErr(''); setStep('busy');
     try {
-      const image = await shrinkPicture(file).catch(() => { throw new Error("That file isn't a picture the app can read. Use a screenshot, a photo, or your bank's CSV export."); });
+      const image = await shrinkPicture(file).catch(() => { throw new Error(t("That file isn't a picture the app can read. Use a screenshot, a photo, or your bank's CSV export.")); });
       const r = await api('/api/transactions/scan', { method: 'POST', body: { image, account_id: Number(accountId) } });
-      if (!r.items.length) { setErr("Nothing that looks like a transaction was found in that picture."); setStep('pick'); return; }
+      if (!r.items.length) { setErr(t('Nothing that looks like a transaction was found in that picture.')); setStep('pick'); return; }
       setRows(r.items.map((it: any, i: number) => ({ ...it, key: i, on: !it.already, category_id: String(it.category_id) })));
       setStep('ready');
     } catch (e: any) { setErr(e.message); setStep('pick'); }
@@ -186,7 +193,9 @@ function FileCard({ file }: { file: File }) {
       try { await api('/api/transactions', { method: 'POST', body: { date: r.date, merchant: r.merchant, amount: Number(r.amount), category_id: Number(r.category_id), account_id: Number(accountId), direction: r.direction, force: true } }); added++; } catch { failed++; }
     }
     try { localStorage.setItem('ledger-add-account', accountId); } catch { /* private window */ }
-    setNote(`${added} added to ${accountName}${failed ? `, ${failed} could not be added` : ''}. They count from now, and when the bank's own entries arrive they take these over, so nothing is counted twice.`);
+    setNote(failed
+      ? t("{added} added to {account}, {failed} could not be added. They count from now, and when the bank's own entries arrive they take these over, so nothing is counted twice.", { added, account: accountName, failed })
+      : t("{added} added to {account}. They count from now, and when the bank's own entries arrive they take these over, so nothing is counted twice.", { added, account: accountName }));
     setStep('done');
     dispatchEvent(new Event('ledger-refresh'));
   };
@@ -195,19 +204,24 @@ function FileCard({ file }: { file: File }) {
     try {
       const r = await api('/api/import', { method: 'POST', body: { csv: text, flip: pv.flipped, account_id: Number(accountId) } });
       const pend = (r.pendingAdded || 0) + (r.pendingKnown || 0);
-      setNote(`${r.added} transaction${r.added === 1 ? '' : 's'} added to ${accountName}${r.skipped ? `, ${r.skipped} already there and skipped` : ''}.${pend ? ` ${pend} pending charge${pend === 1 ? '' : 's'} in the file: ${r.pendingAdded} added as waiting for the bank, ${r.pendingKnown} already entered.` : ''}`);
+      const first = r.skipped
+        ? plural(r.added, '{n} transaction added to {account}, {skipped} already there and skipped.', '{n} transactions added to {account}, {skipped} already there and skipped.', { account: accountName, skipped: r.skipped })
+        : plural(r.added, '{n} transaction added to {account}.', '{n} transactions added to {account}.', { account: accountName });
+      setNote(first + (pend ? ' ' + plural(pend, '{n} pending charge in the file: {added} added as waiting for the bank, {known} already entered.', '{n} pending charges in the file: {added} added as waiting for the bank, {known} already entered.', { added: r.pendingAdded, known: r.pendingKnown }) : ''));
       setStep('done');
       dispatchEvent(new Event('ledger-refresh'));
-    } catch (e: any) { setErr(/FOREIGN KEY/.test(e.message) ? 'Ledger is still showing its sample data, so there is no account of yours to add these to yet. Bring this file in once from Settings, "Import a file", which makes the account; after that it works from here.' : e.message); setStep('pick'); }
+    } catch (e: any) { setErr(/FOREIGN KEY/.test(e.message) ? t('Ledger is still showing its sample data, so there is no account of yours to add these to yet. Bring this file in once from Settings, "Import a file", which makes the account; after that it works from here.') : e.message); setStep('pick'); }
   };
 
   if (step === 'done') return <p className="good" role="status">{note}</p>;
-  if (step === 'busy') return <p className="sub cfo-file-busy"><CfoOwl size={40} thinking /> {rows.length || csv ? 'Adding them' : 'Reading it'}<span className="cfo-dots"><i /><i /><i /></span></p>;
+  if (step === 'busy') return <p className="sub cfo-file-busy"><CfoOwl size={40} thinking /> {rows.length || csv ? t('Adding them') : t('Reading it')}<span className="cfo-dots"><i /><i /><i /></span></p>;
   if (csv) {
     return (
       <div className="cfo-file">
-        {pv ? <p><b>{file.name}</b> has {pv.count} transaction{pv.count === 1 ? '' : 's'} from {dayShort(pv.from)} to {dayShort(pv.to)}{pv.pending ? `, plus ${pv.pending} pending` : ''}. Anything Ledger already has is skipped, and pending rows are added as waiting for the bank.</p> : !err && <p className="sub">Opening {file.name}</p>}
-        {pv && <>{pickAccount}<div className="add-actions"><button className="primary" disabled={!accountId} onClick={bring}>Add them to {accountName}</button></div></>}
+        {pv ? <p>{tn(pv.pending
+          ? plural(pv.count, '{file} has {n} transaction from {from} to {to}, plus {pending} pending.', '{file} has {n} transactions from {from} to {to}, plus {pending} pending.', { from: dayShort(pv.from), to: dayShort(pv.to), pending: pv.pending })
+          : plural(pv.count, '{file} has {n} transaction from {from} to {to}.', '{file} has {n} transactions from {from} to {to}.', { from: dayShort(pv.from), to: dayShort(pv.to) }), { file: <b>{file.name}</b> })} {t('Anything Ledger already has is skipped, and pending rows are added as waiting for the bank.')}</p> : !err && <p className="sub">{t('Opening {file}', { file: file.name })}</p>}
+        {pv && <>{pickAccount}<div className="add-actions"><button className="primary" disabled={!accountId} onClick={bring}>{t('Add them to {account}', { account: accountName })}</button></div></>}
         {err && <p className="error" role="alert">{err}</p>}
       </div>
     );
@@ -215,9 +229,9 @@ function FileCard({ file }: { file: File }) {
   if (step === 'pick') {
     return (
       <div className="cfo-file">
-        <p>I can read <b>{file.name || 'that picture'}</b> and list what is in it for you to check. Nothing is added until you say so. The picture is sent to Anthropic to be read, and isn't kept.</p>
+        <p>{tn(t("I can read {file} and list what is in it for you to check. Nothing is added until you say so. The picture is sent to Anthropic to be read, and isn't kept."), { file: <b>{file.name || t('that picture')}</b> })}</p>
         {pickAccount}
-        <div className="add-actions"><button className="primary" disabled={!accountId} onClick={read}>Read it</button></div>
+        <div className="add-actions"><button className="primary" disabled={!accountId} onClick={read}>{t('Read it')}</button></div>
         {err && <p className="error" role="alert">{err}</p>}
       </div>
     );
@@ -225,23 +239,25 @@ function FileCard({ file }: { file: File }) {
   const known = rows.filter((r) => r.already).length;
   return (
     <div className="cfo-file">
-      <p>I found {rows.length} in the picture{known ? `; ${known} ${known === 1 ? 'is' : 'are'} already in Ledger and left unchecked` : ''}. Check what to add to <b>{accountName}</b>.</p>
+      <p>{known
+        ? plural(known, 'I found {found} in the picture; {n} is already in Ledger and left unchecked.', 'I found {found} in the picture; {n} are already in Ledger and left unchecked.', { found: rows.length })
+        : t('I found {found} in the picture.', { found: rows.length })} {tn(t('Check what to add to {account}.'), { account: <b>{accountName}</b> })}</p>
       <div className="cfo-file-rows scan-rows">
         {rows.map((r) => (
           <label key={r.key} className={`cfo-file-row ${r.on ? '' : 'off'}`}>
             <input type="checkbox" checked={r.on} onChange={(e) => edit(r.key, { on: e.target.checked })} />
-            <span className="grow">{r.merchant}<small>{dayShort(r.date)}{r.already ? ` · already ${r.already === 'bank' ? 'at the bank' : 'entered'}` : ''}</small></span>
+            <span className="grow">{r.merchant}<small>{dayShort(r.date)}{r.already ? ' · ' + (r.already === 'bank' ? t('already at the bank') : t('already entered')) : ''}</small></span>
             <span className="cfo-file-end">
               <b className={`num ${r.direction === 'in' ? 'good' : ''}`}>{r.direction === 'in' ? '+' : '-'}{cents(Number(r.amount))}</b>
-              <select aria-label={`Category for ${r.merchant}`} value={r.category_id} onChange={(e) => edit(r.key, { category_id: e.target.value })}>
-                {(cats ?? []).filter((c) => (r.direction === 'in' ? c.kind !== 'expense' || String(c.id) === r.category_id : c.kind === 'expense' || c.kind === 'aside') || String(c.id) === r.category_id).filter((c) => !c.hidden || String(c.id) === r.category_id).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
+              <select aria-label={t('Category for {merchant}', { merchant: r.merchant })} value={r.category_id} onChange={(e) => edit(r.key, { category_id: e.target.value })}>
+                {(cats ?? []).filter((c) => (r.direction === 'in' ? c.kind !== 'expense' || String(c.id) === r.category_id : c.kind === 'expense' || c.kind === 'aside') || String(c.id) === r.category_id).filter((c) => !c.hidden || String(c.id) === r.category_id).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' ' + t('(not counted)') : ''}</option>)}
               </select>
             </span>
           </label>
         ))}
       </div>
-      {rows.some((r) => r.lines?.length) && <p className="sub">This looks like a receipt. Added here it goes in as one purchase; "Upload a receipt" in the + menu can split it by item.</p>}
-      <div className="add-actions"><button className="primary" disabled={!chosen.length} onClick={add}>Add {chosen.length} to Ledger</button></div>
+      {rows.some((r) => r.lines?.length) && <p className="sub">{t('This looks like a receipt. Added here it goes in as one purchase; "Upload a receipt" in the + menu can split it by item.')}</p>}
+      <div className="add-actions"><button className="primary" disabled={!chosen.length} onClick={add}>{t('Add {n} to Ledger', { n: chosen.length })}</button></div>
       {err && <p className="error" role="alert">{err}</p>}
     </div>
   );
@@ -265,7 +281,7 @@ function DemoCfo() {
     catch (e: any) { setTurns((t) => [...t, { q: data.questions.find((x: any) => x.id === id)?.q || '', a: e.message }]); }
     setBusy('');
   };
-  if (!data) return <Skeleton cards={1} rows={5} />;   // never a blank page while the questions load (the designer's UX audit, 2026-12-12)
+  if (!data) return <Skeleton cards={1} rows={5} />;   // never a blank page while the questions load
   const group = (kind: string) => data.questions.filter((x: any) => x.kind === kind);
   const asked = new Set(turns.map((t) => t.q));
   const buttons = (kind: string) => group(kind).map((x: any) => <button key={x.id} type="button" disabled={!!busy} className={asked.has(x.q) ? 'asked' : ''} onClick={() => show(x.id)}>{x.q}</button>);
@@ -273,27 +289,27 @@ function DemoCfo() {
     <div className="cfo cfo-demo">
       <section className="card cfo-intro">
         <CfoOwl size={turns.length ? 72 : 128} thinking={!!busy} />
-        <h2>Ask about your money, or about Ledger</h2>
-        <p className="sub">On your own Ledger you type any question and Claude answers from your figures. <b>No AI is connected here, so these are example questions with answers written ahead of time</b>, filled in with the made-up figures you're looking at. Choose one to see what an answer looks like.</p>
+        <h2>{t('Ask about your money, or about Ledger')}</h2>
+        <p className="sub">{tn(t("On your own Ledger you type any question and Claude answers from your figures. {bold}, filled in with the made-up figures you're looking at. Choose one to see what an answer looks like."), { bold: <b>{t('No AI is connected here, so these are example questions with answers written ahead of time')}</b> })}</p>
       </section>
       {turns.length > 0 && (
         <div className="cfo-thread" aria-live="polite">
-          {turns.map((t, i) => (
+          {turns.map((turn, i) => (
             <div key={i}>
-              <div className="cfo-turn you"><p>{t.q}</p></div>
-              <div className="cfo-turn cfo"><small className="cfo-example">An example answer, written ahead of time</small><Answer text={t.a} /></div>
+              <div className="cfo-turn you"><p>{turn.q}</p></div>
+              <div className="cfo-turn cfo"><small className="cfo-example">{t('An example answer, written ahead of time')}</small><Answer text={turn.a} /></div>
             </div>
           ))}
           <div ref={end} />
         </div>
       )}
       <section className="card cfo-demo-pick" data-go="cfo-demo">
-        <h3>About your money</h3>
+        <h3>{t('About your money')}</h3>
         <div className="cfo-ideas">{buttons('money')}</div>
-        <h3>About using Ledger</h3>
+        <h3>{t('About using Ledger')}</h3>
         <div className="cfo-ideas">{buttons('app')}</div>
       </section>
-      <p className="cfo-foot">With an Anthropic API key added in Settings on your own Ledger, the CFO answers whatever you ask in your own words. It looks up your real transactions, bills and forecast as it goes, remembers the conversation, reads a bank screenshot to catch Ledger up, looks up tax rules on official sites, and can propose a change for you to confirm. A question usually costs about a cent or less.</p>
+      <p className="cfo-foot">{t('With an Anthropic API key added in Settings on your own Ledger, the CFO answers whatever you ask in your own words. It looks up your real transactions, bills and forecast as it goes, remembers the conversation, reads a bank screenshot to catch Ledger up, looks up tax rules on official sites, and can propose a change for you to confirm. A question usually costs about a cent or less.')}</p>
     </div>
   );
 }
@@ -356,7 +372,7 @@ export default function Cfo() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setTurns((t) => [...t, { who: 'you', text: `📎 ${file.name || 'A picture'}` }, { who: 'cfo', text: '', file }]);
+    setTurns((ts) => [...ts, { who: 'you', text: `📎 ${file.name || t('A picture')}` }, { who: 'cfo', text: '', file }]);
   };
   const fileBox = <input id="cfo-file" className="camera-box" type="file" accept="image/*,.csv,text/csv" tabIndex={-1} aria-hidden="true" onChange={attach} />;
 
@@ -366,7 +382,7 @@ export default function Cfo() {
     return (
       <section className="card cfo-intro">
         <CfoOwl size={128} />
-        {state.limitNote ? <p className="sub">{state.limitNote}</p> : <Empty action={{ label: 'Set up AI', run: () => goTo(GO.ai) }}>Your CFO runs on Claude. Switch on AI to ask about your money in plain words.</Empty>}
+        {state.limitNote ? <p className="sub">{state.limitNote}</p> : <Empty action={{ label: t('Set up AI'), run: () => goTo(GO.ai) }}>{t('Your CFO runs on Claude. Switch on AI to ask about your money in plain words.')}</Empty>}
       </section>
     );
   }
@@ -375,58 +391,58 @@ export default function Cfo() {
       {turns.length === 0 ? (
         <section className="card cfo-intro">
           <CfoOwl size={128} />
-          <h2>Ask about your money, or about Ledger</h2>
-          {ai.plain ? <p className="sub">Your {ai.claude ? 'Claude' : 'Chief'} Financial Officer answers from this month's totals, your accounts, bills, debts and savings goals, {ai.via === 'other' ? (ai.name === 'your AI' ? 'using the AI you chose in Settings' : `using ${ai.name}`) : 'using the AI set up in your Home Assistant'}. It also knows its way around Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under <a href="#connections" onClick={jump(GO.ai)}>Settings, "AI and logos"</a>. It explains your figures; it doesn't give financial or tax advice.</p> : <><p className="sub">Ask about your money, or how to do something in Ledger. Your CFO answers from your own accounts, bills, budgets and taxes.</p><p className="sub">Attach a bank screenshot or file with the paperclip. Nothing changes until you confirm.</p><p className="sub">Your CFO is an AI. It explains your figures, but it isn't tax or investment advice.</p></>}
+          <h2>{t('Ask about your money, or about Ledger')}</h2>
+          {ai.plain ? <p className="sub">{t("Your {title} answers from this month's totals, your accounts, bills, debts and savings goals, {using}.", { title: ai.claude ? t('Claude Financial Officer') : t('Chief Financial Officer'), using: ai.via === 'other' ? (ai.name === 'your AI' ? t('using the AI you chose in Settings') : t('using {name}', { name: ai.name })) : t('using the AI set up in your Home Assistant') })} {tn(t("It also knows its way around Ledger, so you can ask how or where to do something. That is the basic CFO: it can't dig through single transactions, look up tax rules, read a screenshot or suggest changes. Those need an Anthropic key of your own, under {place}. It explains your figures; it doesn't give financial or tax advice."), { place: <a href="#connections" onClick={jump(GO.ai)}>{t('Settings, "AI and logos"')}</a> })}</p> : <><p className="sub">{t('Ask about your money, or how to do something in Ledger. Your CFO answers from your own accounts, bills, budgets and taxes.')}</p><p className="sub">{t('Attach a bank screenshot or file with the paperclip. Nothing changes until you confirm.')}</p><p className="sub">{t("Your CFO is an AI. It explains your figures, but it isn't tax or investment advice.")}</p></>}
           <div className="cfo-ideas">
-            {[...(ai.plain ? IDEAS.filter((q) => !/forecast change/.test(q)) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea()] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
-            {!ai.plain && <label htmlFor="cfo-file" className="cfo-idea-file" role="button" tabIndex={0}>📎 Catch Ledger up with my bank: here's a screenshot or file</label>}
+            {[...(ai.plain ? IDEAS.filter((q) => q !== FORECAST_IDEA) : IDEAS), ...(gig.on && !ai.plain ? [gigIdea()] : [])].map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}
+            {!ai.plain && <label htmlFor="cfo-file" className="cfo-idea-file" role="button" tabIndex={0}>📎 {t("Catch Ledger up with my bank: here's a screenshot or file")}</label>}
           </div>
-          {!ai.plain && <p className="guide-line"><GuideLink id="catch-up" label="Show me how to catch up from my bank" /></p>}
+          {!ai.plain && <p className="guide-line"><GuideLink id="catch-up" label={t('Show me how to catch up from my bank')} /></p>}
         </section>
       ) : (
         <div className="cfo-thread" aria-live="polite">
-          <div className="cfo-top"><button type="button" disabled={busy} onClick={() => { setTurns([]); setId(''); }}>↺ New conversation</button></div>
-          {turns.map((t, i) => (
-            <div key={i} className={`cfo-turn ${t.who} ${t.failed ? 'failed' : ''}`}>
-              {t.who === 'you' ? <p>{t.text}</p> : t.file ? <FileCard file={t.file} /> : <Answer text={t.text} />}
-              {t.actions?.map((a) => (
+          <div className="cfo-top"><button type="button" disabled={busy} onClick={() => { setTurns([]); setId(''); }}>↺ {t('New conversation')}</button></div>
+          {turns.map((turn, i) => (
+            <div key={i} className={`cfo-turn ${turn.who} ${turn.failed ? 'failed' : ''}`}>
+              {turn.who === 'you' ? <p>{turn.text}</p> : turn.file ? <FileCard file={turn.file} /> : <Answer text={turn.text} />}
+              {turn.actions?.map((a) => (
                 <div key={a.id} className="cfo-action">
                   <span>{a.summary}</span>
                   {a.result ? <small className={a.bad ? 'bad' : 'good'} role="status">{a.result}</small> : (
-                    <span className="cfo-action-buttons"><button className="primary" onClick={() => act(i, a.id, true)}>Confirm</button><button onClick={() => act(i, a.id, false)}>Cancel</button></span>
+                    <span className="cfo-action-buttons"><button className="primary" onClick={() => act(i, a.id, true)}>{t('Confirm')}</button><button onClick={() => act(i, a.id, false)}>{t('Cancel')}</button></span>
                   )}
                 </div>
               ))}
-              {t.who === 'cfo' && t.links?.some((l) => CFO_PLACES[l.id]) ? (
+              {turn.who === 'cfo' && turn.links?.some((l) => CFO_PLACES[l.id]) ? (
                 <div className="cfo-links" data-go="cfo-links">
-                  {t.links.filter((l) => CFO_PLACES[l.id]).map((l) => <button key={l.id} type="button" className="chip" onClick={() => showMe(l.id)}>Show me: {l.label} ›</button>)}
+                  {turn.links.filter((l) => CFO_PLACES[l.id]).map((l) => <button key={l.id} type="button" className="chip" onClick={() => showMe(l.id)}>{t('Show me: {place} ›', { place: l.label })}</button>)}
                 </div>
               ) : null}
-              {t.who === 'cfo' && t.sources?.length ? (
-                <div className="cfo-sources"><small>From the official page{t.sources.length > 1 ? 's' : ''}. Check there before relying on it:</small>
-                  {t.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.title}</a>)}
+              {turn.who === 'cfo' && turn.sources?.length ? (
+                <div className="cfo-sources"><small>{turn.sources.length > 1 ? t('From the official pages. Check there before relying on it:') : t('From the official page. Check there before relying on it:')}</small>
+                  {turn.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.title}</a>)}
                 </div>
               ) : null}
-              {t.who === 'cfo' && !t.failed && (t.looked?.length || t.cost) ? (
-                <small>{t.looked?.length ? `Looked at ${t.looked.join(', ')}` : ''}{t.looked?.length && t.cost ? ' · ' : ''}{t.cost ? `about $${t.cost.toFixed(2)}` : ''}</small>
+              {turn.who === 'cfo' && !turn.failed && (turn.looked?.length || turn.cost) ? (
+                <small>{turn.looked?.length ? t('Looked at {list}', { list: turn.looked.join(', ') }) : ''}{turn.looked?.length && turn.cost ? ' · ' : ''}{turn.cost ? t('about {cost}', { cost: usd(turn.cost) }) : ''}</small>
               ) : null}
             </div>
           ))}
-          {busy && <div className="cfo-turn cfo thinking"><CfoOwl size={46} thinking /><span>Looking through your accounts</span><span className="cfo-dots"><i /><i /><i /></span></div>}
+          {busy && <div className="cfo-turn cfo thinking"><CfoOwl size={46} thinking /><span>{t('Looking through your accounts')}</span><span className="cfo-dots"><i /><i /><i /></span></div>}
           <div ref={end} />
         </div>
       )}
       <form className="cfo-ask" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
         {fileBox}
-        {!ai.plain && <label htmlFor="cfo-file" className="cfo-attach" role="button" tabIndex={0} title="Give your CFO a bank screenshot or file" aria-label="Give your CFO a bank screenshot or file">📎</label>}
-        <textarea value={q} rows={1} placeholder="Ask your CFO a question" aria-label="Your question" disabled={busy}
+        {!ai.plain && <label htmlFor="cfo-file" className="cfo-attach" role="button" tabIndex={0} title={t('Give your CFO a bank screenshot or file')} aria-label={t('Give your CFO a bank screenshot or file')}>📎</label>}
+        <textarea value={q} rows={1} placeholder={t('Ask your CFO a question')} aria-label={t('Your question')} disabled={busy}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q); } }} />
-        <button type="submit" className="primary" disabled={busy || !q.trim()}>Ask</button>
+        <button type="submit" className="primary" disabled={busy || !q.trim()}>{t('Ask')}</button>
       </form>
       <p className="cfo-foot">
-        Your question and the figures needed to answer it are sent to {ai.to}. Answers are an explanation of your own numbers, not financial or tax advice.
-        {turns.length > 0 && <> {total > 0 ? `This conversation: about $${total.toFixed(2)}. ` : ''}The CFO remembers this conversation for two hours, or until you start a new one.</>}
+        {t('Your question and the figures needed to answer it are sent to {to}. Answers are an explanation of your own numbers, not financial or tax advice.', { to: ai.to })}
+        {turns.length > 0 && <> {total > 0 ? t('This conversation: about {cost}.', { cost: usd(total) }) + ' ' : ''}{t('The CFO remembers this conversation for two hours, or until you start a new one.')}</>}
       </p>
     </div>
   );

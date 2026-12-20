@@ -27,6 +27,7 @@ import path from 'node:path';
 import { db, getSetting, setSetting } from './db.js';
 import { canSendMail, letterHtml, sendNote } from './mail.js';
 import { buildId } from './activity.js';
+import { say, sayError } from './i18n.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS family (
   slot TEXT PRIMARY KEY, request_id INTEGER, name TEXT NOT NULL, email TEXT NOT NULL, approved_at INTEGER NOT NULL)`);
@@ -313,7 +314,7 @@ export function installFamily(app) {
 
   app.put('/api/family/open', async (req, res) => {
     if (!configured()) return res.status(400).json({ error: 'The request page is not set up on this copy.' });
-    try { await service('/admin/open', { method: 'PUT', body: { open: !!req.body?.open } }); res.json(await state()); } catch (e) { res.status(502).json({ error: e.message }); }
+    try { await service('/admin/open', { method: 'PUT', body: { open: !!req.body?.open } }); res.json(await state()); } catch (e) { res.status(502).json({ error: sayError(req, e) }); }
   });
 
   app.post('/api/family/requests/:id/:answer', async (req, res) => {
@@ -344,14 +345,14 @@ export function installFamily(app) {
       }
       res.json({ ...(await state()), handOver });
     } catch (e) {
-      res.status(502).json({ error: e.message });
+      res.status(502).json({ error: sayError(req, e) });
     }
   });
 
   // Mark an idea or problem as dealt with (or not).
   app.post('/api/family/reports/:id', async (req, res) => {
     if (!configured()) return res.status(400).json({ error: 'Not set up on this copy.' });
-    try { await service(`/admin/feedback/${Number(req.params.id)}`, { method: 'POST', body: { status: req.body?.done === false ? 'new' : 'done' } }); res.json(await state()); } catch (e) { res.status(502).json({ error: e.message }); }
+    try { await service(`/admin/feedback/${Number(req.params.id)}`, { method: 'POST', body: { status: req.body?.done === false ? 'new' : 'done' } }); res.json(await state()); } catch (e) { res.status(502).json({ error: sayError(req, e) }); }
   });
 
   // Add or remove an email that may reach a copy's web address (a spouse, or a changed address).
@@ -365,7 +366,7 @@ export function installFamily(app) {
     try { await pushEmails(slot); res.json(await state()); } catch (e) {
       // Keep the app's list in step with what Cloudflare really holds.
       if (remove) db.prepare('INSERT OR IGNORE INTO family_emails (slot, email) VALUES (?, ?)').run(slot, email); else db.prepare('DELETE FROM family_emails WHERE slot = ? AND email = ?').run(slot, email);
-      res.status(502).json({ error: e.message });
+      res.status(502).json({ error: sayError(req, e) });
     }
   });
 
@@ -374,7 +375,7 @@ export function installFamily(app) {
     const slot = pool().find((s) => s.name === req.params.name);
     if (!slot || !db.prepare('SELECT 1 FROM family WHERE slot = ?').get(req.params.name)) return res.status(404).json({ error: 'That copy has not been given to anyone.' });
     if (typeof req.body?.included !== 'boolean') return res.status(400).json({ error: 'Say whether your AI is on or off for this copy.' });
-    try { await copyAi(slot, { included: req.body.included }); res.json(await state()); } catch (e) { res.status(502).json({ error: `Couldn't reach that copy: ${e.message}` }); }
+    try { await copyAi(slot, { included: req.body.included }); res.json(await state()); } catch (e) { res.status(502).json({ error: say(req, "Couldn't reach that copy: {why}", { why: sayError(req, e) }) }); }
   });
 
   // How much a given-out copy is used (a click on the household's name). The copy reports a few counts
@@ -388,7 +389,7 @@ export function installFamily(app) {
       const a = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(a.error || `The copy answered ${r.status}.`);
       res.json({ name: to.name, email: to.email, address: addressesFor(slot)[0], approvedAt: to.approved_at, emails: emailsFor(slot.name), current: !buildId() || !a.build || a.build === buildId(), ...a });
-    } catch (e) { res.status(502).json({ error: `Couldn't reach that copy: ${e.message}` }); }
+    } catch (e) { res.status(502).json({ error: say(req, "Couldn't reach that copy: {why}", { why: sayError(req, e) }) }); }
   });
 
   // What to pass on for a copy already given out (the host may need it again).
@@ -397,7 +398,7 @@ export function installFamily(app) {
     const slot = pool().find((s) => s.name === req.params.name);
     const to = db.prepare('SELECT * FROM family WHERE slot = ?').get(req.params.name);
     if (!slot || !to) return res.status(404).json({ error: 'That copy has not been given to anyone.' });
-    try { res.json({ reset: await openReset(slot, to) }); } catch (e) { res.status(502).json({ error: e.message }); }
+    try { res.json({ reset: await openReset(slot, to) }); } catch (e) { res.status(502).json({ error: sayError(req, e) }); }
   });
 
   app.get('/api/family/copies/:name', (req, res) => {

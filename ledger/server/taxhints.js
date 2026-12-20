@@ -19,11 +19,13 @@
 // Bank names run words together ("NikePOS_US"), so names are squeezed to letters and digits before
 // matching and the words below are written the same way (no spaces).
 import { cents } from './money.js';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, stillSame } from './db.js';
 import { TAX_YEAR } from './tax.js';
 import { gig } from './gig.js';
 import './receipts.js';
 import { canSendMail, sendWithFiles } from './mail.js';
+import { privateCats, privateShops } from './ai.js';
+import { say } from './i18n.js';
 
 if (!db.prepare('PRAGMA table_info(transactions)').all().some((c) => c.name === 'tax_tag')) db.exec('ALTER TABLE transactions ADD COLUMN tax_tag TEXT');
 // "Every purchase from this shop": the answer to repeat, 'no' or a kind of cost, keyed by the bank's name for it.
@@ -91,7 +93,7 @@ function wanted(kids) {
 
 /** This year's purchases, newest first: what a suggestion can be made from. Health-savings accounts are left out. */
 const purchases = () => db.prepare(`
-  SELECT t.id, t.date, t.merchant, t.amount, t.deduct_pct, t.tax_tag, c.name category,
+  SELECT t.id, t.date, t.merchant, t.amount, t.deduct_pct, t.tax_tag, t.category_id, c.name category,
          (SELECT 1 FROM receipts r WHERE r.transaction_id = COALESCE(t.split_of, t.id)) receipt
   FROM transactions t JOIN categories c ON c.id = t.category_id JOIN accounts a ON a.id = t.account_id
   WHERE t.amount < 0 AND t.date >= ? AND t.date < ? AND c.kind = 'expense' AND a.type != 'hsa' AND COALESCE(t.pending, 0) = 0
@@ -111,6 +113,9 @@ export function taxHints(ctx = { kids: 0, costs: {} }) {
     const rule = rules.get(t.merchant);
     if (rule && !t.tax_tag && !(t.deduct_pct > 0)) { tag.run(rule, t.id); t.tax_tag = rule; }
   }
+  // A purchase kept private from the AI (its category, or a shop filed mostly in private ones) gets no "Ask your CFO" question.
+  const hidden = new Set(privateCats()), shops = privateShops();
+  const keptPrivate = (t) => hidden.has(t.category_id) || shops.has(String(t.merchant || '').toLowerCase());
   const groups = [];
   for (const kind of kinds) {
     const K = KINDS[kind];
@@ -119,7 +124,7 @@ export function taxHints(ctx = { kids: 0, costs: {} }) {
       if (t.tax_tag || t.deduct_pct > 0) continue;
       const name = squeeze(t.merchant);
       const hit = K.words.find(([w]) => name.includes(w)) || (kind === 'teaching' && /classroom/i.test(t.category) ? ['', false] : null);
-      if (hit) items.push({ id: t.id, date: t.date, merchant: t.merchant, amount: r2(-t.amount), mixed: hit[1], receipt: !!t.receipt });
+      if (hit) items.push({ id: t.id, date: t.date, merchant: t.merchant, amount: r2(-t.amount), mixed: hit[1], receipt: !!t.receipt, ...(keptPrivate(t) ? { aiPrivate: true } : {}) });
     }
     if (items.length) groups.push({ kind, title: K.title, why: K.why, claim: !!K.claim, count: items.length, total: r2(items.reduce((a, i) => a + i.amount, 0)), items: items.slice(0, 60) });
   }
@@ -152,7 +157,13 @@ export function taxHints(ctx = { kids: 0, costs: {} }) {
 /** `more` gives this module the tax page's own figures: `kids()`, `costs()` and `setCost(kind, amount)`. */
 export function installTaxHints(app, more) {
   const answer = () => taxHints({ kids: more.kids(), costs: more.costs() });
-  app.get('/api/tax/hints', (_req, res) => res.json(answer()));
+  // The same, with the kinds' titles and explanations in the asker's language; the email to the preparer keeps the English.
+  const shown = (req) => {
+    const h = answer();
+    const t = (x, ...keys) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, say(req, x[k])])) });
+    return { ...h, groups: h.groups.map((g) => t(g, 'title', 'why')), tagged: h.tagged.map((x) => t(x, 'title')), forms: h.forms.map((f) => t(f, 'what')), asking: h.asking.map((q) => t(q, 'title')) };
+  };
+  app.get('/api/tax/hints', (req, res) => res.json(shown(req)));
 
   // Yes or no to one suggestion; with `always`, to every purchase from that shop this year and from now on.
   app.post('/api/tax/hints/answer', (req, res) => {
@@ -177,7 +188,7 @@ export function installTaxHints(app, more) {
         db.prepare('INSERT INTO tax_hint_rules (merchant, tag) VALUES (?, ?) ON CONFLICT(merchant) DO UPDATE SET tag = excluded.tag').run(t.merchant, tag);
       } else db.prepare('UPDATE transactions SET tax_tag = ? WHERE id = ?').run(tag, t.id);
     }
-    res.json(answer());
+    res.json(shown(req));
   });
 
   // "Not sure": sets a purchase aside to ask the tax preparer about, with what it was for in the person's own
@@ -194,7 +205,7 @@ export function installTaxHints(app, more) {
       db.prepare("UPDATE transactions SET tax_tag = 'ask' WHERE id = ?").run(t.id);
       db.prepare('INSERT INTO tax_questions (transaction_id, kind, note) VALUES (?, ?, ?) ON CONFLICT(transaction_id) DO UPDATE SET note = excluded.note').run(t.id, kind, note);
     }
-    res.json(answer());
+    res.json(shown(req));
   });
 
   // The tax preparer's address, typed once.
@@ -202,7 +213,7 @@ export function installTaxHints(app, more) {
     const email = String(req.body?.email || '').trim().slice(0, 120), name = String(req.body?.name || '').split(/\s+/).join(' ').trim().slice(0, 60);
     if (email && !/^[^\s@,]+@[^\s@,]+\.[^\s@,]{2,}$/.test(email)) return res.status(400).json({ error: "That doesn't look like an email address." });
     setSetting('preparer_email', email); setSetting('preparer_name', name);
-    res.json(answer());
+    res.json(shown(req));
   });
 
   // The email as Ledger would word it, for the person to read and change before anything is sent.
@@ -244,16 +255,19 @@ export function installTaxHints(app, more) {
         if (pic) files.push({ filename: `receipt-${q.date}-${squeeze(q.merchant).slice(0, 20) || 'purchase'}.${pic.type === 'image/png' ? 'png' : pic.type === 'image/webp' ? 'webp' : 'jpg'}`, content: Buffer.from(pic.image), contentType: pic.type });
       }
     }
+    const same = ledgerMark();
     try { await sendWithFiles(d.to, subject, body, files, more.names()); } catch (e) { return res.status(502).json({ error: e.message }); }
+    // Marked as asked only in the Ledger they were asked from (server/db.js, ledgerMark).
+    stillSame(same);
     const now = Date.now();
     for (const q of asking) db.prepare('UPDATE tax_questions SET asked_at = ? WHERE transaction_id = ?').run(now, q.id);
-    res.json({ ...answer(), sent: { to: d.to, count: asking.length } });
+    res.json({ ...shown(req), sent: { to: d.to, count: asking.length } });
   });
 
   // For someone who sent it from their own email app: marks the questions as asked.
-  app.post('/api/tax/hints/asked', (_req, res) => {
+  app.post('/api/tax/hints/asked', (req, res) => {
     db.prepare('UPDATE tax_questions SET asked_at = ? WHERE asked_at = 0').run(Date.now());
-    res.json(answer());
+    res.json(shown(req));
   });
 
   // Puts a tagged total into the estimate, as the yearly figure for that cost.
@@ -262,7 +276,7 @@ export function installTaxHints(app, more) {
     if (!COST_KINDS.includes(kind)) return res.status(400).json({ error: "That isn't a cost Ledger adds up." });
     const total = answer().tagged.find((x) => x.kind === kind)?.total || 0;
     more.setCost(kind, total);
-    res.json(answer());
+    res.json(shown(req));
   });
 
   // Takes the answers back for one kind (or the "no" answers, with kind 'no'), so its purchases are offered again.
@@ -274,6 +288,6 @@ export function installTaxHints(app, more) {
     if (was && Math.abs(was.typed - was.total) < 0.005) more.setCost(kind, 0);
     db.prepare('UPDATE transactions SET tax_tag = NULL WHERE tax_tag = ?').run(kind);
     db.prepare('DELETE FROM tax_hint_rules WHERE tag = ?').run(kind);
-    res.json(answer());
+    res.json(shown(req));
   });
 }

@@ -6,6 +6,7 @@
 import { movePayLink } from './recurring.js';
 import { moveBillChanges } from './changes.js';
 import { db } from './db.js';
+import { say } from './i18n.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS bill_names (
   id INTEGER PRIMARY KEY, bank TEXT NOT NULL, min REAL, max REAL, name TEXT NOT NULL)`);
@@ -78,7 +79,7 @@ export function installNames(app, { getRecurrings }) {
       moveBillChanges(current, name);
       return res.json({ ok: true });
     }
-    if (name && db.prepare('SELECT 1 FROM bill_names WHERE name = ? AND name != ?').get(name, current)) return res.status(400).json({ error: `Another bill is already called ${name}.` });
+    if (name && db.prepare('SELECT 1 FROM bill_names WHERE name = ? AND name != ?').get(name, current)) return res.status(400).json({ error: say(req, 'Another bill is already called {name}.', { name }) });
     // When the same merchant shows as two bills, only the one of this size is renamed.
     const twins = getRecurrings().filter((r) => r.source === 'found' && r.merchant === current);
     const others = twins.filter((r) => Math.abs(r.amount - amount) > 0.005).map((r) => r.amount);

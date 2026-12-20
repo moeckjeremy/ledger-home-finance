@@ -18,7 +18,8 @@
 //   settings   ai_via ('ha' when chosen), ai_ha_entity (which AI Task; empty for the house's preferred one),
 //              ai_ha_name (its name as Home Assistant shows it)
 //   for tests  LEDGER_HA_URL and LEDGER_HA_TOKEN stand in for the Supervisor's address and token
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, replacedAnswer, stillSame, LedgerReplaced } from './db.js';
+import { fail, sayError } from './i18n.js';
 
 // The Supervisor's token opens the whole of Home Assistant's API (there is no narrower permission to ask
 // for), so what is done with it is kept as small as it can be (a security review, 2026-11-24):
@@ -49,7 +50,7 @@ const CALENDAR_PATH = /^GET \/calendars\/calendar\.[a-z0-9_]+\?start=\d{4}-\d\d-
 /** Whether this copy can reach a Home Assistant at all (it is running as its add-on). */
 export const haOffered = () => TOKEN() !== '';
 /** Whether the household has chosen Home Assistant's AI for the basic features. */
-export const viaHa = () => haOffered() && getSetting('ai_via') === 'ha';
+export const viaHa = () => haOffered() && getSetting('ai_paused') !== '1' && getSetting('ai_via') === 'ha';
 export const haEntity = () => getSetting('ai_ha_entity');
 /** Whether the chosen AI Task says it is Claude. A guess from its name: Ledger is told nothing else. */
 export const haIsClaude = () => /claude|anthropic/i.test(`${haEntity()} ${getSetting('ai_ha_name')}`);
@@ -64,7 +65,7 @@ async function call(method, path, body, check = 'Check that its AI is set up und
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   if (res.status === 401 || res.status === 403) throw new Error("Home Assistant didn't let Ledger in. The add-on needs its permission to use Home Assistant: reinstall or update it, then try again.");
-  if (!res.ok) throw new Error(`Home Assistant answered with an error (${res.status}). ${check}`);
+  if (!res.ok) throw fail('Home Assistant answered with an error ({status}). {check}', { status: res.status, check });
   // Whatever comes back is read here and never passed on as it is: an answer that isn't JSON would otherwise
   // carry a piece of Home Assistant's own text into the error the page shows.
   try { return await res.json(); } catch { throw new Error("Home Assistant gave an answer Ledger couldn't read. Try again."); }
@@ -119,7 +120,11 @@ const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${Str
  */
 export async function haAsk(task, instructions, feature, sent = '') {
   if (!viaHa()) throw new Error("Home Assistant's AI isn't switched on for Ledger.");
-  const entity = haEntity();
+  return askEntity(haEntity(), task, instructions, feature, sent);
+}
+
+/** One request to a given AI Task, saved or not yet: choosing one checks it this way before anything is saved. */
+async function askEntity(entity, task, instructions, feature, sent, same = ledgerMark()) {
   if (entity && !AI_TASK.test(entity)) throw new Error("The AI chosen for Ledger isn't one of Home Assistant's AI Tasks. Choose it again in Settings.");
   let out;
   try {
@@ -129,6 +134,8 @@ export async function haAsk(task, instructions, feature, sent = '') {
   }
   const data = out?.service_response?.data ?? out?.data;
   const text = typeof data === 'string' ? data : data == null ? '' : JSON.stringify(data);
+  // The record of what was sent belongs to the Ledger it was sent for; if another has replaced it meanwhile, nothing is written.
+  stillSame(same);
   try {
     db.prepare('INSERT INTO ai_usage (at, month, feature, model, source, input_tokens, output_tokens, cost, sent) VALUES (?,?,?,?,?,0,0,0,?)')
       .run(Date.now(), thisMonth(), feature, `home-assistant:${entity || 'preferred'}`, 'ha', String(sent).slice(0, 300));
@@ -160,19 +167,31 @@ export function installHaAi(app) {
   app.put('/api/ai/ha', async (req, res) => {
     if (!haOffered()) return res.status(400).json({ error: "This copy of Ledger isn't running inside Home Assistant, so it has no Home Assistant AI to use." });
     if (req.body?.on === false) { setSetting('ai_via', ''); return res.json(await haStatus()); }
+    const same = ledgerMark();
     let list;
-    try { list = await haEntities(true); } catch (e) { return res.status(502).json({ error: e.message }); }
+    try { list = await haEntities(true); } catch (e) { if (!same()) return replacedAnswer(res, new LedgerReplaced()); return res.status(502).json({ error: sayError(req, e) }); }
+    // Replaced while the list was fetched: the check is not sent, so nothing more goes to Home Assistant for it.
+    if (!same()) return replacedAnswer(res, new LedgerReplaced());
     const want = String(req.body?.entity ?? haEntity() ?? '');
     const found = list.find((e) => e.id === want) || (want === '' ? null : undefined);
     if (found === undefined) return res.status(400).json({ error: 'Choose one of the AI Tasks set up in your Home Assistant.' });
     if (!list.length) return res.status(400).json({ error: 'Your Home Assistant has no AI Task set up yet. Add an AI under Settings, Devices & services (Anthropic, OpenAI, Google, Ollama and others offer one), then come back.' });
-    setSetting('ai_ha_entity', found ? found.id : '');
-    setSetting('ai_ha_name', found ? found.name : '');
-    setSetting('ai_via', 'ha');
-    // Prove it answers before anything relies on it.
+    // Prove it answers before anything is saved: the choice is checked as it stands, and only an answer saves it, all
+    // at once, ending a pause (server/ai.js, aiPaused) in the same step. Nothing saved before means nothing to put
+    // back if it fails, and a stop part-way through leaves the Ledger as it was. (The page always checks; a caller
+    // that sends check: false saves the choice unproven.)
     if (req.body?.check !== false) {
-      try { await haAsk('a quick check', 'Reply with the single word: ready', 'check', 'a one-word test, to see that it answers'); } catch (e) { setSetting('ai_via', ''); return res.status(502).json({ error: e.message }); }
+      try { await askEntity(found ? found.id : '', 'a quick check', 'Reply with the single word: ready', 'check', 'a one-word test, to see that it answers', same); } catch (e) {
+        if (replacedAnswer(res, e)) return;
+        return res.status(502).json({ error: sayError(req, e) });
+      }
     }
+    if (!same()) return replacedAnswer(res, new LedgerReplaced());
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const [k, v] of [['ai_ha_entity', found ? found.id : ''], ['ai_ha_name', found ? found.name : ''], ['ai_via', 'ha'], ['ai_paused', '']]) setSetting(k, v);
+      db.exec('COMMIT');
+    } catch (e) { try { db.exec('ROLLBACK'); } catch { /* nothing open */ } throw e; }
     res.json(await haStatus());
   });
 }

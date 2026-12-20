@@ -77,7 +77,7 @@ company's computers, and it should be easy enough that nobody needs a manual. Fi
 what goes into it:
 
 1. **You own the data.** It is stored on a device or server that belongs to your household. There is no account with Ledger.
-2. **Off until you turn it on.** Anything that reaches the internet (bank sync, AI, logos, a home's value) is a switch you flip, with a plain sentence saying what is sent and to whom.
+2. **Off until you turn it on.** Anything that reaches the internet (bank sync, AI, a home's value) is a switch you flip, with a plain sentence on what is sent and to whom. Two small things start on, shop logos and (on Docker) the update check, and setup says so, with their switches.
 3. **Modular.** Taxes, side income, allowances, investments, AI: each can be ignored or switched off without leaving a hole.
 4. **Clear before clever.** The answer first, the explanation tucked away.
 5. **It records, it never acts.** Ledger shows and tracks. It does not move money, and it does not tell you what to claim or invest in.
@@ -153,16 +153,17 @@ tunnel with its own sign-in if you want to reach it from outside your home.
 ### If you forget the password
 
 Ledger has no "email me a reset link", because it has no account with anyone. Whoever runs the server can
-clear the password instead. On the machine that hosts Ledger:
+replace the password instead. On the machine that hosts Ledger:
 
 ```
 docker exec -it ledger node server/reset-password.js --yes
 ```
 
-That removes the password and signs every device out. Your figures, your bank connection and any other
-adult's own sign-in are untouched. Then open Ledger from a device on your home network straight away and
-set a new password in Settings: until you do, anyone on that network could. A passkey (Settings,
-"Passkeys") is a good spare way in for next time.
+That replaces the password of the first sign-in (the one made at setup) with a new one that Ledger makes, shown once
+where you ran the command. It also removes that sign-in's passkeys, in case one is on a lost device, and signs out every
+device, including other adults' devices; their passwords and passkeys stay the same. Your figures and bank connection
+aren't touched. Sign in with the new password, then choose your own in Settings and add a passkey again (Settings,
+"Passkeys") as a spare way in for next time.
 
 ### Home Assistant app
 
@@ -211,7 +212,7 @@ Node 24 or newer (it uses Node's built-in SQLite).
 
 ## What leaves your machine
 
-Nothing, unless you switch it on:
+Shop logos and, on Docker, the update check reach out from the start, and either can be switched off in Settings. Everything else is off until you turn it on.
 
 - **Bank connection**: Ledger asks SimpleFIN Bridge (a separate paid service you sign up for) for
   your balances and transactions. Your bank password never reaches Ledger.
@@ -220,6 +221,7 @@ Nothing, unless you switch it on:
 - **A booking calendar**, if you connect one for a side gig paid by the session: Ledger fetches that calendar's iCal address every few hours. Nothing is sent to it.
 - **Logos**: to show a shop's logo, Ledger asks an icon service (Google's, then DuckDuckGo's) for the icon of that shop's website, once per shop. This happens with or without an AI key, and can be switched off in Settings, "AI and logos"; shops then show as a letter. If you paste a free [Logo.dev](https://logo.dev) key of your own under "Sharper logos" there, Ledger asks Logo.dev first, sending the same website name and your key, and shows proper company logos. The app ships with no key. If someone picks a sports team as the look (Settings, Appearance, "Team Theme"), Ledger finds it in a list of college and professional teams that the server downloads about once a week from ESPN's public team lists, and loads the chosen logo from that site's picture server (a team the list lacks is looked up at TheSportsDB; a team's own website can be given instead, which the server reads once for its name, logo and colors; a logo can also simply be uploaded). The logo is kept in that person's browser. The app ships with no team's logo or colors.
 - **Investment prices**: ticker symbols only, off until switched on.
+- **Update check** (the ready-made Docker image only): once a day Ledger reads the newest version number and its list of changes, two public files, from this project on GitHub. Nothing about your household is sent (GitHub sees the request, as with any website), and Ledger never updates itself. Switch it off in Settings, "Updates".
 - **Summary email and alerts**: through a mail account you set up.
 
 ## The tax estimate

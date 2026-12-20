@@ -1,5 +1,5 @@
 // How much a copy of Ledger is used, for the person who hosts it (their Settings, Family requests,
-// a click on the household's name). Agreed with the owner on 2026-11-18, with a line drawn on purpose:
+// a click on the household's name), with a line drawn on purpose:
 //
 //   Reported: which days the copy was opened, whether setup was finished, whether a bank is
 //   connected (yes or no), how many devices are signed in, what the AI has cost, how big the

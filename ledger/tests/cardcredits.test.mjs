@@ -88,7 +88,7 @@ test('a credit dated on the last day of its period counts in that period', async
 
 test('the fee line: a typed fee wins, the bank\'s own annual fee row otherwise, never a shop\'s membership fee', async (t) => {
   const { L, card, add, money, read } = await setup(t);
-  // A warehouse club or gym charged on the card says "membership fee" too: never the card's fee (the main builder).
+  // A warehouse club or gym charged on the card says "membership fee" too: never the card's fee.
   await money('SAMPLE WAREHOUSE CLUB MEMBERSHIP FEE', 65, '2026-11-01', 'out');
   assert.equal((await read()).cards[0].fee, null, 'a shop\'s membership fee is not the card\'s');
   await money('ANNUAL FEE', 550, '2026-05-01', 'out');
@@ -357,4 +357,42 @@ test('Undo of a removed credit never puts a "not it" mark onto another purchase 
   assert.equal(sql('SELECT COUNT(*) n FROM card_credits WHERE id = ?', id)[0].n, 1);
   assert.equal(sql('SELECT COUNT(*) n FROM card_credit_not WHERE transaction_id = ?', kept)[0].n, 1, 'the mark on a purchase still there comes back');
   assert.equal(sql('SELECT COUNT(*) n FROM card_credit_not WHERE transaction_id = ?', taken)[0].n, 0, 'none on the purchase that took the old number');
+});
+
+// Audit packet G: a bank connection files every unpaired money-in on a card under Transfer (simplefin.js), so a
+// statement credit from the bank sits there. It counts; a payment in the same category still never does.
+test('a statement credit from the bank counts though the bank filed it under Transfer; a payment there does not', async (t) => {
+  const { L, card, add, credit, transfer, sql } = await setup(t);
+  await add({ name: 'Ride credit', amount: 15, every: 'month', matches: 'ride credit' });
+  const bankRow = (merchant, amount, date, id) => sql("INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, sfin_id, manual) VALUES (?, ?, ?, ?, ?, '', ?, 0)", card.id, date, merchant, amount, transfer.id, id);
+  bankRow('SAMPLE RIDE CREDIT', 15, '2027-03-04', 'sfin:c-1');
+  bankRow('AUTOPAY PAYMENT - THANK YOU RIDE CREDIT CARD', 200, '2027-03-05', 'sfin:p-1');
+  await L.call('PUT', '/api/settings', { currency: 'USD' });   // a write, so answers worked out before are worked out again
+  const c = await credit('Ride credit');
+  assert.equal(c.used, 15, 'the bank\'s credit counts');
+  assert.equal(c.rows.length, 1, 'the payment does not');
+});
+
+// More of packet G: the payment test is by words, so a merchant's refund holding the credit's
+// word counts as before (and "That wasn't it" takes it out), and a reward credit spelled "THANKYOU" still counts.
+test('a refund holding the credit\'s word counts until "That wasn\'t it"; "THANKYOU" as one word is not a payment', async (t) => {
+  const { L, card, add, credit, sql } = await setup(t);
+  await add({ name: 'Ride credit', amount: 50, every: 'month', matches: 'ride credit' });
+  const shop = sql("SELECT id FROM categories WHERE kind = 'expense' ORDER BY id LIMIT 1")[0].id;
+  const row = (merchant, amount, date, id, cat = null) => { sql("INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, sfin_id, manual) VALUES (?, ?, ?, ?, ?, '', ?, 0)", card.id, date, merchant, amount, cat ?? sql("SELECT id FROM categories WHERE kind = 'transfer' ORDER BY id LIMIT 1")[0].id, id); return sql('SELECT id FROM transactions WHERE sfin_id = ?', id)[0].id; };
+  const refund = row('RIDE CREDIT CO REFUND', 12, '2027-03-04', 'sfin:r-1', shop);
+  row('THANKYOU REWARDS RIDE CREDIT', 10, '2027-03-06', 'sfin:t-1');
+  await L.call('PUT', '/api/settings', { currency: 'USD' });
+  let c = await credit('Ride credit');
+  assert.equal(c.used, 22, 'both count');
+  assert.equal((await L.call('POST', `/api/card-credits/${c.id}/not`, { transaction_id: refund })).status, 200, 'the refund\'s row offers "That wasn\'t it"');
+  c = await credit('Ride credit');
+  assert.equal(c.used, 10, 'the reward credit still counts; the refund no longer does');
+});
+
+test('money in that says transfer is never a credit used, even holding the credit\'s word', async (t) => {
+  const { add, money, credit, transfer, card } = await setup(t);
+  await add({ name: 'Travel', amount: 120, every: 'year', matches: 'travel' });
+  await money('Travel Transfer', 120, '2027-03-02', 'in', card, transfer);
+  assert.equal((await credit('Travel')).used, 0, 'a transfer filed as one does not use the credit');
 });

@@ -1,5 +1,4 @@
-// Changes that start on a date (2026-11-27, the owner's go-ahead; the idea came from a comment on another
-// budget app: "a price increase hits, I need to revise the liability with an effective date"). A bill or a
+// Changes that start on a date (a price increase that begins next month, say). A bill or a
 // paycheck can be told that its amount changes from a day: "from March 1 the rent is 1,300", "from January
 // 1 each paycheck is 2,150". Until that day nothing changes. From it on, the checking forecast and the
 // bills calendar use the new amount for every occurrence on or after the day.

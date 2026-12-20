@@ -1,8 +1,8 @@
-// The CFO's "Show me" places are named on two sides that must agree (CLAUDE.md, paired lists): PLACES in server/cfo.js
+// The CFO's "Show me" places are named on two sides that must agree: PLACES in server/cfo.js
 // (the ids the model may name, with their words) and CFO_PLACES in src/go.ts (where each one lands on the page). A
 // place on one side only is either a button that goes nowhere or one the model can never offer. And every id in
 // ON_PAGE (a page and the controls on it, so a page and its own control aren't both offered) must be a real place.
-// Kept 2026-12-09, the main builder's review, after plan by paycheck and the gig expense report added places.
+// Kept 2026-12-09, after plan by paycheck and the gig expense report added places.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';

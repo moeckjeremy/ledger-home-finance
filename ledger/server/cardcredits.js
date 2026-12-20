@@ -1,6 +1,5 @@
 // Card credits: what is left of a card's statement credits before they run out (2026-12-12, after a post
-// about another app's card-credit summary). The spec, with the
-// designer's and marketing's answers, is in .claude/previews/card-credits/spec.md.
+// about another app's card-credit summary).
 //
 // The household types each credit once (name, amount, how often it renews, the month its year starts, and the word
 // the bank's statement credit carries). Ledger keeps no list of card perks: such a list goes out of date every
@@ -12,23 +11,28 @@
 // The fee line is two figures and never a verdict: the credits used this year, and the card's annual fee. A fee the
 // household typed on the card (accounts.annual_fee) wins: they typed it on purpose. Otherwise a charge on that card in
 // the last 12 months that says "annual fee" or "annual membership fee"; never a shop's own "membership fee" (a
-// warehouse club or a gym charged on the card), which is not the card's (the main builder, 2026-12-12).
+// warehouse club or a gym charged on the card), which is not the card's.
 //
-// Card payments and transfers are money in on the card too, and never a credit: rows in a 'transfer' or 'aside'
-// category, or one half of a recorded transfer, are left out. So are the bank's pending rows: a purchase typed in and
+// Card payments and transfers are money in on the card too, and never a credit: a row whose words say it is a payment
+// (PAYMENT below), or one half of a recorded transfer, is left out. The category is not asked: a bank connection files
+// every unpaired money-in on a card under Transfer (simplefin.js), so leaving out the Transfer category left out every
+// statement credit from the bank, the main case (audit packet G). PAYMENT is narrower than simplefin's Transfer
+// words on purpose: those hold "credit card" and "transfer", which a statement credit's own text can carry; "THANKYOU"
+// as one word (some banks' reward credits) is not a payment. The bank's pending rows are left out too: a purchase typed in and
 // still waiting settles into one row with the bank's when it posts (simplefin.js, settle), keeping the typed row's id,
 // and a pending charge paired with it is never added; leaving pending rows out means the two never both count.
 //
 // Nothing here reaches out: no AI, no network. Nothing is stored but what the household typed.
 import { db, iso } from './db.js';
 import { keepForUndo } from './undo.js';
+import { say, sayError } from './i18n.js';
 
 export const EVERY = { month: 1, quarter: 3, half: 6, year: 12 };
-const NEAR_DAYS = 14;   // the designer: the dashboard line and the amber figure, within 14 days of an end
+const NEAR_DAYS = 14;   // the dashboard line and the amber figure, within 14 days of an end
 const MOST = 30;        // credits on one card: a real card has a handful; this keeps every dashboard load cheap
 const round = (n) => Math.round(n * 100) / 100;
 const FEE = /\bannual (membership )?fee\b/i;
-const MIN_WORD = 3;   // a word of one or two letters would match nearly every row (the main builder)
+const MIN_WORD = 3;   // a word of one or two letters would match nearly every row
 const letters = (w) => String(w || '').replace(/[^\p{L}\p{N}]/gu, '').length;
 // A Ledger whose file was brought in from an older shape has no card_credits table until its next start (change 4).
 const ready = () => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_credits'").get();
@@ -59,10 +63,14 @@ function cardYear(credits, today) {
 
 /** Money in on this card from `from` on, oldest first: the rows a credit can be matched with. */
 const creditsIn = (accountId, from, today) => db.prepare(`
-  SELECT t.id, t.date, t.merchant, t.notes, t.amount, t.manual FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+  SELECT t.id, t.date, t.merchant, t.notes, t.amount, t.manual FROM transactions t
   WHERE t.account_id = ? AND t.amount > 0 AND t.date >= ? AND t.date <= ?
-    AND COALESCE(c.kind, '') NOT IN ('transfer', 'aside') AND t.pair IS NULL AND COALESCE(t.pending, 0) = 0
-  ORDER BY t.date, t.id`).all(accountId, from, today);
+    AND t.pair IS NULL AND COALESCE(t.pending, 0) = 0
+  ORDER BY t.date, t.id`).all(accountId, from, today).filter((t) => !PAYMENT.test(`${t.merchant} ${t.notes || ''}`));
+// Money moved in (a payment, or a transfer from another account) is never a statement credit, whatever else its words
+// say: "Travel Transfer" is not the travel credit. Judged by its words, not its category: Ledger
+// itself files some reward credits under Transfer.
+const PAYMENT = /\b(payment|pymt|pmt|autopay|thank you|transfer|xfer)\b|e-?payment/i;
 
 /** Which credit each row belongs to: the first, in the household's order, whose word it holds. */
 function assign(credits, rows) {
@@ -153,7 +161,7 @@ function fields(body, old = {}) {
 
 const card = (id) => db.prepare("SELECT * FROM accounts WHERE id = ? AND type = 'credit'").get(Number(id));
 const credit = (id) => db.prepare('SELECT * FROM card_credits WHERE id = ?').get(Number(id));
-const fail = (res, e) => res.status(400).json({ error: e.message });
+const fail = (res, e) => res.status(400).json({ error: sayError(res.req, e) });
 
 export function installCardCredits(app) {
   app.get('/api/card-credits', (req, res) => {
@@ -166,7 +174,7 @@ export function installCardCredits(app) {
   app.post('/api/card-credits', (req, res) => {
     const a = card(req.body?.account_id);
     if (!a) return res.status(400).json({ error: 'Card credits go on a credit card.' });
-    if (db.prepare('SELECT COUNT(*) n FROM card_credits WHERE account_id = ?').get(a.id).n >= MOST) return res.status(400).json({ error: `A card can have up to ${MOST} credits.` });
+    if (db.prepare('SELECT COUNT(*) n FROM card_credits WHERE account_id = ?').get(a.id).n >= MOST) return res.status(400).json({ error: say(req, 'A card can have up to {n} credits.', { n: MOST }) });
     try {
       const f = fields(req.body);
       const sort = (db.prepare('SELECT MAX(sort) m FROM card_credits WHERE account_id = ?').get(a.id).m ?? 0) + 1;
@@ -189,7 +197,7 @@ export function installCardCredits(app) {
   app.delete('/api/card-credits/:id', (req, res) => {
     const old = credit(req.params.id);
     if (!old) return res.status(404).json({ error: 'That credit is no longer there.' });
-    // Its "That wasn't it" rows go with it and come back with Undo (the main builder).
+    // Its "That wasn't it" rows go with it and come back with Undo.
     const going = [{ table: 'card_credits', row: old },
       ...db.prepare('SELECT * FROM card_credit_not WHERE credit_id = ?').all(old.id).map((row) => ({ table: 'card_credit_not', row }))];
     db.exec('BEGIN');
@@ -197,7 +205,7 @@ export function installCardCredits(app) {
       db.prepare('DELETE FROM card_credit_not WHERE credit_id = ?').run(old.id);
       db.prepare('DELETE FROM card_credits WHERE id = ?').run(old.id);
       db.exec('COMMIT');
-    } catch (e) { db.exec('ROLLBACK'); return res.status(500).json({ error: `It couldn't be removed: ${e.message}` }); }
+    } catch (e) { db.exec('ROLLBACK'); return res.status(500).json({ error: say(req, "It couldn't be removed: {why}", { why: sayError(req, e) }) }); }
     res.json({ ok: true, undo: keepForUndo(old.name, going), label: old.name });
   });
 

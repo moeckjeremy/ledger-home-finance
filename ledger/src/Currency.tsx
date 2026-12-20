@@ -4,8 +4,15 @@
 import { Tuck } from './ui';
 import { useState } from 'react';
 import { api, forgetLoaded, setCurrency, useData } from './lib';
+import { t, lang, locale } from './i18n';
 
-export function CurrencyPick({ reload = false, label = 'Currency' }: { reload?: boolean; label?: string }) {
+// A currency's name in the chosen language, from the browser's own list; English keeps the names it always had.
+const nameOf = (c: { code: string; name: string }) => {
+  if (lang() === 'en') return c.name;
+  try { const n = new Intl.DisplayNames([locale()], { type: 'currency' }).of(c.code); return n ? n.charAt(0).toUpperCase() + n.slice(1) : c.name; } catch { return c.name; }
+};
+
+export function CurrencyPick({ reload = false, label }: { reload?: boolean; label?: string }) {
   const { data, reload: again } = useData<{ currency: string; list: { code: string; name: string }[] }>('/api/currencies');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -24,9 +31,9 @@ export function CurrencyPick({ reload = false, label = 'Currency' }: { reload?: 
   };
   return (
     <>
-      <label className="field currency-pick" data-go="currency"><span>{label}</span>
+      <label className="field currency-pick" data-go="currency"><span>{label ?? t('Currency')}</span>
         <select value={data.currency} disabled={busy} onChange={(e) => pick(e.target.value)}>
-          {data.list.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
+          {data.list.map((c) => <option key={c.code} value={c.code}>{nameOf(c)} ({c.code})</option>)}
         </select>
       </label>
       {err && <p className="error" role="alert">{err}</p>}
@@ -37,10 +44,10 @@ export function CurrencyPick({ reload = false, label = 'Currency' }: { reload?: 
 export function CurrencySettings() {
   return (
     <section className="card">
-      <p className="sub first">The money your household uses. Display only: amounts aren't converted.</p>
+      <p className="sub first">{t("The money your household uses. Display only: amounts aren't converted.")}</p>
       <CurrencyPick reload />
-      <p className="sub">Bank sync through SimpleFIN covers banks in the United States and Canada, and the tax estimate covers the United States only.</p>
-      <Tuck q="More about currencies">Every amount is written with the currency's symbol: here, in the summary email and in what the AI features are told. Everything in a household is in one currency. Amounts are typed with a point for the decimals, such as 12.50. Outside the United States and Canada, add purchases by hand, from a receipt, or from a bank's file.</Tuck>
+      <p className="sub">{t('Bank sync through SimpleFIN covers banks in the United States and Canada, and the tax estimate covers the United States only.')}</p>
+      <Tuck q={t('More about currencies')}>{t("Every amount is written with the currency's symbol: here, in the summary email and in what the AI features are told. Everything in a household is in one currency. Amounts are typed with a point for the decimals, such as 12.50. Outside the United States and Canada, add purchases by hand, from a receipt, or from a bank's file.")}</Tuck>
     </section>
   );
 }

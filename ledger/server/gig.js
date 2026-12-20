@@ -12,6 +12,7 @@
 // claims are still stored as deduct_kind 'vipkid': both names date from when the app was built
 // for one household whose gig was VIPKid, and are not shown anywhere.
 import { db, getSetting, setSetting } from './db.js';
+import { say } from './i18n.js';
 
 const words = () => getSetting('gig_match').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
 
@@ -90,14 +91,14 @@ export function installGig(app) {
     if (!name) return { error: 'Give the side gig a name, such as Tutoring.' };
     const own = id ? db.prepare('SELECT category_id FROM extra_gigs WHERE id = ?').get(id)?.category_id : 0;
     const taken = db.prepare('SELECT id FROM categories WHERE name = ? COLLATE NOCASE').get(name);
-    if (taken && taken.id !== own) return { error: `There is already a category called ${name}. Choose another name.` };
+    if (taken && taken.id !== own) return { error: 'There is already a category called {name}. Choose another name.', vars: { name } };
     return { name, own, match: split(b.match).join(', ').slice(0, 200), who: b.who === 'spouse' ? 'spouse' : 'you', cash: amount(b.cash), costs: amount(b.costs) };
   };
   app.post('/api/gigs', (req, res) => {
     if (getSetting('gig_on') !== '1') return res.status(400).json({ error: 'Switch on the first side gig before adding another.' });
     if (db.prepare('SELECT COUNT(*) n FROM extra_gigs').get().n >= 6) return res.status(400).json({ error: 'That is as many side gigs as Ledger keeps apart. Put the rest under one of them.' });
     const g = clean(req.body, 0);
-    if (g.error) return res.status(400).json({ error: g.error });
+    if (g.error) return res.status(400).json({ error: say(req, g.error, g.vars) });
     const cat = Number(db.prepare("INSERT INTO categories (name, icon, color, kind, fixed, budget, sort) VALUES (?, '🧰', '#6250d6', 'income', 0, 0, 12.6)").run(g.name).lastInsertRowid);
     db.prepare('INSERT INTO extra_gigs (name, match, who, category_id, cash, costs) VALUES (?,?,?,?,?,?)').run(g.name, g.match, g.who, cat, g.cash, g.costs);
     res.json({ ...answer(), moved: sweep() });
@@ -106,7 +107,7 @@ export function installGig(app) {
     const id = Number(req.params.id);
     if (!db.prepare('SELECT 1 FROM extra_gigs WHERE id = ?').get(id)) return res.status(404).json({ error: 'That side gig is gone.' });
     const g = clean(req.body, id);
-    if (g.error) return res.status(400).json({ error: g.error });
+    if (g.error) return res.status(400).json({ error: say(req, g.error, g.vars) });
     if (g.own) db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(g.name, g.own);
     const old = db.prepare('SELECT name FROM extra_gigs WHERE id = ?').get(id).name;
     try { db.prepare('UPDATE pay_schedules SET name = ? WHERE name = ?').run(g.name, old); } catch { /* no paydays table yet */ }
@@ -134,7 +135,7 @@ export function installGig(app) {
     const taken = db.prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE").get(name);
     let catId = Number(getSetting('vipkid_category_id')) || 0;
     if (catId && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(catId)) catId = 0;
-    if (taken && taken.id !== catId) return res.status(400).json({ error: `There is already a category called ${name}. Choose another name.` });
+    if (taken && taken.id !== catId) return res.status(400).json({ error: say(req, 'There is already a category called {name}. Choose another name.', { name }) });
     if (catId) db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, catId);
     else {
       catId = Number(db.prepare("INSERT INTO categories (name, icon, color, kind, fixed, budget, sort) VALUES (?, '🧑‍🏫', '#6250d6', 'income', 0, 0, 12.5)").run(name).lastInsertRowid);

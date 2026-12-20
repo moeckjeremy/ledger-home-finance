@@ -1,6 +1,5 @@
 // Set aside vs. in the bank (2026-12-09, after a post from a budgeting group: a couple's sinking funds
-// never matched what the bank showed). The spec, with the designer's and marketing's answers, is in
-// .claude/previews/funds-vs-bank/spec.md.
+// never matched what the bank showed).
 //
 // One line under the Budgets tiles: what is in checking, how much of it is already set aside, and what is free to
 // use. "Set aside" is:

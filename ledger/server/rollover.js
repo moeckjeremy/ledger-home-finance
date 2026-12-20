@@ -1,4 +1,4 @@
-// Budgets that carry over (added 2026-11-18, the owner's choice after comparing Ledger with other budget apps).
+// Budgets that carry over.
 //
 // A category with "Carry over" switched on takes what was left of its budget at the end of each month into
 // the next one, and takes overspending with it too: $40 unspent on clothing in November makes December's

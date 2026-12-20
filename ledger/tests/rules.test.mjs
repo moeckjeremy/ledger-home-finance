@@ -1,6 +1,5 @@
-// The notes' code rules, checked by machine (2026-12-08, from "Building Secure and Reliable Systems", chapter 12:
-// make the safe way the default and check it, instead of trusting every session to remember). Each rule is one in
-// CLAUDE.md's "Code conventions", which says why. A rule's known exceptions are counted file by file: a new use
+// The code's own rules, checked by machine: the safe way is the default and is checked, instead of trusting
+// everyone to remember. Each test's name says the rule. A rule's known exceptions are counted file by file: a new use
 // anywhere fails, and so does a count that changes, so an exception can't quietly grow. Comments are not code here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +34,6 @@ test('money on a page or from the server goes through the money helpers, never a
     allowed: {
       'src/lib.ts': 1,                 // the symbol's own fallback
       'src/AiModels.tsx': 3,           // AI prices: Anthropic bills in dollars whatever the household's currency
-      'src/pages/Cfo.tsx': 2,          // the CFO's cost, in dollars for the same reason
       'src/pages/Connections.tsx': 6,  // AI and Fly.io costs, both billed in dollars
       'src/guides/player.ts': 39,      // the drawn guides' made-up figures
       'src/pages/AboutArt.tsx': 20,    // About's drawings, made-up figures
@@ -79,7 +77,7 @@ test('git never keeps .claude/, data/ or a .env file', () => {
   assert.deepEqual(kept.filter((f) => /^\.claude\/|^data\/|(^|\/)[^/]*\.env$|(^|\/)\.env(\.|$)/.test(f)), []);
 });
 
-test('the scene file can be loaded from another address (Jarvis), and a household in euros is told euros', async (t) => {
+test('the scene file can be loaded from another address (a kitchen display), and a household in euros is told euros', async (t) => {
   const L = await startLedger();
   t.after(() => L.stop());
   const scene = await fetch(L.url + '/seasonal-backdrop.js');

@@ -10,7 +10,8 @@
 //
 // Which properties are vehicles: one whose value is being lowered each month, one that already has a
 // reading, or one whose name says so (a home on the monthly lookup never is). Nothing is sent anywhere.
-import { db, iso } from './db.js';
+import { db, iso, realDate } from './db.js';
+import { say } from './i18n.js';
 import { RATES, ruleRate } from './depreciate.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS odometer (id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, date TEXT NOT NULL, miles INTEGER NOT NULL)');
@@ -47,10 +48,10 @@ export function installOdometer(app) {
     const miles = Math.round(Number(String(req.body?.miles ?? '').replace(/,/g, '')));
     if (!Number.isFinite(miles) || miles < 1 || miles > 2_000_000) return res.status(400).json({ error: 'Enter the odometer reading in miles.' });
     const today = iso(new Date());
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.date || '') && req.body.date <= today ? req.body.date : today;
+    const date = realDate(req.body?.date) && req.body.date <= today ? req.body.date : today;
     const before = readings(acc.id);
     const earlier = before.filter((r) => r.date <= date).at(-1);
-    if (earlier && miles < earlier.miles) return res.status(400).json({ error: `That is lower than the last reading (${earlier.miles.toLocaleString('en-US')} on ${earlier.date}). Check the number.` });
+    if (earlier && miles < earlier.miles) return res.status(400).json({ error: say(req, 'That is lower than the last reading ({miles} on {date}). Check the number.', { miles: earlier.miles.toLocaleString('en-US'), date: earlier.date }) });
     // One reading a day per vehicle: a second fill-up the same day replaces the first.
     db.prepare('DELETE FROM odometer WHERE account_id = ? AND date = ?').run(acc.id, date);
     db.prepare('INSERT INTO odometer (account_id, date, miles) VALUES (?, ?, ?)').run(acc.id, date, miles);
@@ -73,11 +74,12 @@ export function installOdometer(app) {
       }
     }
     const since = rs[0].date;
+    const n = { miles: miles.toLocaleString('en-US'), name: acc.name };
     const said = year == null
-      ? (rs.length < 2 ? `Saved: ${miles.toLocaleString('en-US')} miles for ${acc.name}. With another reading in a couple of months, Ledger can tell how much it is really driven.`
-        : `Saved: ${miles.toLocaleString('en-US')} miles for ${acc.name}. Once the readings are at least two months apart, Ledger can tell how much it is really driven.`)
-      : `Saved: ${miles.toLocaleString('en-US')} miles for ${acc.name}. Since ${since} that is about ${year.toLocaleString('en-US')} miles a year, which is ${WORDS[tierFor(year)]}.`
-        + (changed ? ` Its value is now lowered at ${changed.rate}% a year to match.` : acc.dep_rate > 0 && acc.dep_use !== 'custom' ? ` Its value keeps being lowered at ${acc.dep_rate}% a year.` : acc.dep_rate > 0 ? ' You set its rate yourself, so that is left as it is.' : '');
+      ? (rs.length < 2 ? say(req, 'Saved: {miles} miles for {name}. With another reading in a couple of months, Ledger can tell how much it is really driven.', n)
+        : say(req, 'Saved: {miles} miles for {name}. Once the readings are at least two months apart, Ledger can tell how much it is really driven.', n))
+      : say(req, 'Saved: {miles} miles for {name}. Since {since} that is about {year} miles a year, which is {how}.', { ...n, since, year: year.toLocaleString('en-US'), how: say(req, WORDS[tierFor(year)]) })
+        + (changed ? ' ' + say(req, 'Its value is now lowered at {rate}% a year to match.', { rate: changed.rate }) : acc.dep_rate > 0 && acc.dep_use !== 'custom' ? ' ' + say(req, 'Its value keeps being lowered at {rate}% a year.', { rate: acc.dep_rate }) : acc.dep_rate > 0 ? ' ' + say(req, 'You set its rate yourself, so that is left as it is.') : '');
     res.json({ ok: true, miles, perYear: year, changed, said });
   });
   app.delete('/api/vehicles/:id/odometer', (req, res) => {

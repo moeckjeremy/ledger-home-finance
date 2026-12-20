@@ -1,6 +1,5 @@
-// A SimpleFIN token that is taken but whose first reading fails must not lock setup in (2026-12-06, a tester
-// reported that a mistyped token stayed locked in until setup was finished and the bank disconnected and
-// reconnected). The failure is kept, so setup can say so, and disconnecting brings the token box back clean.
+// A SimpleFIN token that is taken but whose first reading fails must not lock setup in, as a mistyped token once
+// stayed locked in until setup was finished and the bank disconnected and reconnected. The failure is kept, so setup can say so, and disconnecting brings the token box back clean.
 // Nothing reaches the internet: SimpleFIN is a stand-in on this machine with a certificate made for the test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

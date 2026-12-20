@@ -20,7 +20,7 @@ test('the first-sync categories come from national names and kinds of shop', asy
     const cases = [
       ['KROGER #123', -42, 'Groceries'], ['STARBUCKS STORE 9', -6, 'Dining out'], ['SHELL OIL 5544', -38, 'Gas and car'],
       ['NETFLIX.COM', -15, 'Subscriptions'], ['ENTERGY PAYMENT', -120, 'Bills and utilities'], ['CHIPOTLE 2231', -12, 'Dining out'],
-      ['TARGET T-1234', -55, 'Shopping'], ['ZETA LOCAL GROCERY SAMPLE', -20, 'Groceries'],
+      ['TARGET T-1234', -55, 'Shopping'], ['UBER EATS 8005928996', -31, 'Dining out'], ['UBER   *TRIP', -14, 'Gas and car'], ['ZETA LOCAL GROCERY SAMPLE', -20, 'Groceries'],
     ];
     for (const [shop, amount, want] of cases) assert.equal(name(cat(shop, amount, 'checking')), want, shop);
     assert.equal(name(cat('QUIET CORNER SAMPLE', -9, 'checking')), 'Other', 'nothing matches: Other');

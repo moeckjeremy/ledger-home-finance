@@ -3,12 +3,15 @@
 import { seal, secret, unopenable } from './secrets.js';
 import { loanFor, paymentName, nameLoanPayments } from './loans.js';
 import { applyNames } from './names.js';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, ledgerMark, stillSame } from './db.js';
 import { saveHoldings } from './holdings.js';
 import { markChanged, bankHeld } from './localmark.js';
-import { findWaiting, settle } from './waiting.js';
+import { findWaiting, settle, distinctWords, shareDistinct } from './waiting.js';
 import { gigCategoryFor } from './gig.js';
 import { depositCategoryId, looksLikePay } from './deposits.js';
+import { guardedRequest } from './safefetch.js';
+import { fail } from './i18n.js';
+
 
 // Every time the bank's own time on an account's figures moves, it is written down here, so the app
 // can learn how often the feed really goes back to the bank (SimpleFIN says about once a day).
@@ -61,8 +64,43 @@ db.exec('CREATE TABLE IF NOT EXISTS file_rows (id TEXT PRIMARY KEY, tx_id INTEGE
 export const connected = () => getSetting('simplefin_access') !== '';
 export const CANT_OPEN = "This Ledger can't open its saved bank connection. Reconnect at SimpleFIN.";
 
+// Both requests to SimpleFIN follow no redirect (what is sent carries the account's secret, and an answer sent
+// elsewhere is refused), and read the answer in pieces, stopping past a size no bank's year of history reaches. On a
+// copy someone else hosts, the address is also held to server/safefetch.js's rules, so a made-up setup token can't
+// point the host at its own network. "manual" rather than "error": the phone's network bridge honors "manual" only.
+const CLAIM_MOST = 64 * 1024, ACCOUNTS_MOST = 64 * 1024 * 1024;
+const TOO_BIG = 'SimpleFIN sent more than Ledger can read. Try again later.';
+async function ask(url, { method = 'GET', headers = {}, most }) {
+  if (process.env.LEDGER_SETUP_CODE) {
+    let r;
+    try { r = await guardedRequest(new URL(url), { method, headers, most, timeout: 60000 }); } catch (e) {
+      if (e.tooLarge) throw new Error(TOO_BIG);
+      if (e.refused) throw new Error("That doesn't look like a SimpleFIN setup token. Copy the whole token and try again.");
+      throw new Error("Ledger couldn't reach SimpleFIN. Try again later.");
+    }
+    if (r.location) throw new Error('SimpleFIN sent Ledger somewhere else. Try again later.');
+    return { status: r.status, ok: r.status >= 200 && r.status < 300, text: r.body.toString('utf8') };
+  }
+  const res = await fetch(url, { method, headers, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) { try { await res.body?.cancel(); } catch { /* nothing to drop */ } throw new Error('SimpleFIN sent Ledger somewhere else. Try again later.'); }
+  return { status: res.status, ok: res.ok, text: await readCapped(res, most) };
+}
+export async function readCapped(res, most) {   // exported for tests/simplefin.test.mjs
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > most) { try { await reader.cancel(); } catch { /* already closed */ } throw new Error(TOO_BIG); }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+}
+
 /** Trade the one-time setup token for a private access link. */
-export async function connect(setupToken) {
+export async function connect(setupToken, same = ledgerMark()) {
   let claimUrl;
   try {
     claimUrl = new URL(Buffer.from(String(setupToken).trim(), 'base64').toString('utf8'));
@@ -71,10 +109,12 @@ export async function connect(setupToken) {
   }
   if (claimUrl.protocol !== 'https:') throw new Error("That doesn't look like a SimpleFIN setup token. Copy the whole token and try again.");
   // Never follow a redirect here: the reply to this one request is the secret.
-  const res = await fetch(claimUrl, { method: 'POST', headers: { 'Content-Length': '0' }, redirect: 'manual' });
+  const res = await ask(claimUrl.href, { method: 'POST', headers: { 'Content-Length': '0' }, most: CLAIM_MOST });
+  // The access it hands back belongs to the Ledger it was asked for (server/db.js, ledgerMark).
+  stillSame(same);
   if (res.status === 403) throw new Error('That token has already been used or has expired. Create a new one in SimpleFIN and paste it here.');
-  if (!res.ok) throw new Error(`SimpleFIN didn't accept the token (status ${res.status}). Create a new one and try again.`);
-  const access = (await res.text()).trim();
+  if (!res.ok) throw fail("SimpleFIN didn't accept the token (status {status}). Create a new one and try again.", { status: res.status });
+  const access = res.text.trim();
   let url;
   try { url = new URL(access); } catch { url = null; }
   if (!url || url.protocol !== 'https:' || !url.username) throw new Error('SimpleFIN returned an unexpected reply. Create a new token and try again.');
@@ -118,26 +158,29 @@ export function limitNote() {
   try { return JSON.parse(getSetting('simplefin_limit_note', 'null')); } catch { return null; }
 }
 
-async function fetchAccounts(startSec, endSec, by = 'hand') {
+async function fetchAccounts(startSec, endSec, by = 'hand', same = ledgerMark()) {
+  // Never another request, nor a note of one, once another Ledger has replaced the one this reading began for.
+  stillSame(same);
   noteAsk(by);
   const stored = secret('simplefin_access');
   if (!stored) throw new Error(unopenable('simplefin_access') ? CANT_OPEN : 'Not connected to SimpleFIN.');
   const access = new URL(stored);
   const auth = Buffer.from(`${decodeURIComponent(access.username)}:${decodeURIComponent(access.password)}`).toString('base64');
   const url = `${access.origin}${access.pathname.replace(/\/$/, '')}/accounts?version=2&pending=1&start-date=${startSec}&end-date=${endSec}`;
-  const res = await fetch(url, { headers: { Authorization: `Basic ${auth}` } });
-  if (res.status === 403) throw new Error('SimpleFIN refused the connection. Access may have been turned off; reconnect with a new token.');
+  const res = await ask(url, { headers: { Authorization: `Basic ${auth}` }, most: ACCOUNTS_MOST });
+  stillSame(same);
+  if (res.status === 403) throw new Error(REFUSED);
   if (res.status === 402) throw new Error('Your SimpleFIN subscription needs attention. Check your account at SimpleFIN.');
   if (!res.ok) {
-    if (res.status === 429) noteLimit([`SimpleFIN answered "too many requests" (status 429). ${await res.text().catch(() => '')}`]);
-    throw new Error(`SimpleFIN returned an error (status ${res.status}). Try again later.`);
+    if (res.status === 429) noteLimit([`SimpleFIN answered "too many requests" (status 429). ${res.text.slice(0, 400)}`]);
+    throw fail('SimpleFIN returned an error (status {status}). Try again later.', { status: res.status });
   }
-  return res.json();
+  try { return JSON.parse(res.text); } catch { throw new Error('SimpleFIN returned an unexpected reply. Try again later.'); }
 }
 
 // ---- Turning bank data into our rows ---------------------------------------
 
-function guessType(name, balance, institution = '') {
+export function guessType(name, balance, institution = '') {
   const n = name.toLowerCase();
   // "Auto Policy" at an insurer is a policy, not a car loan.
   if (/polic(y|ies)|insurance|premium/.test(n) || /insurance|state farm|allstate|geico|progressive|farm bureau|shelter insurance/.test(String(institution).toLowerCase())) return 'insurance';
@@ -146,6 +189,8 @@ function guessType(name, balance, institution = '') {
   if (/mortgage|home loan/.test(n)) return 'mortgage';
   if (/auto|car loan|vehicle/.test(n)) return 'auto';
   if (/loan|student|line of credit/.test(n)) return 'loan';
+  // "Rewards Checking" is a checking account: a word for where money is kept wins over "rewards" alone.
+  if (/rewards/.test(n) && /check|saving|share draft|money market/.test(n) && !/card|credit|visa|mastercard|amex|discover/.test(n)) return /saving|money market/.test(n) ? 'savings' : 'checking';
   if (/card|credit|visa|mastercard|amex|discover|rewards/.test(n)) return 'credit';
   if (/401|403|ira\b|roth|brokerage|invest|retire|pension/.test(n)) return 'investment';
   if (/saving|money market|\bcd\b|certificate/.test(n)) return 'savings';
@@ -160,7 +205,7 @@ const KEYWORDS = [
   ['Fees and interest', /interest charge|late fee|service fee|overdraft|annual fee|finance charge/],
   ['Housing', /mortgage|\brent\b|hoa\b/],
   ['Loan payments', /capital one auto|aidvantage|nelnet|navient|mohela|student loan|loan payment|auto loan/],
-  ['Gas and car', /fuel|gasoline|love'?s (?:travel|country|outs|#)|huck'?s|ntta|parkmobile|shell|exxon|chevron|casey|kum & go|murphy|uber|lyft|gas station|parking|valero|phillips 66|buc-ee|circle ?k|car ?wash|oil shop|autozone|o'reilly/],
+  ['Gas and car', /fuel|gasoline|love'?s (?:travel|country|outs|#)|huck'?s|ntta|parkmobile|shell|exxon|chevron|casey|kum & go|murphy|uber(?! ?eats)|lyft|gas station|parking|valero|phillips 66|buc-ee|circle ?k|car ?wash|oil shop|autozone|o'reilly/],
   ['Groceries', /kroger|walmart|wal[- ]mart|huel|aldi|whole foods|trader joe|safeway|costco|sam's club|sams club|grocer|food lion|publix/],
   ['Subscriptions', /malwarebytes|netflix|spotify|hulu|disney\+|disney plus|apple\.com\/bill|^apple$|apple services|youtube|icloud|prime video|max\.com|paramount|anthropic|openai|runway|oculus|adobe|microsoft|google/],
   ['Dining out', /krispy kreme|restaurant|cafe|coffee|starbucks|mcdonald|chick-fil|doordash|grubhub|uber eats|pizza|taco|sonic|chipotle|wendy|burger|grill|diner|bakery|donut|dunkin|whataburger|papa john|wingstop|hardee|freddy|dairy queen|panda express|olive garden|roadhouse|mcalister|arby|sushi|hibachi|smoothie|deli\b|chicken|7 brew|bundt|tequila|lounge|bbq|wing|subway|kfc|popeyes|ihop|waffle/],
@@ -280,7 +325,7 @@ function comeBack(name, institution, sfinId, now = Date.now()) {
 // re-sent days take over the rows already there instead of being added twice (`sameAgain` in `sync`).
 const BANK_KEY = "COALESCE(NULLIF(bank_name, ''), name)";
 // The older account must have been listed within this many days of the new one appearing: an account kept by hand
-// for months is never folded with a genuinely new account of the same name (the main builder, 2026-12-05).
+// for months is never folded with a genuinely new account of the same name.
 const OLD_WITHIN_DAYS = 30;
 /** The day an account was last listed by the bank, or, for one kept by hand without that record, the day it left. */
 const lastListed = (o) => (o.feed_seen ? iso(new Date(o.feed_seen)) : o.feed_left ? iso(new Date(o.feed_left)) : null);
@@ -436,10 +481,17 @@ export function removeSampleData() {
 }
 
 /** `by`: 'auto' (the timer), 'hand' (Sync now, Check again) or 'connect' (the first sync after a token). */
-export async function sync(by = 'hand') {
+/** Said when the copy was moved to the Ledger app (setting `moved_to_app`): it never asks the bank until it is used
+ *  here again, by hand or by itself, or both copies would use the same bank connection. */
+export const MOVED_NOTE = 'This copy moved to the Ledger app and no longer updates from the bank. Choose \u201cUse it here again\u201d first.';
+// Checked on the way in and again around every request and before anything is written: a copy moved while a reading
+// is under way stops at once, asks nothing more and keeps nothing from an answer that arrives after.
+function notMoved() { if (getSetting('moved_to_app')) { const e = new Error(MOVED_NOTE); e.moved = true; throw e; } }
+export async function sync(by = 'hand', same = ledgerMark()) {
+  notMoved();
   if (!connected()) throw new Error('Connect SimpleFIN first.');
   if (!mayAsk(by)) {
-    const e = new Error(`Ledger has used today's ${ALL_A_DAY} checks with SimpleFIN. It will check again tomorrow.`);
+    const e = fail("Ledger has used today's {n} checks with SimpleFIN. It will check again tomorrow.", { n: ALL_A_DAY });
     e.limit = true;
     throw e;
   }
@@ -455,7 +507,11 @@ export async function sync(by = 'hand') {
   const seenAccounts = new Map();
   const txs = [];
   for (const [start, end] of windows) {
-    const data = await fetchAccounts(start, end, by);
+    notMoved();
+    const data = await fetchAccounts(start, end, by, same);
+    // What the bank sent belongs to the household whose access asked for it: never written into a Ledger brought in meanwhile.
+    stillSame(same);
+    notMoved();
     for (const e of data.errlist || []) messages.add(cleanName(e.msg));
     for (const e of data.errors || []) messages.add(cleanName(e));
     noteLimit([...(data.errlist || []).map((e) => e.msg), ...(data.errors || [])]);
@@ -520,8 +576,37 @@ export async function sync(by = 'hand') {
     const otherId = db.prepare("SELECT id FROM categories WHERE COALESCE(key, name) = 'Other'").get()?.id ?? -1;
     const backLately = new Set(db.prepare('SELECT id FROM accounts WHERE feed_back IS NOT NULL AND feed_back > ?').all(Date.now() - 10 * DAY * 1000).map((r) => r.id));
     const reclaimed = new Set();
+    // A pending row the bank has stopped listing, near this posted one: the same purchase posted under a new id. It
+    // becomes the posted row, keeping its id and so whatever was done to it while pending: its category, note, split
+    // parts, receipt, tax claim, "That wasn't it" marks and the bills it was matched with (audit packet H: a
+    // correction made while pending was lost when it posted, which teaches people their corrections don't stick).
+    // The best candidate wins, never merely the first: a distinctive shared word of the name (one few of the household's
+    // shops carry, so not a town or a processor; store numbers aside) and the same amount, then a shared word within 30 % (a tip added), the nearest date first. A shared word is
+    // required: by amount alone a hold that was dropped could hand its category, note or receipt to an unrelated
+    // purchase of the same amount. Amounts are whole purchases (a split pending row counts its parts too).
+    const stillPending = new Set(txs.filter((x) => x.pending).map((x) => `${x.account}:${x.id}`));
+    const carried = new Set();
+    const wasPending = db.prepare(`SELECT id, date, merchant, amount + COALESCE((SELECT SUM(k.amount) FROM transactions k WHERE k.split_of = t.id), 0) amount, category_id, notes, sfin_id
+      FROM transactions t WHERE account_id = ? AND pending = 1 AND split_of IS NULL
+      AND date >= date(?, '-7 days') AND date <= date(?, '+1 day') ORDER BY ABS(julianday(date) - julianday(?)), id`);
+    const addedTo = db.prepare(`SELECT (t.notes != '') OR COALESCE(t.deduct_pct, 0) > 0 OR EXISTS (SELECT 1 FROM transactions k WHERE k.split_of = t.id)
+      OR EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.id) OR EXISTS (SELECT 1 FROM card_credit_not n WHERE n.transaction_id = t.id)
+      OR EXISTS (SELECT 1 FROM bill_unpaired u WHERE u.tx_id = t.id) c FROM transactions t WHERE t.id = ?`);
+    const distinct = distinctWords();
+    const shareWord = (a, b) => shareDistinct(a, b, distinct);
+    function pendingFor(accId, date, amount, merchant) {
+      const list = wasPending.all(accId, date, date, date).filter((p) => !stillPending.has(p.sfin_id) && !carried.has(p.id) && p.amount * amount > 0);
+      const exact = (p) => Math.abs(p.amount - amount) < 0.005;
+      const near = (p) => Math.abs(Math.abs(p.amount) - Math.abs(amount)) <= Math.abs(p.amount) * 0.3;
+      const named = list.filter((p) => shareWord(p.merchant, merchant));
+      return named.find(exact) || named.find(near) || null;
+    }
     const sameAgain = db.prepare(`SELECT t.id FROM transactions t WHERE t.account_id = ? AND t.date = ? AND ABS(t.amount + COALESCE((SELECT SUM(k.amount) FROM transactions k WHERE k.split_of = t.id), 0) - ?) < 0.005 AND t.pending = 0 AND t.waiting = 0 AND t.split_of IS NULL
       AND t.sfin_id IS NOT NULL AND t.sfin_id NOT LIKE 'csv:%' AND t.sfin_id NOT LIKE 'pdf:%' AND t.sfin_id NOT LIKE ? ORDER BY t.id`);
+    // How many entries in this update are for that account and amount within a few days of that date (this one included):
+    // a typed purchase matched by its amount alone is only taken when the answer is one (server/waiting.js).
+    const alikeHere = (accId, date, amount) => txs.filter((x) => local.get(x.account)?.id === accId && Math.abs(Number(x.amount) - amount) < 0.005
+      && Math.abs((x.transacted_at || x.posted || now) * 1000 - Date.parse(`${date}T12:00:00`)) <= 3.5 * 86400000).length;
     for (const t of txs) {
       const acc = local.get(t.account);
       const when = t.posted || t.transacted_at;
@@ -538,7 +623,7 @@ export async function sync(by = 'hand') {
         pendingIds.add(pid);
         const had = findTx.get(pid);
         // If you already typed this purchase in, your entry stands in for it until it posts.
-        const mine = heldPids.has(pid) ? null : findWaiting(acc.id, pDate, amt, pName, held);
+        const mine = heldPids.has(pid) ? null : findWaiting(acc.id, pDate, amt, pName, held, distinct, { self: pid, batch: () => alikeHere(acc.id, pDate, amt) });
         if (mine || heldPids.has(pid)) {
           if (mine) { held.add(mine.id); heldPids.add(pid); }
           if (had) db.prepare('DELETE FROM transactions WHERE id = ? AND pending = 1').run(had.id);
@@ -573,8 +658,18 @@ export async function sync(by = 'hand') {
       }
       const merchant = cleanName(t.payee || t.description);
       // A purchase you typed in while it was on its way: the bank's entry takes over your row.
-      const mine = findWaiting(acc.id, date, amount, merchant);
+      const mine = findWaiting(acc.id, date, amount, merchant, new Set(), distinct, { self: sfinId, batch: () => alikeHere(acc.id, date, amount) });
       if (mine) { settle(mine.id, sfinId, date, amount, merchant); matched++; continue; }
+      const was = pendingFor(acc.id, date, amount, merchant);
+      if (was) {
+        carried.add(was.id);
+        // Its category stays, whether chosen by hand or by Ledger for the pending name; only "Other" (nothing knew it) is
+        // asked again for the posted name, which is often clearer.
+        settle(was.id, sfinId, date, amount, merchant);
+        db.prepare('UPDATE transactions SET notes = ?, category_id = ? WHERE id = ?').run(was.notes, was.category_id === otherId || was.category_id == null ? categorize(merchant, amount, acc.type) : was.category_id, was.id);
+        matched++;
+        continue;
+      }
       // The same transaction, brought in earlier from the bank's own export file (Import a file, or the CFO's
       // paperclip) because the connection was running behind: the bank's entry takes that row over, so it is
       // not there twice. It takes the connection's name for it, which the rest of the app knows; the category
@@ -598,11 +693,21 @@ export async function sync(by = 'hand') {
         .run(acc.id, date, loan ? paymentName(loan) : merchant, amount, categorize(merchant, amount, acc.type), loan ? merchant : '', sfinId, claim?.pct ?? 0, claim?.kind ?? 'vipkid', claim?.gig_id ?? null);
       added++;
     }
-    // Drop pending rows the bank no longer lists, for the accounts this sync heard from.
-    const dropPending = db.prepare('DELETE FROM transactions WHERE id = ?');
+    // Pending rows the bank no longer lists, for the accounts this sync heard from, that no posted row took over. One
+    // the household added something to (a note, split, receipt, claim or mark) is never dropped silently: it becomes a
+    // purchase waiting for the bank, as if typed in, so the bank's entry still takes it over when it comes under another
+    // name, and it can be removed by hand if the purchase was called off. Any other goes, with its split parts and
+    // receipt (before 2026-12-13 only the row itself went, leaving its parts counted in spending).
     for (const acc of local.values()) {
-      for (const r of db.prepare('SELECT id, sfin_id FROM transactions WHERE pending = 1 AND account_id = ?').all(acc.id)) {
-        if (!pendingIds.has(r.sfin_id)) dropPending.run(r.id);
+      for (const r of db.prepare('SELECT id, sfin_id FROM transactions WHERE pending = 1 AND split_of IS NULL AND account_id = ?').all(acc.id)) {
+        if (pendingIds.has(r.sfin_id)) continue;
+        if (addedTo.get(r.id).c) {
+          db.prepare('UPDATE transactions SET pending = 0, waiting = 1, sfin_id = NULL WHERE id = ?').run(r.id);
+          db.prepare('UPDATE transactions SET pending = 0, waiting = 1 WHERE split_of = ?').run(r.id);
+        } else {
+          db.prepare('DELETE FROM receipts WHERE transaction_id IN (SELECT id FROM transactions WHERE id = ? OR split_of = ?)').run(r.id, r.id);
+          db.prepare('DELETE FROM transactions WHERE split_of = ? OR id = ?').run(r.id, r.id);
+        }
       }
     }
     db.exec('DELETE FROM pending_tx');
@@ -623,6 +728,10 @@ export async function sync(by = 'hand') {
   setSetting('simplefin_last_result', JSON.stringify(result));
   return result;
 }
+
+// SimpleFIN answering 403 to a reading means access was turned off: nothing more will come in until a new token, so a
+// purchase can't be left for the bank to add (src/heldMatch.ts, bankWillAdd).
+export const REFUSED = 'SimpleFIN refused the connection. Access may have been turned off; reconnect with a new token.';
 
 export function status() {
   let lastResult = null;
@@ -668,7 +777,7 @@ export function status() {
     banks,
     attention: connected() && (again.length || stale.length || failed) ? { again, stale, failed, days } : null,
     left: leftNotes().filter((n) => n.at > now - 45 * DAY),
-    connected: connected(), cantOpen: unopenable('simplefin_access') || undefined, lastResult, lastError: getSetting('simplefin_last_error'),
+    connected: connected(), cantOpen: unopenable('simplefin_access') || undefined, lastResult, lastError: getSetting('simplefin_last_error'), refused: getSetting('simplefin_last_error') === REFUSED || undefined,
     asks: { ...asks(), most: ALL_A_DAY }, limitNote: limitNote(),
     sampleData: getSetting('sample_removed') !== '1',
     accounts,
@@ -702,10 +811,14 @@ export function startAutoSync() {
     const next = nextReadAt();
     // A Ledger that was moved into one of the apps no longer updates here: the app's copy holds the connection now.
     if (!connected() || bankHeld() || getSetting('moved_to_app') || (next && Date.now() < next) || !mayAsk('auto')) return;
+    const same = ledgerMark();
     try {
-      await sync('auto');
+      await sync('auto', same);
+      stillSame(same);
       setSetting('simplefin_last_error', '');
     } catch (e) {
+      // A failure that comes back after another Ledger was brought in is not that Ledger's to keep.
+      stillSame(same);
       setSetting('simplefin_last_error', e.message);
     }
   };

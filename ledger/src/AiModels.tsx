@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './lib';
+import { t, plural } from './i18n';
 import { GripDots, Sheet } from './ui';
 
 // Settings, AI: which of the two models does which job. Every job starts
 // where it gets the most out of the household's credit. On a computer or iPad a job is dragged to the other
 // model by its dots; on a phone a tap on its row opens the usual sheet. Each job shows what it has cost
-// this month. The layout and wording were settled with the designer.
+// this month.
 type Job = { id: string; name: string; what: string; on: string; usual: string; cost: number; requests: number; each: Record<string, number>; measured: Record<string, boolean> };
 type Kind = { id: string; name: string; tag: string; line: string };
 
 /** AI costs are Anthropic's, in US dollars, and often well under a cent. */
-const price = (n: number) => (n <= 0 ? '$0.00' : n < 0.01 ? 'under 1¢' : n < 1 ? Math.round(n * 100) + '¢' : '$' + n.toFixed(2));
-const cents = (n: number) => (n < 0.0005 ? 'under 0.1¢' : n < 1 ? (n < 0.095 ? (n * 100).toFixed(1).replace(/\.0$/, '') : String(Math.round(n * 100))) + '¢' : '$' + n.toFixed(2));
+const price = (n: number) => (n <= 0 ? '$0.00' : n < 0.01 ? t('under 1¢') : n < 1 ? Math.round(n * 100) + '¢' : '$' + n.toFixed(2));
+const cents = (n: number) => (n < 0.0005 ? t('under 0.1¢') : n < 1 ? (n < 0.095 ? (n * 100).toFixed(1).replace(/\.0$/, '') : String(Math.round(n * 100))) + '¢' : '$' + n.toFixed(2));
 const phone = () => window.matchMedia('(max-width: 760px)').matches;
 
 export function AiModels({ models, onChange }: { models: { fixed: string; kinds: Kind[]; jobs: Job[] }; onChange: () => void }) {
@@ -40,9 +41,9 @@ export function AiModels({ models, onChange }: { models: { fixed: string; kinds:
   const move = (job: Job, to: string) => { if (to && to !== job.on) put({ job: job.id, model: to }, job.id); };
   const under = (x: number, y: number) => (document.elementsFromPoint(x, y).find((el) => (el as HTMLElement).dataset?.kind) as HTMLElement | undefined)?.dataset.kind || '';
   const changed = jobs.some((j) => j.on !== j.usual);
-  const used = (j: Job) => (j.requests ? `${price(j.cost)} · ${j.requests} ${j.requests === 1 ? 'request' : 'requests'}` : 'Not used yet');
-  const each = (j: Job) => `About ${cents(j.each.haiku)} a request on Haiku · ${cents(j.each.sonnet)} on Sonnet`;
-  const more = (j: Job) => (j.id === 'cfo' ? ' A question that looks up a tax rule costs about a cent more.' : '');
+  const used = (j: Job) => (j.requests ? plural(j.requests, '{cost} · {n} request', '{cost} · {n} requests', { cost: price(j.cost) }) : t('Not used yet'));
+  const each = (j: Job) => t('About {haiku} a request on Haiku · {sonnet} on Sonnet', { haiku: cents(j.each.haiku), sonnet: cents(j.each.sonnet) });
+  const more = (j: Job) => (j.id === 'cfo' ? ' ' + t('A question that looks up a tax rule costs about a cent more.') : '');
   const up = sheet ? jobs.find((j) => j.id === sheet) : null;
 
   const row = (j: Job) => {
@@ -51,7 +52,7 @@ export function AiModels({ models, onChange }: { models: { fixed: string; kinds:
     return (
       <div key={j.id} data-job={j.id} className={'ai-job' + (mine ? ' held' : '')} style={mine ? { transform: `translate(${held!.dx}px, ${held!.dy}px)` } : undefined}
         onClick={() => { if (phone()) setSheet(j.id); }}>
-        <button type="button" className="grip" aria-label={`Move ${j.name} to ${to.name}. Drag it, or press the left or right arrow.`}
+        <button type="button" className="grip" aria-label={t('Move {job} to {model}. Drag it, or press the left or right arrow.', { job: j.name, model: to.name })}
           onPointerDown={(e) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* no live pointer */ } start.current = { x: e.clientX, y: e.clientY }; setHeld({ id: j.id, dx: 0, dy: 0, over: j.on }); }}
           onPointerMove={(e) => { if (mine) setHeld({ id: j.id, dx: e.clientX - start.current.x, dy: e.clientY - start.current.y, over: under(e.clientX, e.clientY) || held!.over }); }}
           onPointerUp={(e) => { if (!mine) return; const to = under(e.clientX, e.clientY); setHeld(null); move(j, to); }}
@@ -60,11 +61,11 @@ export function AiModels({ models, onChange }: { models: { fixed: string; kinds:
           <GripDots />
         </button>
         <div className="ai-job-main">
-          <span className="ai-job-name">{j.name}{j.on !== j.usual && <i className="ai-job-moved">Moved by you</i>}</span>
+          <span className="ai-job-name">{j.name}{j.on !== j.usual && <i className="ai-job-moved">{t('Moved by you')}</i>}</span>
           <small>{used(j)}</small>
           {open === j.id && <p className="ai-job-about">{j.what} {each(j)}.{more(j)}</p>}
         </div>
-        <button type="button" className={'ai-job-q' + (open === j.id ? ' on' : '')} aria-expanded={open === j.id} aria-label={`What ${j.name} does and costs`} onClick={(e) => { e.stopPropagation(); setOpen(open === j.id ? '' : j.id); }}>?</button>
+        <button type="button" className={'ai-job-q' + (open === j.id ? ' on' : '')} aria-expanded={open === j.id} aria-label={t('What {job} does and costs', { job: j.name })} onClick={(e) => { e.stopPropagation(); setOpen(open === j.id ? '' : j.id); }}>?</button>
         <span className="ai-job-dots" aria-hidden="true">⋯</span>
       </div>
     );
@@ -73,7 +74,7 @@ export function AiModels({ models, onChange }: { models: { fixed: string; kinds:
   return (
     <div className="ai-models" data-go="ai-models" ref={root}>
       {/* The two endings are chosen in script, not by a style rule: a missing rule once showed both at once (2026-12-03). */}
-      <small className="ai-models-lead">Ledger uses the following skills with AI and has recommended them in Anthropic's Haiku and Sonnet models. {narrow ? 'Move these skills to either list by pressing the ⋯ button and selecting the change.' : 'Move these skills to either list by dragging them across.'} Costs are estimates from Anthropic's list prices.</small>
+      <small className="ai-models-lead">{t("Ledger uses the following skills with AI and has recommended them in Anthropic's Haiku and Sonnet models.")} {narrow ? t('Move these skills to either list by pressing the ⋯ button and selecting the change.') : t('Move these skills to either list by dragging them across.')} {t("Costs are estimates from Anthropic's list prices.")}</small>
       <div className="ai-kinds">
         {kinds.map((k) => {
           const mine = jobs.filter((j) => j.on === k.id);
@@ -82,24 +83,24 @@ export function AiModels({ models, onChange }: { models: { fixed: string; kinds:
             <div key={k.id} data-kind={k.id} className={'ai-kind' + (held && held.over === k.id && jobs.find((j) => j.id === held.id)?.on !== k.id ? ' drop' : '')}>
               <div className="ai-kind-head">
                 <b>{k.name}</b>
-                <span className="ai-kind-total">{price(total)} this month</span>
+                <span className="ai-kind-total">{t('{cost} this month', { cost: price(total) })}</span>
               </div>
               <small>{k.tag}</small>
               <div className="ai-kind-jobs">
                 {mine.map(row)}
-                {!mine.length && <p className="ai-kind-empty">{narrow ? 'No skills here' : `Drag a skill here to use ${k.name} for it`}</p>}
+                {!mine.length && <p className="ai-kind-empty">{narrow ? t('No skills here') : t('Drag a skill here to use {model} for it', { model: k.name })}</p>}
               </div>
             </div>
           );
         })}
       </div>
-      {changed && <div><button type="button" onClick={() => put({ reset: true })}>Put them all back</button></div>}
+      {changed && <div><button type="button" onClick={() => put({ reset: true })}>{t('Put them all back')}</button></div>}
       {err && <p className="error" role="alert">{err}</p>}
       {up && (
         <Sheet title={up.name} sub={<>{up.what}<br />{each(up)}.{more(up)}</>} onClose={() => setSheet('')}
           items={[
-            { label: `Move to ${other(up.on).name}`, hint: other(up.on).line, run: () => move(up, other(up.on).id) },
-            up.on !== up.usual && { label: 'Put back where Ledger had it', run: () => move(up, up.usual) },
+            { label: t('Move to {model}', { model: other(up.on).name }), hint: other(up.on).line, run: () => move(up, other(up.on).id) },
+            up.on !== up.usual && { label: t('Put back where Ledger had it'), run: () => move(up, up.usual) },
           ]} />
       )}
     </div>

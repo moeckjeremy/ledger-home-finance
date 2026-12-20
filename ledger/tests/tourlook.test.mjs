@@ -43,7 +43,7 @@ test('the first plain row of a card has no line above it', () => {
   assert.match(css, /^\.card > \.fold\.plain:first-child \{ border-top: 0; \}/m);
 });
 
-test('the Look box\'s titles and dividers line up with the boxes around it (the designer, 2026-12-09)', () => {
+test('the Look box\'s titles and dividers line up with the boxes around it (2026-12-09)', () => {
   assert.match(css, /^\.card:has\(> \.fold\.plain:first-child\) \{ padding-left: 0; padding-right: 0; \}/m);
   assert.match(css, /^html \.card:has\(> \.fold\.plain:first-child\) > \.fold\.plain > button\.fold-head:not\(\.primary\):not\(\.link\) \{[^}]*padding-left: 18px; padding-right: 18px;/m);
   assert.match(css, /^\.card:has\(> \.fold\.plain:first-child\) > \.fold\.plain > \.fold-body \{ padding-left: 18px; padding-right: 18px; \}/m);

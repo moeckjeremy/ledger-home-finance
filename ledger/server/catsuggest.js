@@ -8,10 +8,11 @@
 // that merchant's purchases that are still in Other and, when "remember" is on, writes a rule so the next
 // one files itself. Payments to people and bank wording are never sent.
 import Anthropic from '@anthropic-ai/sdk';
-import { db } from './db.js';
+import { db, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { apiKey, model, readableError } from './recap.js';
 import { viaPlain, plainAskJson } from './plainai.js';
-import { noteUsage, aiSource, limitMessage, privateCats, homeState } from './ai.js';
+import { noteUsage, aiSource, limitMessage, privateCats, homeState, aiCategories, shopShowable, privateShops, claude } from './ai.js';
+import { say, sayError } from './i18n.js';
 
 const MAX = 120;
 const PERSONAL = /venmo|cash ?app|zelle|you paid|paid you|transfer|xfer|\batm\b|withdraw|deposit|payroll|check #|^check\b|interest (charge|paid)|payment thank you|^unknown$/i;
@@ -19,15 +20,17 @@ const NOT_SPLIT = 't.split_of IS NULL AND t.left_out IS NULL AND t.id NOT IN (SE
 const round = (n) => Math.round(n * 100) / 100;
 
 const otherId = () => db.prepare("SELECT id FROM categories WHERE COALESCE(key, name) = 'Other'").get()?.id;
-const choices = () => db.prepare("SELECT id, name FROM categories WHERE kind = 'expense' AND hidden = 0 AND COALESCE(key, name) != 'Other' ORDER BY sort, name").all();
+// Private categories are never offered to the AI as an answer (their names would be sent).
+const choices = () => { const other = otherId(); return aiCategories('expense').filter((c) => c.id !== other).map(({ id, name }) => ({ id, name })); };
 
 /** Merchants with purchases still in Other, biggest total first. */
 function inOther() {
   const other = otherId();
   if (!other || privateCats().includes(other)) return [];
+  const shops = privateShops();
   return db.prepare(`SELECT t.merchant, COUNT(*) n, ROUND(-SUM(t.amount), 2) total, MAX(t.date) last FROM transactions t
     WHERE t.category_id = ? AND t.amount < 0 AND t.merchant != '' AND t.waiting = 0 AND ${NOT_SPLIT}
-    GROUP BY t.merchant ORDER BY total DESC`).all(other).filter((m) => !PERSONAL.test(m.merchant));
+    GROUP BY t.merchant ORDER BY total DESC`).all(other).filter((m) => !PERSONAL.test(m.merchant) && shopShowable(m.merchant, shops));   // a private shop is never named (server/ai.js privateShops)
 }
 
 const tool = (names) => ({
@@ -62,11 +65,11 @@ Descriptions are often abbreviated, run together, or carry a store number, city 
 Choose Other when you do not recognize the business, when the description is a person's name or a generic word, or when the business sells such different things that no single category fits. A wrong category is worse than Other, so do not guess. Use only the category names you are given, spelled exactly.`;
 
 export function installCatSuggest(app) {
-  app.get('/api/categories/suggest', (_req, res) => {
+  app.get('/api/categories/suggest', (req, res) => {
     const rows = inOther();
     res.json({
       merchants: rows.length, purchases: rows.reduce((a, r) => a + r.n, 0), total: round(rows.reduce((a, r) => a + r.total, 0)),
-      canAsk: !!apiKey() || viaPlain(), why: apiKey() || viaPlain() ? '' : (limitMessage() || 'Suggesting categories needs the AI features switched on in Settings.'),
+      canAsk: !!apiKey() || viaPlain(), why: apiKey() || viaPlain() ? '' : (limitMessage(req) || say(req, 'Suggesting categories needs the AI features switched on in Settings.')),
     });
   });
 
@@ -86,8 +89,8 @@ export function installCatSuggest(app) {
     res.json({ shops: [...by.values()].map((g) => ({ ...g, total: Math.round(g.total * 100) / 100 })).sort((a, b) => b.total - a.total) });
   });
 
-  app.post('/api/categories/suggest', async (_req, res) => {
-    if (!apiKey() && !viaPlain()) return res.status(400).json({ error: limitMessage() || 'Suggesting categories needs the AI features switched on in Settings.' });
+  app.post('/api/categories/suggest', async (req, res) => {
+    if (!apiKey() && !viaPlain()) return res.status(400).json({ error: limitMessage(req) || 'Suggesting categories needs the AI features switched on in Settings.' });
     const rows = inOther().slice(0, MAX);
     if (!rows.length) return res.json({ suggestions: [], asked: 0, unsure: 0 });
     const cats = choices();
@@ -99,7 +102,7 @@ export function installCatSuggest(app) {
       try {
         list = await plainAskJson('categories for shops', `${SYSTEM.replace('{WHERE}', homeState())}\n\nThe household's categories: ${cats.map((c) => c.name).join(', ')}.\n\nFor each of these ${rows.length} merchants give a category, as a JSON list of objects like {"number": 1, "category": "Groceries"}. Use a category name exactly as given, or "Other" when unsure.\n\n${rows.map((r, i) => `${i + 1}. ${r.merchant}`).join('\n')}`,
           'categories', `${rows.length} shop names from Other, and the names of your categories`);
-      } catch (e) { return res.status(502).json({ error: e.message }); }
+      } catch (e) { if (replacedAnswer(res, e)) return; return res.status(502).json({ error: sayError(req, e) }); }
       const items = Array.isArray(list) ? list : Array.isArray(list?.merchants) ? list.merchants : [];
       const ids = new Map(cats.map((c) => [c.name.toLowerCase(), c]));
       const out = [], had = new Set();
@@ -111,7 +114,8 @@ export function installCatSuggest(app) {
       }
       return res.json({ suggestions: out, asked: rows.length, unsure: rows.length - out.length });
     }
-    const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+    const same = ledgerMark();
+    const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
     const source = aiSource();
     const t = tool(cats.map((c) => c.name));
     let response;
@@ -121,8 +125,10 @@ export function installCatSuggest(app) {
         messages: [{ role: 'user', content: `The household's categories: ${cats.map((c) => c.name).join(', ')}.\n\nRecord a category for each of these ${rows.length} merchants with the record_categories tool.\n\n${rows.map((r, i) => `${i + 1}. ${r.merchant}`).join('\n')}` }],
       });
     } catch (e) {
-      return res.status(502).json({ error: readableError(e).message });
+      if (replacedAnswer(res, e)) return;
+      return res.status(502).json({ error: sayError(req, readableError(e)) });
     }
+    stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
     noteUsage('categories', response, source, `${rows.length} shop names from Other, and the names of your categories`);
     const call = response.content.find((b) => b.type === 'tool_use' && b.name === t.name);
     if (!call || !Array.isArray(call.input?.merchants)) return res.status(502).json({ error: "Claude didn't return a list of categories. Try again." });

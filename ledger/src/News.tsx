@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { JUST_ADDED, type NewsGo } from './updates';
 import { goTo } from './go';
+import { t } from './i18n';
 
 // Telling people about something new. After an update, the dashboard shows one quiet
 // line naming the new features from "Just added" (src/updates.ts) that this device hasn't seen, each a link
@@ -59,18 +60,19 @@ export function NewsNotice({ mark }: { mark?: ReactNode }) {
   return (
     <div className="bank-attention news-notice" role="status">
       <span className="grow">
-        <b className="news-lead">New in {mark || 'Ledger'}</b>{' '}
+        <b className="news-lead">{(() => { const [before, after] = t('New in {name}', { name: '\u0000' }).split('\u0000'); return <>{before}{mark || 'Ledger'}{after}</>; })()}</b>{' '}
         {shown.map(([title, text, more], i) => (
           <span key={title}>
             {/* A plain link, not a button: a browser treats a button as one solid box, and the comma after it could start a line. */}
-            {more?.go ? <a href="#" className="link" title={text} onClick={(e) => { e.preventDefault(); newsSeen(title); goToNews(more.go!); }}>{title}</a> : <span title={text}>{title}</span>}
-            {i < shown.length - 1 && (i === shown.length - 2 && news.length <= 3 ? ' and ' : ', ')}
+            {/* The English title is what the device remembers as seen; only what is shown is translated. */}
+            {more?.go ? <a href="#" className="link" title={text} onClick={(e) => { e.preventDefault(); newsSeen(title); goToNews(more.go!); }}>{t(title)}</a> : <span title={text}>{t(title)}</span>}
+            {i < shown.length - 1 && (i === shown.length - 2 && news.length <= 3 ? ` ${t('and')} ` : ', ')}
           </span>
         ))}
-        {news.length > 3 && ` and ${news.length - 3} more`}.
+        {news.length > 3 && ` ${t('and {n} more', { n: news.length - 3 })}`}.
       </span>
-      <a href="#about/updates">See what's new</a>
-      <button type="button" className="link" onClick={allNewsSeen}>Got it</button>
+      <a href="#about/updates">{t("See what's new")}</a>
+      <button type="button" className="link" onClick={allNewsSeen}>{t('Got it')}</button>
     </div>
   );
 }

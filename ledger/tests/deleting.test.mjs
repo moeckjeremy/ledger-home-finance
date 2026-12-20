@@ -80,9 +80,28 @@ test('"Delete everything": never on the owner\'s own copy; on a family copy only
   const accounts = await (await fetch(L.url + '/api/accounts', { headers: { cookie } })).json();
   assert.ok(listOf(accounts, 'accounts').some((a) => a.name === 'Marigold Checking'), 'nothing was removed by the refusals');
 
+  // Files beside the database that hold some of the Ledger: the earlier one set aside by a bring-in, and the notes of
+  // changes not yet passed on. They go too.
+  const fs = await import('node:fs'), path = await import('node:path');
+  const beside = ['ledger-before-restore.db', 'ledger-before-restore.db-wal', 'ledger-before-restore.db.new-abc123abc123abc123abc123', 'unsent.jsonl', 'unsent.jsonl.tmp', 'unsent.replaying.json', 'unsent.replaying.json.tmp', 'held.json', 'held.json.tmp', 'changed-user', 'changed-auto'];
+  for (const f of beside) fs.writeFileSync(path.join(L.dir, f), 'made-up');
+  fs.writeFileSync(path.join(L.dir, 'options.json'), '{}');   // not Ledger's: stays
+  // Not Ledger's either, though named like it: a note and a folder with something in it.
+  fs.writeFileSync(path.join(L.dir, 'ledger.db-notes.txt'), 'kept by hand');
+  fs.mkdirSync(path.join(L.dir, 'ledger.db-archive'));
+  fs.writeFileSync(path.join(L.dir, 'ledger.db-archive', 'old.db'), 'kept by hand');
+  fs.writeFileSync(path.join(L.dir, 'ledger-before-restore.db.new-notes.txt'), 'kept by hand');
+  // Named almost like a waiting Undo copy (a letter more or less, or not its 24 hex letters): not Ledger's either.
+  const near = ['ledger-before-restore.db.new-abc123abc123abc123abc123a', 'ledger-before-restore.db.new-abc123abc123abc123abc12', 'ledger-before-restore.db.new-' + 'z'.repeat(24), 'ledger-before-restore.db.new-abc123abc123abc123abc123.notes'];
+  for (const f of near) fs.writeFileSync(path.join(L.dir, f), 'kept by hand');
+  const theirs = ['options.json', 'ledger.db-notes.txt', 'ledger.db-archive', 'ledger-before-restore.db.new-notes.txt', ...near];
   assert.equal(await erase({ confirm: 'Delete everything', password: PASSWORD }), 200);
   await new Promise((r) => setTimeout(r, 1500));       // it stops itself; whatever runs it starts it again
   await L.stop({ keep: true });
+  const left = fs.readdirSync(L.dir).sort();
+  assert.deepEqual(left.filter((n) => !theirs.includes(n) && n !== 'carry.json'), [], `only what isn't Ledger's and the carried settings remain: ${left}`);
+  for (const n of theirs) assert.ok(left.includes(n), `${n}, which is not Ledger's, stays`);
+  assert.equal(fs.readFileSync(path.join(L.dir, 'ledger.db-archive', 'old.db'), 'utf8'), 'kept by hand', 'and what is inside it');
   const again = await startLedger({ LEDGER_SETUP_CODE: CODE }, { dir: L.dir });
   t.after(() => again.stop());
   const status = (await again.call('GET', '/api/auth/status')).body;

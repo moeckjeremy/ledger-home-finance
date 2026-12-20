@@ -28,7 +28,8 @@ async function setup(t, today = '2027-03-11') {
     assert.equal(r.status, 200, r.text);
   };
   const forecast = async () => { const r = await L.call('GET', '/api/cashflow'); assert.equal(r.status, 200, r.text); return r.body.events.filter((e) => e.kind === 'bill'); };
-  const dueOf = async (name) => (await forecast()).filter((e) => e.name === name).map((e) => e.date);
+  // This month's occurrence: with no payday the forecast looks five weeks ahead, so a monthly bill can fall twice in it.
+  const dueOf = async (name) => (await forecast()).filter((e) => e.name === name && e.key < '2027-04').map((e) => e.date);
   return { L, bill, charge, dueOf, groceries, other };
 }
 
@@ -103,7 +104,7 @@ test('a purchase a few cents off a large bill, in another shop and category, doe
   assert.notDeepEqual(await dueOf('Clinic plan'), ['2027-03-15'], 'the exact amount to the cent does count');
 });
 
-// The main builder's review (2026-12-09): a wrong "paid" makes "Left before payday" too high, the one way the forecast
+// A wrong "paid" makes "Left before payday" too high, the one way the forecast
 // must never be wrong. A word the bill shares with many shops (a town's name) doesn't count, a round amount needs more
 // than the amount alone, and every match is shown on the bill with "That wasn't it".
 test('a card charge in the same town, near the bill\'s amount, does not pay a utility named after the town', async (t) => {

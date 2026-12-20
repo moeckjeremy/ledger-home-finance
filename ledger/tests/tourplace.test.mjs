@@ -1,4 +1,4 @@
-// The tour's card on a phone never covers what it points at (the designer, 2026-12-12: on the Recurring stop the taller
+// The tour's card on a phone never covers what it points at (2026-12-12: on the Recurring stop the taller
 // stacked card covered "Add a bill"). src/tourPlace.ts, by the numbers; the stop pictures are in the previews.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

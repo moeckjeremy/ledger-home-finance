@@ -6,6 +6,8 @@ import { Tuck } from '../ui';
 import { useState } from 'react';
 import { money, monthShort, useData } from '../lib';
 import { CatIcon } from '../icons';
+import { t } from '../i18n';
+import { rich } from './TaxMore';
 
 type Row = { id: number; name: string; icon: string; color: string; fixed: boolean; amounts: Record<string, number>; total: number };
 type Data = { months: string[]; current: string; income: Record<string, number>; rows: Row[] };
@@ -46,32 +48,32 @@ export function SharesCard({ who }: { who: string }) {
   return (
     <section className="card shares" data-go="shares">
       <div className="card-head">
-        <h2>Where each dollar goes</h2>
-        <div className="seg" role="group" aria-label="What each figure is a share of">
-          <button type="button" className={of === 'income' ? 'on' : ''} onClick={() => setOf('income')}>Of income</button>
-          <button type="button" className={of === 'spending' ? 'on' : ''} onClick={() => setOf('spending')}>Of spending</button>
+        <h2>{t('Where each dollar goes')}</h2>
+        <div className="seg" role="group" aria-label={t('What each figure is a share of')}>
+          <button type="button" className={of === 'income' ? 'on' : ''} onClick={() => setOf('income')}>{t('Of income')}</button>
+          <button type="button" className={of === 'spending' ? 'on' : ''} onClick={() => setOf('spending')}>{t('Of spending')}</button>
         </div>
       </div>
-      <Tuck q="How to read this">{of === 'income' ? "Each kind of spending as a share of that month's income. Read down a month to see where each dollar that came in went; read across to see how a share moves." : "Each kind of spending as a share of everything spent that month."} A figure well above a row's usual share is marked <b className="up">▲</b>, well below <b className="down">▼</b>.</Tuck>
+      <Tuck q={t('How to read this')}>{of === 'income' ? t("Each kind of spending as a share of that month's income. Read down a month to see where each dollar that came in went; read across to see how a share moves.") : t('Each kind of spending as a share of everything spent that month.')} {rich(t("A figure well above a row's usual share is marked {up}, well below {down}."), { up: <b className="up">▲</b>, down: <b className="down">▼</b> })}</Tuck>
       <div className="shares-wrap">
         <table className="shares-table">
           <thead>
-            <tr><th />{months.map((m) => <th key={m} scope="col" className="num">{monthShort(m)}{m === data.current && <small>so far</small>}</th>)}</tr>
+            <tr><th />{months.map((m) => <th key={m} scope="col" className="num">{monthShort(m)}{m === data.current && <small>{t('so far')}</small>}</th>)}</tr>
           </thead>
           <tbody>
-            {fixed.length > 0 && line('fixed', 'Fixed bills', sum(fixed), 'group')}
+            {fixed.length > 0 && line('fixed', t('Fixed bills'), sum(fixed), 'group')}
             {fixed.map((r) => line(`c${r.id}`, name(r), (m) => r.amounts[m] || 0))}
-            {flex.length > 0 && line('flex', fixed.length ? 'Everything else' : 'Spending', sum(flex), 'group')}
+            {flex.length > 0 && line('flex', fixed.length ? t('Everything else') : t('Spending'), sum(flex), 'group')}
             {flex.map((r) => line(`c${r.id}`, name(r), (m) => r.amounts[m] || 0))}
-            {line('all', 'All spending', (m) => out[m], 'total')}
-            {of === 'income' && line('left', 'Left over', (m) => (data.income[m] || 0) - out[m], 'total left')}
+            {line('all', t('All spending'), (m) => out[m], 'total')}
+            {of === 'income' && line('left', t('Left over'), (m) => (data.income[m] || 0) - out[m], 'total left')}
           </tbody>
           <tfoot>
-            <tr><th scope="row">{of === 'income' ? 'Income' : 'Spent'}</th>{months.map((m) => <td key={m} className="num">{money(base(m))}</td>)}</tr>
+            <tr><th scope="row">{of === 'income' ? t('Income') : t('Spent')}</th>{months.map((m) => <td key={m} className="num">{money(base(m))}</td>)}</tr>
           </tfoot>
         </table>
       </div>
-      <small>{noIncome ? 'A month with no income recorded shows a dash. ' : ''}On a computer, hover over a figure for its amount. {of === 'income' ? '"Left over" is income less spending, and is below zero in a month when more went out than came in. ' : ''}Transfers and anything left out of the budget are not counted.</small>
+      <small>{noIncome ? `${t('A month with no income recorded shows a dash.')} ` : ''}{t('On a computer, hover over a figure for its amount.')} {of === 'income' ? `${t('"Left over" is income less spending, and is below zero in a month when more went out than came in.')} ` : ''}{t('Transfers and anything left out of the budget are not counted.')}</small>
     </section>
   );
 }

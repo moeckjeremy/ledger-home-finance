@@ -7,7 +7,7 @@
 # and only then moves "main" on, so a version is never offered before its image exists. A version that
 # has already been built is never built again: an image, once published under a tag, stays as it is.
 # The one exception is run by hand: "rebuild" set to yes builds this version again over its own tags, for a
-# version whose published files must be replaced (2026-12-12: comments cleaned out of the published code).
+# version whose published files must be replaced.
 name: Build images
 
 on:

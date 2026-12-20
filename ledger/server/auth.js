@@ -8,12 +8,13 @@ import { logoVersion } from './logos.js';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import fs from 'node:fs';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, stillSame } from './db.js';
 import { installPasskeyLogin, passkeyOrigins } from './passkeys.js';
 import { hostAi } from './ai.js';
 import { copyActivity, noteActive } from './activity.js';
 import { accessConfigured, accessIdentity, accessLogin, setAccess } from './access.js';
 import { eraseEverything } from './erase.js';
+import { say } from './i18n.js';
 
 // Browsers keep cookies per host, not per port, and every copy on one server shares one address, so with
 // one cookie name signing in to a second copy (the trial, say) signed the first one out (found by a
@@ -66,6 +67,10 @@ const sessionToken = (req) => {
   const all = (req.headers.cookie || '').split(';').map((c) => c.trim().split('='));
   return all.find(([k]) => k === COOKIE)?.[1] || all.find(([k]) => k === OLD_COOKIE)?.[1];
 };
+// The database keeps a fingerprint of each sign-in (SHA-256 of the cookie), never the cookie itself, so a copy of the
+// database (a backup, the copy set aside by a bring-in) holds no working sign-in. Every lookup goes through this.
+export const keyOfToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+const tokenKey = (req) => { const t = sessionToken(req); return t ? keyOfToken(t) : ''; };
 // Running as a Home Assistant add-on (LEDGER_INGRESS=1): Home Assistant has already signed the person in
 // before a request reaches Ledger through its sidebar, and every such request comes from the Supervisor's
 // own address. Those count as signed in. Anything arriving another way (a port opened by hand) gets
@@ -75,9 +80,9 @@ const INGRESS_FROM = process.env.LEDGER_INGRESS_FROM || '172.30.32.2';
 export const viaIngress = (req) => INGRESS && String(req?.socket?.remoteAddress || '').replace(/^::ffff:/, '') === INGRESS_FROM;
 function signedIn(req) {
   if (viaIngress(req)) return true;
-  const token = sessionToken(req);
-  if (!token) return false;
-  return !!db.prepare('SELECT 1 FROM sessions WHERE token = ? AND expires > ?').get(token, Date.now());
+  const key = tokenKey(req);
+  if (!key) return false;
+  return !!db.prepare('SELECT 1 FROM sessions WHERE token = ? AND expires > ?').get(key, Date.now());
 }
 // A sign-in lasts SESSION_DAYS from the last day it was used, not from the day it was made: someone who
 // opens Ledger regularly is never signed out (2026-11-23). At most once a day per device, the
@@ -85,17 +90,18 @@ function signedIn(req) {
 function renew(req, res) {
   const token = sessionToken(req);
   if (!token) return;
-  const row = db.prepare('SELECT expires FROM sessions WHERE token = ? AND expires > ?').get(token, Date.now());
+  const key = keyOfToken(token);
+  const row = db.prepare('SELECT expires FROM sessions WHERE token = ? AND expires > ?').get(key, Date.now());
   if (!row || row.expires - Date.now() > (SESSION_DAYS - 1) * 86400000) return;
-  db.prepare('UPDATE sessions SET expires = ? WHERE token = ?').run(Date.now() + SESSION_DAYS * 86400000, token);
+  db.prepare('UPDATE sessions SET expires = ? WHERE token = ?').run(Date.now() + SESSION_DAYS * 86400000, key);
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
 }
-export const sessionOf = (req) => { const token = sessionToken(req); return token ? db.prepare('SELECT person, who FROM sessions WHERE token = ? AND expires > ?').get(token, Date.now()) : undefined; };
+export const sessionOf = (req) => { const key = tokenKey(req); return key ? db.prepare('SELECT person, who FROM sessions WHERE token = ? AND expires > ?').get(key, Date.now()) : undefined; };
 function startSession(res, req, person = 0, who = '') {
   const token = crypto.randomBytes(32).toString('hex');
   db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
-  db.prepare('INSERT INTO sessions (token, expires, person, who) VALUES (?, ?, ?, ?)').run(token, Date.now() + SESSION_DAYS * 86400000, person, String(who).slice(0, 120));
+  db.prepare('INSERT INTO sessions (token, expires, person, who, hashed) VALUES (?, ?, ?, ?, 1)').run(keyOfToken(token), Date.now() + SESSION_DAYS * 86400000, person, String(who).slice(0, 120));
   // On the secure address the cookie is marked so it never travels over plain http.
   const secure = req?.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
@@ -140,25 +146,42 @@ const tooManyFailures = (req) => {
   return failures.length >= 40 || failures.filter((f) => f.a === a).length >= 8;
 };
 const noteFailure = (req) => { failures.push({ t: Date.now(), a: fromWhere(req) }); };
+// Each person has their own password, and two may not share one, so "choose a different password" says that someone
+// else uses the one just typed: tried over and over, it would find another person's password. Each such answer counts
+// as a wrong try, and after 5 in 15 minutes (from one sign-in, or on the whole copy) the answer is "wait" instead.
+let takenTries = [];
+const TOO_MANY = 'Too many wrong tries. Wait 15 minutes and try again.';
+const tooManyTaken = (req) => {
+  takenTries = takenTries.filter((f) => f.t > Date.now() - 15 * 60000);
+  const who = sessionToken(req) || fromWhere(req);
+  return takenTries.length >= 5 || takenTries.filter((f) => f.who === who).length >= 5;
+};
+const noteTaken = (req) => { takenTries.push({ t: Date.now(), who: sessionToken(req) || fromWhere(req) }); noteFailure(req); };
 
 export function installAuth(app) {
   app.get('/api/auth/status', async (req, res) => {
     // On a family copy behind Cloudflare: who Cloudflare says this is, and whether that alone signs them in here.
     const offered = setupCode() !== '' && accessConfigured();
     const who = offered ? await accessIdentity(req) : null;
-    res.json({ moved: getSetting('moved_to_app') || undefined, viewOnly: viewOnlyInfo(), madeUp: getSetting('made_up') === '1' && process.env.HOST === '127.0.0.1' || undefined, demo: demoMode() ? { ...demoBuild(), resetAt: demoResetAt(), repo: /^[\w.-]+\/[\w.-]+$/.test(process.env.LEDGER_REPO || '') ? process.env.LEDGER_REPO : '' } : undefined, ingress: viaIngress(req), invited: setupCode() !== '', passwordSet: passwordSet(), signedIn: awaitingSetupCode() ? false : !claimed() || signedIn(req),
-      access: offered ? { email: who?.email || null, login: accessLogin() } : null, needsSetupCode: awaitingSetupCode(), setupDone: getSetting('setup_done', '1') !== '0', thisMac: isThisMac(req), passkeyOrigins: passkeyOrigins(),
+    // Someone not signed in is told what the sign-in screen needs and no more: not which holidays the household
+    // keeps, where it last typed a purchase, its budget day, or the other addresses its passkeys work at.
+    const inside = awaitingSetupCode() ? false : !claimed() || signedIn(req);
+    // The address being asked: the request's own, or behind the proxy this copy sits behind, the one it passes on.
+    const asked = [String(req.headers.host || ''), (setupCode() !== '' || viaIngress(req)) ? String(req.headers['x-forwarded-host'] || '').split(',')[0].trim() : ''].filter(Boolean).map((h) => h.toLowerCase());
+    const hereOnly = (list) => list.filter((o) => { try { return asked.includes(new URL(o).host.toLowerCase()); } catch { return false; } });
+    res.json({ moved: getSetting('moved_to_app') || undefined, viewOnly: viewOnlyInfo(), madeUp: getSetting('made_up') === '1' && process.env.HOST === '127.0.0.1' || undefined, demo: demoMode() ? { ...demoBuild(), resetAt: demoResetAt(), repo: /^[\w.-]+\/[\w.-]+$/.test(process.env.LEDGER_REPO || '') ? process.env.LEDGER_REPO : '' } : undefined, ingress: viaIngress(req), invited: setupCode() !== '', passwordSet: passwordSet(), signedIn: inside,
+      access: offered ? { email: who?.email || null, login: accessLogin() } : null, needsSetupCode: awaitingSetupCode(), setupDone: getSetting('setup_done', '1') !== '0', thisMac: isThisMac(req), passkeyOrigins: inside ? passkeyOrigins() : hereOnly(passkeyOrigins()),
       // The look a device starts with before anyone chooses one in Settings: plain Onyx on a family copy
       // (chosen 2026-11-18), the holiday scenes on the host's own. Family copies are the ones with a setup code.
       // Every other copy starts plain as well (2026-11-24, after the add-on was seen opening on the holiday
       // scenes: a new copy starts with the standard background). A copy starts on the scenes only where its
-      // setting `start_look` says 'auto', which is set on the owner's own copy and nowhere else.
+      // setting `start_look` says 'auto', which is set on the developer's own copy and nowhere else.
       currency: currency(),
       logoV: logoVersion(),   // changes when the logo source changes, so browsers fetch the pictures again
       dash: getSetting('dash_base') === 'calm' ? 'calm' : 'classic',   // which dashboard arrangement a device starts on (server/db.js)
-      holidays: getSetting('holidays') || '',   // the holidays this household has checked, for the automatic scenes
-      addAccount: Number(getSetting('add_account_last')) || 0,   // where the household last typed a purchase (0: nowhere yet)
-      budgetDay: startDay(),   // the day a budget month starts (server/period.js); 1 unless changed
+      holidays: inside ? getSetting('holidays') || '' : undefined,   // the holidays this household has checked, for the automatic scenes
+      addAccount: inside ? Number(getSetting('add_account_last')) || 0 : 0,   // where the household last typed a purchase (0: nowhere yet)
+      budgetDay: inside ? startDay() : undefined,   // the day a budget month starts (server/period.js); 1 unless changed
       look: !process.env.LEDGER_SETUP_CODE && getSetting('start_look') === 'auto' ? 'auto' : 'none',
       // A family copy's sign-in screen offers "Forgot your password?" (a reset code from whoever runs the copies).
       canReset: setupCode() !== '' && claimed(),
@@ -212,7 +235,11 @@ export function installAuth(app) {
   // an email the host approved for this copy, which is what the code was proving.
   app.post('/api/auth/access/claim', async (req, res) => {
     if (!awaitingSetupCode()) return res.status(400).json({ error: 'This copy has already been set up.' });
+    // The checks above were made on the Ledger here before Cloudflare was asked; a sign-in is started only if it is
+    // still that one (server/db.js, ledgerMark). The same holds for the three routes below.
+    const same = ledgerMark();
     const who = await accessIdentity(req);
+    stillSame(same);
     if (!who) return res.status(401).json({ error: "Cloudflare's sign-in couldn't be confirmed here. Open Ledger from the link in your welcome email, or set a password with your setup code." });
     setSetting('access_login', '1');
     startSession(res, req, 0, who.email);
@@ -221,7 +248,9 @@ export function installAuth(app) {
   // Every later visit: a session is started from the same check.
   app.post('/api/auth/access/login', async (req, res) => {
     if (setupCode() === '' || !accessLogin()) return res.status(400).json({ error: "This copy doesn't sign in that way." });
+    const same = ledgerMark();
     const who = await accessIdentity(req);
+    stillSame(same);
     if (!who) return res.status(401).json({ error: "Cloudflare's sign-in couldn't be confirmed here. Open Ledger at its web address." });
     startSession(res, req, 0, who.email);
     res.json({ ok: true, email: who.email });
@@ -236,8 +265,8 @@ export function installAuth(app) {
   });
 
   app.post('/api/auth/logout', (req, res) => {
-    const token = sessionToken(req);
-    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    const key = tokenKey(req);
+    if (key) db.prepare('DELETE FROM sessions WHERE token = ?').run(key);
     res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
     res.json({ ok: true });
   });
@@ -296,12 +325,13 @@ export function installAuth(app) {
   });
   app.post('/api/auth/reset', (req, res) => {
     if (tooManyFailures(req)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes and try again.' });
+    if (tooManyTaken(req)) return res.status(429).json({ error: TOO_MANY });
     const open = getSetting('reset_hash') !== '' && Number(getSetting('reset_until', '0')) > Date.now();
     const code = String(req.body?.code || '').trim().toUpperCase().replace(/\s+/g, '');
     if (!open || !sameText(resetHash(code), getSetting('reset_hash'))) { noteFailure(req); return res.status(401).json({ error: "That reset code isn't right, or it has run out. Ask for a new one." }); }
     const password = String(req.body?.password || '');
     if (password.length < 8) return res.status(400).json({ error: 'Use at least 8 characters.' });
-    if (whose(password) !== null && !checkPassword(password)) return res.status(400).json({ error: 'Choose a different password.' });
+    if (whose(password) !== null && !checkPassword(password)) { noteTaken(req); return res.status(400).json({ error: 'Choose a different password.' }); }
     setPassword(password);
     setSetting('reset_hash', ''); setSetting('reset_until', '0');
     db.prepare('DELETE FROM sessions').run();
@@ -319,17 +349,17 @@ export function installAuth(app) {
   // Changing the password signs out every other device, so a lost phone can't stay in.
   app.post('/api/auth/password', (req, res) => {
     if (!passwordSet()) return res.status(400).json({ error: 'No password is set yet.' });
-    if (tooManyFailures(req)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes and try again.' });
+    if (tooManyFailures(req) || tooManyTaken(req)) return res.status(429).json({ error: TOO_MANY });
     const me = sessionOf(req)?.person || 0;
     const mine = me ? db.prepare('SELECT hash FROM people WHERE id = ?').get(me)?.hash : getSetting('password_hash');
     if (!matches(String(req.body?.current || ''), mine)) { noteFailure(req); return res.status(401).json({ error: "Your current password isn't right." }); }
     const password = String(req.body?.password || '');
     if (password.length < 8) return res.status(400).json({ error: 'Use at least 8 characters for the new one.' });
     const taken = whose(password);
-    if (taken !== null && taken !== me) return res.status(400).json({ error: 'Choose a different password.' });
+    if (taken !== null && taken !== me) { noteTaken(req); return res.status(400).json({ error: 'Choose a different password.' }); }
     if (me) db.prepare('UPDATE people SET hash = ? WHERE id = ?').run(newHash(password), me); else setPassword(password);
     // Your other devices are signed out, so a lost phone can't stay in. Other people's devices are left alone.
-    const others = db.prepare('DELETE FROM sessions WHERE token != ? AND person = ?').run(sessionToken(req) || '', me).changes;
+    const others = db.prepare('DELETE FROM sessions WHERE token != ? AND person = ?').run(tokenKey(req), me).changes;
     res.json({ ok: true, signedOut: others });
   });
   // ---- "Delete everything" (Settings, on a family copy): see server/erase.js ----
@@ -344,7 +374,12 @@ export function installAuth(app) {
     if (String(req.body?.confirm || '').trim().toLowerCase() !== 'delete everything') return res.status(400).json({ error: 'Type the words "delete everything" to go ahead.' });
     if (passwordSet()) {
       if (!checkPassword(String(req.body?.password || ''))) { noteFailure(req); return res.status(401).json({ error: "That password isn't right." }); }
-    } else if (!(await accessIdentity(req))) return res.status(401).json({ error: "Your sign-in at the web address couldn't be confirmed. Sign out, sign in again and try once more." });
+    } else {
+      const same = ledgerMark();
+      const who = await accessIdentity(req);
+      stillSame(same);   // never erase a Ledger other than the one whose first sign-in asked
+      if (!who) return res.status(401).json({ error: "Your sign-in at the web address couldn't be confirmed. Sign out, sign in again and try once more." });
+    }
     if (erasing) return res.json({ ok: true });
     erasing = true;
     res.json({ ok: true });
@@ -368,24 +403,35 @@ export function installAuth(app) {
   app.post('/api/auth/people', (req, res) => {
     if (!passwordSet()) return res.status(400).json({ error: 'Set a password for this Ledger first.' });
     if (!first(req)) return res.status(403).json({ error: 'Only the first sign-in can add people.' });
+    if (tooManyFailures(req) || tooManyTaken(req)) return res.status(429).json({ error: TOO_MANY });
     const name = String(req.body?.name || '').trim().slice(0, 40), password = String(req.body?.password || '');
     if (!name) return res.status(400).json({ error: 'Enter their name.' });
-    if (db.prepare('SELECT 1 FROM people WHERE lower(name) = lower(?)').get(name)) return res.status(400).json({ error: `${name} already has a sign-in.` });
+    if (db.prepare('SELECT 1 FROM people WHERE lower(name) = lower(?)').get(name)) return res.status(400).json({ error: say(req, '{name} already has a sign-in.', { name }) });
     if (db.prepare('SELECT COUNT(*) n FROM people').get().n >= 8) return res.status(400).json({ error: 'That is as many people as one Ledger takes.' });
     if (password.length < 8) return res.status(400).json({ error: 'Use at least 8 characters for their password.' });
-    if (whose(password) !== null) return res.status(400).json({ error: 'Choose a different password for them.' });
+    if (whose(password) !== null) { noteTaken(req); return res.status(400).json({ error: 'Choose a different password for them.' }); }
     const id = Number(db.prepare('INSERT INTO people (name, hash, created) VALUES (?, ?, ?)').run(name, newHash(password), Date.now()).lastInsertRowid);
     res.json({ id });
   });
   app.delete('/api/auth/people/:id', (req, res) => {
     if (!first(req)) return res.status(403).json({ error: 'Only the first sign-in can remove people.' });
     const id = Number(req.params.id);
-    if (!db.prepare('DELETE FROM people WHERE id = ?').run(id).changes) return res.status(400).json({ error: 'That person is not there.' });
-    db.prepare('DELETE FROM sessions WHERE person = ?').run(id);
+    // The person, every device they are signed in on and their passkeys go together, or none of them does.
+    let gone = 0;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      gone = db.prepare('DELETE FROM people WHERE id = ?').run(id).changes;
+      if (gone) {
+        db.prepare('DELETE FROM sessions WHERE person = ?').run(id);
+        db.prepare('DELETE FROM passkeys WHERE person = ?').run(id);
+      }
+      db.exec('COMMIT');
+    } catch (e) { try { db.exec('ROLLBACK'); } catch { /* none open */ } throw e; }
+    if (!gone) return res.status(400).json({ error: 'That person is not there.' });
     res.json({ ok: true });
   });
   app.post('/api/auth/signout-others', (req, res) => {
-    res.json({ signedOut: db.prepare('DELETE FROM sessions WHERE token != ? AND (person = ? OR ? = 0)').run(sessionToken(req) || '', sessionOf(req)?.person || 0, sessionOf(req)?.person || 0).changes });
+    res.json({ signedOut: db.prepare('DELETE FROM sessions WHERE token != ? AND (person = ? OR ? = 0)').run(tokenKey(req), sessionOf(req)?.person || 0, sessionOf(req)?.person || 0).changes });
   });
   // Switching "Cloudflare's check alone signs me in" on or off, from a signed-in device. It can't be switched
   // off while there is no password, or nobody could get back in.
@@ -393,7 +439,9 @@ export function installAuth(app) {
     if (setupCode() === '' || !accessConfigured()) return res.status(400).json({ error: "This copy can't sign in that way." });
     const on = !!req.body?.on;
     if (!on && !passwordSet()) return res.status(400).json({ error: 'Set a password first, or there would be no way back in.' });
+    const same = ledgerMark();
     if (on && !(await accessIdentity(req))) return res.status(400).json({ error: "Switch this on from Ledger's web address, after signing in there with Google or the emailed code." });
+    stillSame(same);
     setSetting('access_login', on ? '1' : '0');
     res.json({ login: accessLogin() });
   });

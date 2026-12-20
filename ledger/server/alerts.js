@@ -11,7 +11,7 @@
 // and only between 7 AM and 9 PM by the server's clock. Off until switched on in Settings,
 // Summary email. Settings: alerts_on, alert_low (dollars, 100 unless changed).
 import { cents } from './money.js';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, ledgerMark } from './db.js';
 import { periodOf, periodBounds } from './period.js';
 import { outlook } from './cashflow.js';
 import { carryInto } from './rollover.js';
@@ -30,13 +30,17 @@ export function findAlerts(now = new Date()) {
   let o = null;
   try { o = outlook(); } catch { /* no accounts yet */ }
   if (o && o.accounts.length) {
-    const figure = o.nextPayday ? o.beforePayday : o.lowest.balance;
+    // Before payday, or on payday itself once that day's bills are out and before the paycheck is in: the lower.
+    const onPayday = !!o.nextPayday && o.lowByPayday != null && o.lowByPayday < o.beforePayday;
+    const figure = o.nextPayday ? (onPayday ? o.lowByPayday : o.beforePayday) : o.lowest.balance;
     const when = o.nextPayday ? o.nextPayday.date : o.lowest.date;
-    if (figure < low) out.push({ key: `low:${when}`, warn: true, subject: 'checking is running low', text: o.nextPayday
+    if (figure < low) out.push({ key: `low:${when}`, warn: true, subject: 'checking is running low', text: onPayday
+      ? `On payday, ${day(when)}, checking could drop to ${money(figure)} if that day's bills come out before your paycheck. It's ${money(o.balance)} now.`
+      : o.nextPayday
       ? `Checking is forecast to be down to ${money(figure)} before the next payday on ${day(when)}. It is ${money(o.balance)} now.`
       : `Checking is forecast to reach ${money(figure)} on ${day(when)}. It is ${money(o.balance)} now.` });
     for (const e of o.events) {
-      if ((e.kind === 'bill' || e.kind === 'card') && e.date === tomorrow && !e.onCard && !e.alreadyOut) out.push({ key: `due:${e.name}:${e.date}`, subject: `${e.name} is due tomorrow`, text: `${e.name} comes out of checking tomorrow: about ${money(Math.abs(e.amount))}.` });
+      if (['bill', 'card', 'transfer'].includes(e.kind) && e.date === tomorrow && !e.onCard && !e.alreadyOut) out.push({ key: `due:${e.name}:${e.date}`, subject: `${e.name} is due tomorrow`, text: `${e.name} comes out of checking tomorrow: about ${money(Math.abs(e.amount))}.` });
     }
   }
   const month = periodOf(today), bounds = periodBounds(month);   // the budget month now running (server/period.js)
@@ -45,7 +49,7 @@ export function findAlerts(now = new Date()) {
   const over = db.prepare(`SELECT c.id, c.name, c.budget, COALESCE(-SUM(t.amount), 0) spent FROM categories c
     LEFT JOIN transactions t ON t.category_id = c.id AND t.date >= ? AND t.date < ?
     WHERE c.kind = 'expense' AND c.budget > 0 GROUP BY c.id`).all(bounds.start, bounds.end)
-    .map((c) => ({ ...c, budget: c.id in carried ? Math.max(0, Math.round((c.budget + carried[c.id]) * 100) / 100) : c.budget })).filter((c) => c.spent > c.budget);
+    .map((c) => ({ ...c, budget: c.id in carried ? Math.max(0, Math.round((c.budget + carried[c.id]) * 100) / 100) : c.budget })).map((c) => ({ ...c, spent: Math.round(c.spent * 100) / 100 })).filter((c) => c.spent > c.budget + 0.004);
   for (const c of over) out.push({ key: `over:${c.id}:${month}`, subject: `${c.name} is over budget`, text: `${c.name} is over its budget this month: ${money(c.spent)} of ${money(c.budget)}.` });
   return out;
 }
@@ -108,13 +112,17 @@ async function tick() {
   if (cleared) setSetting('alerts_sent', JSON.stringify(sent));
   const fresh = all.filter((a) => !sent[a.key]);
   if (!fresh.length) return;
+  // What was sent is noted only in the Ledger it was sent from (server/db.js, ledgerMark): another brought in
+  // meanwhile has its own alerts still to send.
+  const same = ledgerMark();
   try {
     const { subject, text, html } = alertLetter(fresh);
     await sendNote(getSetting('mail_to'), subject, text, html);
+    if (!same()) return;
     for (const a of fresh) sent[a.key] = Date.now();
     setSetting('alerts_sent', JSON.stringify(sent));
     setSetting('alerts_error', '');
-  } catch (e) { setSetting('alerts_error', e.message); }
+  } catch (e) { if (same()) setSetting('alerts_error', e.message); }
 }
 
 export function installAlerts(app) {

@@ -102,6 +102,19 @@ select, input[type='search'], input[type='number'], button {
 }
 select { padding-right: 6px; }
 button { cursor: pointer; font-weight: 500; }
+
+/* Words that change in place on a button (Swap, src/ui.tsx). The box is as wide as the longest of its words,
+   all stacked in one cell, so "Saved" or "Enregistré" never pushes the next button along; never wider than its
+   button, though, when a phone turns back to portrait after a wider wording was shown. */
+.swap-box { display: inline-grid; justify-items: center; max-width: 100%; }
+.swap-box > * { grid-area: 1 / 1; }
+.swap-room { visibility: hidden; }
+.swap { animation: swap-in 0.15s ease-out; }
+@keyframes swap-in { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .swap { animation: none; } }
+/* While the tour is lighting a control, what it points at holds still. */
+body:has(.tour-layer) .swap { animation: none; }
+
 button:hover { background: var(--hover); }
 button.primary { background: var(--ink); color: var(--bg); border-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -284,6 +297,9 @@ button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .gear { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: var(--r-m); color: var(--ink2); background: var(--panel); }
 .acct-bal { min-width: 96px; text-align: right; }
 button:disabled, input:disabled { opacity: 0.5; cursor: default; }
+/* A checkbox row held still as a whole: the row is dimmed once, not its box again inside it. */
+label.check.check-off { opacity: 0.5; cursor: default; }
+label.check.check-off input:disabled { opacity: 1; }
 @media (max-width: 760px) { .gear { display: inline-flex; } }
 
 /* Budgets, accounts, reports */
@@ -376,6 +392,7 @@ p.advice { margin: 12px 0 0; }
 .track.goal .fill.booked { opacity: 0.35; }
 .class-outlook { margin: 4px 0 14px; }
 .class-extras { margin: 0 0 14px; }
+.class-made { margin: 0 0 8px; }
 .class-extras-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); margin-top: 10px; }
 .class-extras-body p { margin: 0; }
 .class-extras-body textarea { width: 100%; min-width: 0; font: inherit; color: var(--ink); background: var(--field, var(--panel)); border: 1px solid var(--field-line, var(--line)); border-radius: var(--r-m); padding: 10px 12px; }
@@ -525,6 +542,14 @@ html[data-season] .topbar h1 { text-shadow: 0 1px 12px color-mix(in srgb, var(--
 @media (min-width: 761px) { .page > :not([aria-busy]) { animation: fade-in var(--page-fade, 0.2s) ease-out both; } }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes fade-in { from { opacity: 0; } }
+
+/* A checkbox the person has just checked gives one small bounce (the class is added on that change only, in
+   src/main.tsx, so boxes already checked when a page opens stay still). */
+input[type="checkbox"].popped { animation: check-pop 0.18s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes check-pop { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"].popped { animation: none; } }
+body:has(.tour-layer) input[type="checkbox"].popped { animation: none; }
+
 /* The browser's own cross-fade keeps the two pages adding up to full strength, so the backdrop doesn't flash through. */
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--page-fade, 0.2s); animation-timing-function: ease-in-out; }
 .card.add-form { animation: page-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -689,6 +714,7 @@ button.passkey { width: 100%; height: 40px; margin-top: 10px; }
 .mail-preview iframe { display: block; width: 100%; max-width: 500px; height: 720px; margin-top: 8px; border: 1px solid var(--line); border-radius: var(--r-l); background: #12151b; }
 
 .mail-when { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 12px 0 4px; }
+.setup-on-label { display: block; font-size: var(--t-fine); font-weight: 600; color: var(--ink2); margin: 16px 0 -2px; }
 .mail-when .label { font-size: var(--t-fine); font-weight: 600; color: var(--ink2); width: 100%; margin-bottom: -6px; }
 .mail-when .days { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .mail-when .days button { min-width: 46px; min-height: 36px; padding: 0 8px; border-radius: var(--r-l); }
@@ -945,6 +971,8 @@ html[data-season] .mail-when .days button.on:not(.primary):not(.link) { backgrou
 .fold-head svg { flex: none; color: var(--ink3); transition: transform 0.2s; }
 .fold.open > .fold-head svg { transform: rotate(180deg); }
 .fold-body { padding: 0 18px 16px; animation: fade-in 0.18s ease-out both; }
+.set-aside-list { animation: fade-in 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .set-aside-list { animation: none; } }
 /* The section inside already has the fold as its frame and title. */
 .fold-body > .card, html[data-season] .fold-body > .card { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .fold-body > .card > .card-head { margin: 0; min-height: 0; }
@@ -993,6 +1021,16 @@ html[data-season] .mail-when .days button.on:not(.primary):not(.link) { backgrou
 @keyframes ico-write { from { transform: scaleX(0); } }
 @keyframes ico-grow { from { transform: scaleY(0); } }
 @keyframes ico-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* The check drawn beside "Added $X at Y" (Transactions' toast). */
+.drawn-check { display: inline-block; width: 1.1em; height: 1.1em; margin-right: 6px; vertical-align: -0.2em; flex: none; }
+.drawn-check circle { fill: color-mix(in srgb, var(--good) 30%, transparent); transform-origin: center; animation: check-circle 0.2s ease-out both; }
+/* The toast is drawn inverted, so the green is mixed toward its text to stay readable in every look, as .warn is. */
+.drawn-check path { fill: none; stroke: color-mix(in srgb, var(--good) 58%, var(--bg)); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: ico-draw 0.25s ease-out 0.15s both; }
+@keyframes check-circle { from { transform: scale(0.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .drawn-check circle, .drawn-check path { animation: none; } }
+body:has(.tour-layer) :is(.drawn-check circle, .drawn-check path) { animation: none; }
+
 @keyframes ico-pop { from { opacity: 0; transform: scale(0.3); } }
 @keyframes ico-drop { from { opacity: 0; transform: translateY(-5px); } }
 @keyframes ico-print { from { transform: scaleY(0.15); } }
@@ -1061,7 +1099,7 @@ html[data-season][data-scheme='dark'] {
 .custom-preview { height: 46px; border-radius: var(--r-m); border: 1px solid var(--line); margin-top: 10px; }
 
 /* The logo: two bars, an L whose foot underlines the word, and "edger" written on it. One stroke width
-   throughout, as drawn (2026-12-09); the units are the designer's, so 28.154 is his stroke. */
+   throughout, as drawn (2026-12-09); the units are the drawing's, so 28.154 is the stroke. */
 .wordmark { display: block; height: 64px; width: auto; overflow: visible; color: var(--ink); }
 .wordmark .bar { fill: #4a93ea; transform-box: fill-box; transform-origin: 50% 100%; }
 .wordmark :is(.ell, .ink) { fill: none; stroke: currentColor; stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
@@ -1286,6 +1324,10 @@ html[data-season][data-scheme='dark'] {
   font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums;
 }
 .tile .value { font-size: var(--t-figure); }
+/* A tile's figure stays on one line inside its tile: a long figure (1 234 567 $, or a large text size) steps down in size
+   rather than running past the edge. */
+.tile { container-type: inline-size; }
+.tile .value { font-size: min(var(--t-figure), 26cqi); white-space: nowrap; }
 .strip-tile .value { font-size: var(--t-figure-lg); }
 .outlook-top .value { font-size: var(--t-figure); }
 .outlook-top .now .value { font-size: var(--t-sub); font-weight: 500; }
@@ -1979,11 +2021,13 @@ html[data-season] .about { padding: 10px 22px; border-radius: var(--r-xl); backg
    edge. The month menu now gives way, and nothing may widen the page. Found 2026-11-18. */
 @media (max-width: 760px) {
   .topbar { gap: var(--s-2); }
-  /* The title is never cut short (titles were seen clipped on a phone); the month menu, which shows a short month there, is what gives way. */
+  /* Neither the title nor the month is ever cut short: when both don't fit (a longer title in another language, or a
+     large text size), the month and the gear move to their own line under the title, at its left edge. */
+  .topbar { flex-wrap: wrap; }
   .topbar > :first-child { flex: 0 0 auto; }
   .topbar .title-text { white-space: nowrap; }
-  .topbar-right { min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
-  .topbar-right .month { min-width: 0; flex: 0 1 auto; max-width: 100%; text-overflow: ellipsis; }
+  .topbar-right { flex: 0 0 auto; justify-content: flex-start; }
+  .topbar-right .month { flex: 0 0 auto; }
   html, body { overflow-x: clip; }
 }
 
@@ -2498,10 +2542,7 @@ a.chip:hover, button.chip:hover { border-color: var(--accent); }
 .fig-row .value { font-family: var(--display); font-weight: 600; font-size: var(--t-figure); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .lead-top { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-  .dash-mod[data-mod="outlook"] .recap-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--s-4)); padding-inline: var(--s-4); }
-  .dash-mod[data-mod="outlook"] .recap-chips::-webkit-scrollbar { display: none; }
-  /* A soft fade at the right edge says there is more to scroll to. */
-  .dash-mod[data-mod="outlook"] .recap-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); padding-right: 36px; }
+  /* The chips wrap onto a second line on a phone: a row that scrolled sideways cut the last chip off at the edge. */
   .page-title .title-mark { opacity: 0.55; }
   .lead-figure .hero-figure { font-size: 44px; }
   .bal-line { height: 96px; }
@@ -2536,9 +2577,13 @@ a.chip:hover, button.chip:hover { border-color: var(--accent); }
 
 /* A row's menu on a computer: small, under its "⋯" button. No blur, a quick fade and nothing else. */
 .menu-layer { position: fixed; inset: 0; z-index: 70; }
-.menu { position: fixed; width: max-content; min-width: 228px; max-width: min(340px, calc(100vw - 16px)); padding: var(--s-2); border-radius: var(--r-l); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35); animation: menu-in 0.09s ease-out; }
-@keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+.menu { position: fixed; width: max-content; min-width: 228px; max-width: min(340px, calc(100vw - 16px)); padding: var(--s-2); border-radius: var(--r-l); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35); animation: menu-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* A menu grows out of the "⋯" that opened it (its transform-origin is set beside that button) and shrinks back toward it. */
+@keyframes menu-in { from { opacity: 0; transform: scale(0.96); } }
+.menu.leaving { animation: menu-out 0.12s ease-in both; pointer-events: none; }
+@keyframes menu-out { to { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .menu, .menu.leaving { animation: none; } }
+body:has(.tour-layer) :is(.menu, .menu.leaving) { animation: none; }
 .menu .sheet-item { display: flex; align-items: center; width: 100%; height: auto; min-height: 36px; padding: 7px var(--s-3); line-height: 1.3; margin: 0; border: 0; border-radius: var(--r-s); background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); font-weight: 500; text-align: left; cursor: pointer; }
 .menu .sheet-item:hover, .menu .sheet-item:focus-visible { background: var(--hover); outline: none; }
 .menu .sheet-item.danger { color: var(--bad); background: transparent; }
@@ -2552,6 +2597,38 @@ html[data-season] .menu { background: var(--bg, #14161a); }
 html[data-season] .ask { background: var(--bg, #14161a); }
 .ask-text { margin: 0 0 var(--s-2); font-size: var(--t-head); font-weight: 600; color: var(--ink); }
 .ask .sub { margin: 0 0 var(--s-3); }
+/* Every item a pop-up names past the first few, scrolling in its own area so the buttons stay in view. */
+.ask .ask-list { max-height: 50vh; overflow-y: auto; margin: 0 0 var(--s-3); padding-left: 1.2em; font-size: 0.9em; }
+/* width 0 / min-width 100%: the list fills the box but never widens it (the box is sized by its content). */
+.ask .ask-list { list-style: none; padding-left: 0; width: 0; min-width: 100%; box-sizing: border-box; }
+.ask .ask-list li { margin: 0.25em 0; display: flex; gap: var(--s-3); align-items: baseline; }
+.ask .ask-row-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask .ask-row-at { color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A pop-up with a list: the words above and the button below stay put; only the list scrolls, at most 60% of the screen. */
+.ask.ask-long { display: flex; flex-direction: column; max-height: calc(100vh - 2 * var(--s-4)); max-height: calc(100dvh - 2 * var(--s-4)); }
+.ask.ask-long .ask-list { flex: 1 1 auto; min-height: 0; max-height: 60vh; max-height: 60dvh; overscroll-behavior: contain; margin-bottom: 0; padding-right: 4px; }
+.ask.ask-long > :not(.ask-list) { flex: none; }
+.ask .ask-count { margin: 0 0 var(--s-2); color: var(--ink2); font-size: 0.9em; }
+/* Each day once, kept at the top of the list while its rows scroll under it. */
+.ask .ask-list li.ask-group { display: block; margin: 0; }
+.ask .ask-list .ask-rows { list-style: none; margin: 0; padding: 0; }
+.ask .ask-list .ask-day { position: sticky; top: 0; z-index: 2; display: block; margin: 0; padding: 0.4em 0 0.45em; color: var(--ink2); font-size: 0.85em; font-weight: 600; }
+/* A themed look's panel is see-through: a sheet with a list and its day headers are the panel over the page's solid
+   base, so a row passing under a header is hidden whole. */
+.ask.ask-long, .ask .ask-list .ask-day { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+html[data-season] .ask.ask-long, html[data-season] .ask .ask-list .ask-day { background: var(--bg, #14161a); }
+/* The header in place at the top while its rows scroll under it: a hairline below it then, never otherwise. */
+.ask .ask-list .ask-day.stuck { box-shadow: inset 0 -1px 0 var(--fine); }
+/* A short fade at the list's foot while there is more below it. */
+.ask .ask-list.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+/* A row to enter again: what it was on the left, its amount on the right; when and its category under it. */
+.ask .ask-list li.ask-two { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: max(12px, var(--s-3)); row-gap: 0.1em; margin: 0.4em 0; }
+.ask .ask-row-fig { color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ask .ask-row-sub { grid-column: 1 / -1; color: var(--ink2); font-size: 0.9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A figure that needs its name (a goal's target): the name sits under it, and the small line keeps to its own side. */
+.ask .ask-list li.ask-named .ask-row-sub { grid-column: 1; }
+.ask .ask-row-under { color: var(--ink2); font-size: 0.9em; text-align: right; white-space: nowrap; }
+.ask .ask-list li.ask-more { display: block; height: 1px; margin: 0; }
 .ask input { width: 100%; margin: var(--s-2) 0 var(--s-3); }
 .ask .add-actions { justify-content: flex-end; margin-top: var(--s-4); }
 .ask button.danger { background: var(--bad); border-color: transparent; color: #fff; }
@@ -2713,12 +2790,12 @@ html[data-season] .bank-attention { background: color-mix(in srgb, var(--panel) 
 /* The closing card points at nothing and sits in the middle, so it can be wide enough for its three buttons on one row. */
 .tour-card.tour-end { width: clamp(360px, 34vw, 460px); }
 /* When neither side of the light is tall enough on a phone, the card is held to the room there is and its text scrolls,
-   so it never covers what it points at (the designer, 2026-12-12). */
+   so it never covers what it points at (2026-12-12). */
 .tour-card.capped { display: flex; flex-direction: column; overflow-y: auto; }
 .tour-card.capped > * { flex: none; }
 .tour-card.capped p { flex: 0 1 auto; min-height: 3em; overflow-y: auto; overscroll-behavior: contain; }
 /* On a phone the tour's buttons stack, the main one full width on top and the quiet ones under it, so four never
-   squeeze into one row (the designer's UX audit, 2026-12-12). column-reverse keeps the order the card reads in. */
+   squeeze into one row (a UX audit, 2026-12-12). column-reverse keeps the order the card reads in. */
 @media (max-width: 760px) {
   .tour-card .tour-acts { flex-direction: column-reverse; align-items: stretch; row-gap: 6px; }
   .tour-card .tour-gap { display: none; }
@@ -3112,7 +3189,7 @@ html[data-scheme="dark"]:is([data-season="hanukkah"], [data-season="diwali"], [d
 }
 
 /* Christmas and winter have a bright, snowy ground under light text in the dark look: cards over them are as solid
-   as over spring's bright sky, so rows near the foot of a page stay readable (the designer, 2026-12-01). */
+   as over spring's bright sky, so rows near the foot of a page stay readable (2026-12-01). */
 @media (prefers-color-scheme: dark) { html:is([data-season="christmas"], [data-season="winter"]):not([data-scheme="light"]) { --glass: rgba(20, 21, 26, 0.76); --glass-strong: rgba(20, 21, 26, 0.84); } }
 html[data-scheme="dark"]:is([data-season="christmas"], [data-season="winter"]) { --glass: rgba(20, 21, 26, 0.76); --glass-strong: rgba(20, 21, 26, 0.84); }
 .bill-cal-key { gap: 4px 16px; }
@@ -3264,7 +3341,7 @@ html.view-only .row.tap { cursor: default; }
 .bank-slim .muted { color: var(--ink2); }
 html[data-season] .bank-slim { background: var(--glass, var(--panel)); }
 
-/* Settings, Synced accounts: each bank with a light for its connection (2026-12-02, with the designer).
+/* Settings, Synced accounts: each bank with a light for its connection.
    Green is the forecast's "All clear" green; amber is --warn; nothing here is ever red, and nothing moves. */
 .sync-light { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
 .sync-light.ok { background: var(--good); }
@@ -3396,7 +3473,7 @@ html .ai-job button.ai-job-q.on, html .ai-job button.ai-job-q:hover { color: var
 /* Sign-in inside the apps with the password kept behind Face ID (2026-12-03). */
 .pw-or { display: block; text-align: center; color: var(--ink3); margin: 2px 0; }
 
-/* Settings, "AI and logos" as a lead and plain folds (2026-12-03, the designer's layout). */
+/* Settings, "AI and logos" as a lead and plain folds. */
 .ai-card > .sub.first { margin-bottom: var(--s-2); }
 .ai-part { margin: var(--s-4) 0 var(--s-1); font-size: var(--t-body); font-weight: 600; color: var(--ink); }
 .ai-part:first-child { margin-top: 0; }
@@ -3433,7 +3510,7 @@ html[data-scheme="light"] .ai-box { background: color-mix(in srgb, #000 5%, tran
 .ai-box .logo-fetch .row { padding: 0; border: 0; }
 @media (max-width: 760px) { .ai-box { padding: var(--s-3); } }
 
-/* An action that unfolds in place: a quiet link with an arrow that turns (the designer: "?" is for explanations only). */
+/* An action that unfolds in place: a quiet link with an arrow that turns. */
 .reveal > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent); text-underline-offset: 3px; user-select: none; -webkit-user-select: none; }
 .reveal > summary::-webkit-details-marker { display: none; }
 .reveal > summary i { font-style: normal; text-decoration: none; display: inline-block; }
@@ -3486,6 +3563,11 @@ html[data-season] .bring-in label.button { background: color-mix(in srgb, var(--
 
 .made-up-note { margin-bottom: var(--s-3); }
 .made-up-note .share-what { margin-left: 6px; }
+/* The trial and made-up-figures strips: a longer language must wrap inside the screen, never push the button off it.
+   On one line the 16px corner reads as the pill it was; on two it is a rounded box. */
+.access-note, .view-only-note.made-up-note { max-width: 100%; box-sizing: border-box; flex-wrap: wrap; border-radius: var(--r-l); }
+.access-note > span, .view-only-note.made-up-note > span { white-space: normal; flex: 1 1 auto; min-width: 0; }
+.access-note .share-what, .view-only-note.made-up-note .share-what { flex: none; white-space: nowrap; }
 .made-up-try { margin: calc(-1 * var(--s-1)) 0 var(--s-3) var(--s-3); font-size: var(--t-fine); }
 
 /* About this app, at the foot of App Preferences (inside the apps only). */
@@ -3551,6 +3633,9 @@ html:not([data-season]) .main .cfo-ask { padding-top: 12px; background: linear-g
 .held-amount .held-choices button { width: 100%; height: auto; min-height: 44px; padding-top: var(--s-2); padding-bottom: var(--s-2); text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
 .held-amount .held-choices button small { color: var(--ink2); font-weight: 400; }
 .held-amount .held-quiet { margin: var(--s-4) 0 0; }
+/* Its quiet choices stack, left-aligned, each a full tap high; the second sits close under the first. */
+.held-amount .held-quiet .link { min-height: 44px; display: inline-flex; align-items: center; }
+.held-amount .held-quiet + .held-quiet { margin-top: 0; }
 .held-amount .held-box + .held-box { margin-top: var(--s-3); }   /* the shop, asked under the amount when the tap came without one */
 .app-taps .tap-known { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .app-taps .tap-known p { margin: 0 0 var(--s-2); }
@@ -3578,6 +3663,11 @@ html[data-season] .still-upload button.still-row { background: none !important; 
 .view-only-note.share-note { white-space: normal; max-width: 100%; box-sizing: border-box; border-radius: var(--r-m); padding: 6px 6px 6px 12px; flex-wrap: wrap; }
 .view-only-note.share-note > span { flex: 1 1 12em; min-width: 0; }
 .view-only-note.share-note .share-what, .view-only-note.share-note .view-only-refresh { flex: none; white-space: nowrap; }
+/* A button longer than the note (a longer language, a long device name) wraps inside it instead of running past its edge. */
+.view-only-note.share-note .share-what { max-width: 100%; white-space: normal; text-align: start; height: auto; min-height: 34px; padding-block: 4px; border-radius: var(--r-l); }
+/* The bar for changes not kept: its words and "What to do" on one line, the bar as wide as they are. */
+.view-only-note.share-note.share-held { flex-wrap: nowrap; width: max-content; }
+.view-only-note.share-note.share-held > span { flex: 0 1 auto; white-space: nowrap; }
 .share-note .share-why { flex-basis: 100%; }
 .share-note .share-why .tuck { margin: 0; }
 
@@ -3595,6 +3685,9 @@ html[data-season] .still-upload button.still-row { background: none !important; 
 body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 .toast { left: calc(50% + (env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2);
   max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
+/* On a phone the toast stands at the left, beside the + button, not centered: this rule comes after the phone's own,
+   so it says so again here, or the toast would start at the middle of the screen and run off its right edge. */
+@media (max-width: 760px) { .toast { left: calc(16px + env(safe-area-inset-left, 0px)); } }
 .fab-wrap { right: calc(22px + env(safe-area-inset-right, 0px)); }
 .cfo-panel { right: calc(12px + env(safe-area-inset-right, 0px)); }
 /* Layers that dim the whole screen keep dimming all of it; a transparent border keeps what they hold off the strip. */
@@ -3701,12 +3794,14 @@ a.button-link.primary { background: var(--ink); color: var(--bg); border-color: 
 /* Recurring: the charge Ledger took as a bill's payment, and "That wasn't it" (2026-12-09). The button is in the link
    color, not the gray of other links in small print, which read as disabled; on a phone it gets its own line. */
 .bill-paid button.link { color: var(--link-ink, var(--accent)); text-decoration-color: currentColor; }
+/* The bill's amount beside it is already the next charge, so only this line says paid; the amount is never dimmed. */
+.bill-paid .paid-mark { color: var(--good); font-weight: 700; }
 @media (max-width: 760px) {
   .bill-paid .bill-paid-sep { display: none; }
   .bill-paid button.link { display: block; width: fit-content; margin-top: 2px; }
 }
 
-/* A card made of plain rows (Settings' Look box) lines up with the boxes of rows around it (the designer, 2026-12-09):
+/* A card made of plain rows (Settings' Look box) lines up with the boxes of rows around it:
    titles 18px from the edge as theirs are, and dividers that run edge to edge. */
 .card:has(> .fold.plain:first-child) { padding-left: 0; padding-right: 0; }
 html .card:has(> .fold.plain:first-child) > .fold.plain > button.fold-head:not(.primary):not(.link) { width: 100%; margin-left: 0; margin-right: 0; padding-left: 18px; padding-right: 18px; border-radius: 0; }
@@ -3720,10 +3815,10 @@ html .card:has(> .fold.plain:first-child) > .fold.plain > button.fold-head:not(.
 /* Settings' line for a low forecast already looked at: kept, without its amber dot (the space stays, so the lines align). */
 .needs-box .needs-dot.seen { background: transparent !important; box-shadow: none; }
 
-/* Card credits, under a credit card's row on Accounts (server/cardcredits.js; the designer, 2026-12-12): amounts
+/* Card credits, under a credit card's row on Accounts: amounts
    right-aligned with when they end in the quiet color below; amber within 14 days of an end, never red; the fee
    line plain, with no color on either figure. */
-/* An inset under its card (the designer, 2026-12-12): without it the panel read as a new section of Accounts. Indented to
+/* An inset under its card: without it the panel read as a new section of Accounts. Indented to
    where the card's name starts: the grip's space (24 px, 16 on a phone), the 34 px icon and two gaps; measured at 393 and 1280. */
 .card-credits { --cc-gap: var(--s-3); --cc-grip: 24px; margin: 0 0 8px calc(var(--cc-grip) + 34px + 2 * var(--cc-gap)); padding: 6px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); min-width: 0; }
 @media (max-width: 760px) { .card-credits { --cc-gap: var(--s-2); --cc-grip: 16px; } }
@@ -3755,3 +3850,37 @@ html[data-season] .cc-soon button.needs-row:not(.primary):not(.link) { padding: 
 .cc-quiet .link { font-size: var(--t-fine); }
 .cc-rows .check-line .grow small { display: block; }
 .cc-rows .check-line .link { font-size: inherit; }
+/* The setup guide's language row: the three names, then one quiet line. */
+.setup-lang { display: grid; gap: 6px; margin-bottom: var(--s-3); }
+.setup-lang-row { display: flex; justify-content: center; }
+.setup-lang small { text-align: center; }
+.setup-lang small { color: var(--ink3); }
+
+/* The greeting on setup's first screen: the three words share one cell, so the line keeps the widest word's width
+   and one line's height, and the row under it never moves as they change. Only opacity changes: the old word
+   leaves first and the new one waits for it, so two words are never on screen together. */
+.hello { margin: 0 0 0.5em; text-align: center; }
+.hello-words { display: inline-grid; justify-items: center; font-family: var(--display); font-size: 56px; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; color: var(--ink); }
+.hello-words > span { grid-area: 1 / 1; opacity: 0; transition: opacity var(--hello-out, 200ms) ease-in; white-space: nowrap; }
+.hello-words > span.on { opacity: 1; transition: opacity var(--hello-in, 250ms) ease-out var(--hello-out, 200ms); }
+@media (max-width: 760px) { .hello-words { font-size: 40px; } }
+@media (prefers-reduced-motion: reduce) { .hello-words > span, .hello-words > span.on { transition: none; } }
+
+/* On a short screen of the setup guide (its Welcome screen is the first thing a new household sees) the buttons sit
+   at the foot of the window, not straight under the card with backdrop below them. */
+.setup-nav { margin-top: auto; }
+
+/* Whose is what: every account with its three choices, in the card itself. */
+.owner-mark { display: grid; gap: 12px; margin-top: 10px; }
+.owner-mark-row { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.owner-mark-row .grow { min-width: 140px; }
+.owner-mark-row .grow small { display: inline; color: var(--ink3); font-size: inherit; }
+/* The compact height: about 36px a row. */
+.owner-mark-row .seg button, html[data-season] .owner-mark-row .seg button:not(.primary):not(.link) { padding: 6px 14px; min-height: 0; }
+.owner-mark-row .seg { padding: 2px; }
+.owner-names { margin-top: 14px; }
+.owner-names summary { cursor: pointer; color: var(--ink2); }
+.owners-card .card-head .link { margin-left: auto; }
+
+/* Each choice as wide as its words, wrapping inside its own segment rather than being cut off. */
+.owner-mark-row .seg button, html[data-season] .owner-mark-row .seg button:not(.primary):not(.link) { flex: 1 1 auto; white-space: normal; padding: 6px 10px; }

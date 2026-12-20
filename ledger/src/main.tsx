@@ -5,6 +5,7 @@ import App from './App';
 import './styles.css';
 import { applyLook, readLook } from './appearance';
 import { busyFor } from './lib';
+import { watchComeBack } from './comeBack';
 
 // The private error log (server/errorlog.js): the page's own errors are noted on this copy, never sent anywhere else.
 // Only errors from Ledger's own scripts (not a browser extension's), at most one a second.
@@ -126,6 +127,8 @@ checkBuild();
 setInterval(checkBuild, 5 * 60_000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) takeUpdate(); else checkBuild().then(takeUpdate); });
 addEventListener('hashchange', () => setTimeout(takeUpdate, 0));
+// The same care for figures the server changed by itself (a bank reading): asked again on coming back, never mid-task.
+watchComeBack(midTask);
 
 // A screen with a strip down one side for its clock and camera, wide enough to hold the Menu and + buttons (the iPhone
 // Duo's outer screen, about 84 points): `html[data-rail]` moves them into it (styles.css). An invisible probe as wide
@@ -155,6 +158,20 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// A checkbox the person has just checked gets the class its one small bounce hangs on (styles: .popped);
+// boxes already checked when a page draws stay still.
+addEventListener('change', (e) => {
+  const box = e.target as HTMLInputElement | null;
+  if (box?.type !== 'checkbox' || !box.checked) return;
+  // Where the bounce would not run (less motion asked for, or the tour is up) the class is never added: left on,
+  // it would bounce late, when the tour closes.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('.tour-layer')) return;
+  box.classList.remove('popped');
+  void box.offsetWidth;
+  box.classList.add('popped');
+  box.addEventListener('animationend', () => box.classList.remove('popped'), { once: true });
+}, true);
 
 // On a computer, cards catch the light: a soft sheen follows the pointer across whichever
 // card it is over, and the dashboard's headline tiles lean a few degrees toward it. Touch

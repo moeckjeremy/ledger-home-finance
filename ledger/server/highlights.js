@@ -31,6 +31,7 @@ import { db, getSetting, setSetting, iso } from './db.js';
 import { demoMode } from './demo.js';
 import { apiKey } from './recap.js';
 import { viaPlain } from './plainai.js';
+import { say } from './i18n.js';
 
 /** The Monday that begins the week a date falls in, by the copy's own clock. */
 function monday(d = new Date()) {
@@ -60,7 +61,7 @@ const FEATURES = [
   { id: 'goals', title: 'Save toward something', text: 'Name what you are saving for and link it to an account. Ledger shows how far along you are and how much to put away each month.',
     go: { page: 'accounts', at: '[data-go="goals"]' }, when: () => count('SELECT COUNT(*) n FROM goals') === 0 && count("SELECT COUNT(*) n FROM accounts WHERE type IN ('savings', 'checking')") > 0 },
   { id: 'card-credits', title: 'Card credits', text: 'Keep track of what\'s left on your card credits. Add each one once and Ledger counts the money that comes back on the card, all on your device.',
-    go: { page: 'accounts', at: '[data-go="card-credits-link"]' }, when: () => count('SELECT COUNT(*) n FROM card_credits') === 0 && (count("SELECT COUNT(*) n FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.type = 'credit' AND t.amount < 0 AND (LOWER(t.merchant) LIKE '%annual fee%' OR LOWER(t.merchant) LIKE '%membership fee%')") > 0 || count("SELECT COUNT(*) n FROM accounts WHERE type = 'credit' AND (LOWER(name) LIKE '%sapphire%' OR LOWER(name) LIKE '%platinum%' OR LOWER(name) LIKE '%gold%' OR LOWER(name) LIKE '%venture%' OR LOWER(name) LIKE '%reserve%')") > 0) },
+    go: { page: 'accounts', at: '[data-go="card-credits-link"], [data-go~="card"] .more-btn' }, when: () => count('SELECT COUNT(*) n FROM card_credits') === 0 && (count("SELECT COUNT(*) n FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.type = 'credit' AND t.amount < 0 AND (LOWER(t.merchant) LIKE '%annual fee%' OR LOWER(t.merchant) LIKE '%membership fee%')") > 0 || count("SELECT COUNT(*) n FROM accounts WHERE type = 'credit' AND (LOWER(name) LIKE '%sapphire%' OR LOWER(name) LIKE '%platinum%' OR LOWER(name) LIKE '%gold%' OR LOWER(name) LIKE '%venture%' OR LOWER(name) LIKE '%reserve%')") > 0) },
   { id: 'debt-rates', title: 'Add your cards\' interest rates', text: 'With a rate and a payment on each debt, the Debt page works out a payoff order, a debt-free date and what the interest will cost.',
     go: { page: 'debt' }, when: () => count("SELECT COUNT(*) n FROM accounts WHERE type IN ('credit', 'auto', 'loan', 'mortgage') AND balance < 0 AND apr IS NULL AND COALESCE(paid_full, 0) = 0") > 0 },
   { id: 'side-gig', title: 'Set up your side income', text: 'You mentioned work with no tax taken out. Switch on the side gig and Ledger totals that income and shows the tax to put aside for it.',
@@ -76,7 +77,7 @@ const FEATURES = [
   { id: 'pay-links', title: 'Save where you pay each bill', text: 'On the Recurring page, give a bill a pay link and "Pay it" opens that company\'s payment page, so you never hunt for it again.',
     go: { page: 'recurring', at: '[data-go="bill-pay"], .more-btn' }, when: () => count('SELECT COUNT(*) n FROM recurrings') > 0 && count('SELECT COUNT(*) n FROM bill_links') === 0 },
   { id: 'owners', title: 'Mark whose account is whose', text: 'Mark an account as yours or your spouse\'s on the Accounts page, and Reports and Transactions can show each person\'s side.',
-    go: { page: 'accounts', at: '.owner-pick, .more-btn' }, when: () => twoAdults() && count("SELECT COUNT(*) n FROM accounts WHERE COALESCE(owner, '') != ''") === 0 },
+    go: { page: 'accounts', at: '[data-go="owners"]' }, when: () => twoAdults() && count("SELECT COUNT(*) n FROM accounts WHERE COALESCE(owner, '') != ''") === 0 },
   { id: 'people', title: 'Give each adult a sign-in', text: 'Add a password for your spouse in Settings so each of you signs in as yourself. You both see the same household.',
     go: { page: 'connections', fold: 'password', at: '[data-go="password"]' }, when: () => twoAdults() && !!getSetting('password_hash') && count('SELECT COUNT(*) n FROM people') === 0 },
   { id: 'ai', title: 'Switch on Ask your CFO', text: 'With an Anthropic key added, you can ask about your money in plain words, read receipts with your camera, and get a written recap each month.',
@@ -148,15 +149,18 @@ function putAway(id) {
   if (now && now.id === id && now.week === monday()) setSetting('tip_now', JSON.stringify({ ...now, done: true }));
 }
 
+// The card in the asker's language; what is kept in settings is only the feature's id.
+const inLang = (req, tip) => (tip ? { ...tip, title: say(req, tip.title), text: say(req, tip.text) } : tip);
+
 export function installHighlights(app) {
-  const state = () => ({ on: !on('tips_off'), tip: highlight() });
-  app.get('/api/highlight', (_req, res) => res.json(state()));
+  const state = (req) => ({ on: !on('tips_off'), tip: inLang(req, highlight()) });
+  app.get('/api/highlight', (req, res) => res.json(state(req)));
   // The pop-up was opened, or "Show me" was pressed: that is this week's card dealt with.
   app.post('/api/highlight/seen', (req, res) => {
     const id = String(req.body?.id || '');
     if (!FEATURES.some((f) => f.id === id)) return res.status(400).json({ error: 'That is not a feature Ledger highlights.' });
     putAway(id);
-    res.json(state());
+    res.json(state(req));
   });
   // "Ignore": never offered again, and put away for this week.
   app.post('/api/highlight/ignore', (req, res) => {
@@ -164,15 +168,15 @@ export function installHighlights(app) {
     if (!FEATURES.some((f) => f.id === id)) return res.status(400).json({ error: 'That is not a feature Ledger highlights.' });
     setSetting('tips_ignored', JSON.stringify([...new Set([...read('tips_ignored', []), id])]));
     putAway(id);
-    res.json(state());
+    res.json(state(req));
   });
-  app.post('/api/highlight/another', (_req, res) => {
-    res.json({ tip: another() });
+  app.post('/api/highlight/another', (req, res) => {
+    res.json({ tip: inLang(req, another()) });
   });
   // The whole thing on or off, and "show the ignored ones again", from Settings.
   app.put('/api/highlight', (req, res) => {
     if (req.body?.on != null) setSetting('tips_off', req.body.on ? '0' : '1');
     if (req.body?.forget) setSetting('tips_ignored', '[]');
-    res.json({ ...state(), ignored: read('tips_ignored', []).length });
+    res.json({ ...state(req), ignored: read('tips_ignored', []).length });
   });
 }

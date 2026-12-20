@@ -9,8 +9,11 @@ import { useEffect, useRef, useState } from 'react';
 import { money, periodLong, useData } from '../lib';
 import { Tuck } from '../ui';
 import { shadesFor } from '../icons';
+import { wholeParts } from '../wholeParts';
+import { t } from '../i18n';
 
-type Node = { name: string; amount: number; color: string; y?: number; h?: number };
+// `shown` is the whole-dollar figure printed beside it: the parts on each side add up to the totals in the sentence above.
+type Node = { name: string; amount: number; color: string; y?: number; h?: number; shown?: number };
 
 const INK_IN = 'var(--good, #2e9e6b)';
 const LEFT_OVER = 'var(--good, #2e9e6b)';
@@ -53,8 +56,9 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
 
   let body: React.ReactNode = null;
   if (data && width > 0) {
-    const ins: Node[] = data.income.map((x: any) => ({ name: x.name, amount: x.amount, color: INK_IN }));
-    if (data.short > 0) ins.push({ name: 'From what you already had', amount: data.short, color: SHORT });
+    const inShown = wholeParts(data.income.map((x: any) => x.amount), data.in);
+    const ins: Node[] = data.income.map((x: any, i: number) => ({ name: x.name, amount: x.amount, color: INK_IN, shown: inShown[i] }));
+    if (data.short > 0) ins.push({ name: t('From what you already had'), amount: data.short, color: SHORT });
     // Eight kinds of spending by name, the rest together, so the right-hand side stays readable.
     const spend: any[] = data.spending;
     // On a phone the small ones crowd each other, so anything under about 3% of the month's spending joins "Other" there.
@@ -63,11 +67,12 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
     const flowShades = shadesFor(spend.slice(0, keep));
     const outs: Node[] = spend.slice(0, keep).map((x, i) => ({ name: x.name, amount: x.amount, color: flowShades[i] || REST }));
     const rest = spend.slice(keep).reduce((a, x) => a + x.amount, 0);
-    if (rest > 0) outs.push({ name: width < 520 ? 'Other' : `${spend.length - keep} more`, amount: rest, color: REST });
-    if (data.left > 0) outs.push({ name: 'Left over', amount: data.left, color: LEFT_OVER });
+    if (rest > 0) outs.push({ name: width < 520 ? t('Other') : t('{n} more', { n: spend.length - keep }), amount: rest, color: REST });
+    wholeParts(outs.map((n) => n.amount), data.out).forEach((w, i) => { outs[i].shown = w; });
+    if (data.left > 0) outs.push({ name: t('Left over'), amount: data.left, color: LEFT_OVER });
     const total = ins.reduce((a, n) => a + n.amount, 0);
 
-    if (total <= 0 || !outs.length) body = <p className="sub">Nothing came in or went out in {periodLong(month)}{who ? ' on these accounts' : ''}.</p>;
+    if (total <= 0 || !outs.length) body = <p className="sub">{who ? t('Nothing came in or went out in {month} on these accounts.', { month: periodLong(month) }) : t('Nothing came in or went out in {month}.', { month: periodLong(month) })}</p>;
     else {
       const narrow = width < 520;
       const bar = narrow ? 8 : 12, gap = narrow ? 7 : 9, pad = 6;
@@ -86,11 +91,11 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
       const inBands = ins.map((n) => { const h = (n.amount / total) * mid.h; const d = band(xL + bar, n.y!, n.h!, xM, at, h); at += h; return { n, d }; });
       at = mid.y;
       const outBands = outs.map((n) => { const h = (n.amount / total) * mid.h; const d = band(xM + bar, at, h, xR, n.y!, n.h!); at += h; return { n, d }; });
-      const label = (n: Node) => `${n.name} ${money(n.amount)}`;
+      const label = (n: Node) => `${n.name} ${money(n.shown ?? n.amount)}`;
       const fs = narrow ? 11.5 : 13;
       body = (
         <svg className="flow" width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img"
-          aria-label={`Money in and out for ${periodLong(month)}: ${money(total)} in. ${outs.map(label).join(', ')}.`}>
+          aria-label={t('Money in and out for {month}: {total} in. {parts}.', { month: periodLong(month), total: money(total), parts: outs.map(label).join(', ') })}>
           {inBands.map(({ n, d }, i) => <path key={`i${i}`} d={d} fill={n.color} opacity={0.22}><title>{label(n)}</title></path>)}
           {outBands.map(({ n, d }, i) => <path key={`o${i}`} d={d} fill={n.color} opacity={0.3}><title>{label(n)}</title></path>)}
           {ins.map((n, i) => <rect key={`il${i}`} x={xL} y={n.y} width={bar} height={n.h} rx={3} fill={n.color} />)}
@@ -98,12 +103,12 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
           {outs.map((n, i) => <rect key={`ol${i}`} x={xR} y={n.y} width={bar} height={n.h} rx={3} fill={n.color} />)}
           {ins.map((n, i) => (
             <text key={`it${i}`} x={xL + bar + 6} y={n.y! + Math.min(n.h! / 2, 22) + fs / 3} fontSize={fs} className="flow-label">
-              <tspan className="flow-name">{n.name}</tspan><tspan x={xL + bar + 6} dy={fs + 2} className="flow-amount">{money(n.amount)}</tspan>
+              <tspan className="flow-name">{n.name}</tspan><tspan x={xL + bar + 6} dy={fs + 2} className="flow-amount">{money(n.shown ?? n.amount)}</tspan>
             </text>
           ))}
           {outs.map((n, i) => (
             <text key={`ot${i}`} x={xR - 6} y={n.y! + n.h! / 2 + fs / 3} fontSize={fs} textAnchor="end" className="flow-label">
-              <tspan className="flow-name">{n.name}</tspan> <tspan className="flow-amount">{money(n.amount)}</tspan>
+              <tspan className="flow-name">{n.name}</tspan> <tspan className="flow-amount">{money(n.shown ?? n.amount)}</tspan>
             </text>
           ))}
         </svg>
@@ -112,21 +117,21 @@ export function FlowCard({ months, who }: { months: string[]; who: string }) {
   }
 
   const said = data ? (data.left > 0
-    ? `${money(data.in)} came in and ${money(data.out)} went out, leaving ${money(data.left)}.`
-    : data.short > 0 ? `${money(data.in)} came in and ${money(data.out)} went out: ${money(data.short)} more than came in, which came from money you already had.`
-    : `${money(data.in)} came in and the same went out.`) : '';
+    ? t('{in} came in and {out} went out, leaving {left}.', { in: money(data.in), out: money(data.out), left: money(data.left) })
+    : data.short > 0 ? t('{in} came in and {out} went out: {short} more than came in, which came from money you already had.', { in: money(data.in), out: money(data.out), short: money(data.short) })
+    : t('{in} came in and the same went out.', { in: money(data.in) })) : '';
 
   return (
     <section className="card flow-card" data-go="flow">
       <div className="card-head">
-        <h2>Where the money went</h2>
-        <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+        <h2>{t('Where the money went')}</h2>
+        <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t('Month')}>
           {[...months].reverse().map((m) => <option key={m} value={m}>{periodLong(m)}</option>)}
         </select>
       </div>
       {data && <p className="sub first">{said}</p>}
       <div ref={ref} className="flow-wrap">{body}</div>
-      <Tuck q="What is counted">Money in is what was filed as income. Transfers between your own accounts, and anything left out of the budget, are not shown. Each band is as thick as its amount.</Tuck>
+      <Tuck q={t('What is counted')}>{t('Money in is what was filed as income. Transfers between your own accounts, and anything left out of the budget, are not shown. Each band is as thick as its amount.')}</Tuck>
     </section>
   );
 }

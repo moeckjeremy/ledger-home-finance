@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cents } from './lib';
-import { Modal, MoneyInput } from './ui';
+import { Modal, MoneyInput, Swap } from './ui';
 import { inPhoneApp } from './PhoneApp';
+import { t } from './i18n';
 
 /**
  * "Did you pay it?", asked inside Ledger's iPhone app and, since 2026-11-29, its Mac app (which opens the
@@ -52,7 +53,7 @@ export function PayAsk() {
   const usual = accounts.find((a) => a.id === bill.from) || checking;
   const others = accounts.filter((a) => a.id !== usual?.id);
   const paid = async (accountId?: number, remember = false) => {
-    if (!(Number(amount) > 0)) return setErr('Enter what you paid.');
+    if (!(Number(amount) > 0)) return setErr(t('Enter what you paid.'));
     setBusy(true);
     try {
       await api('/api/cashflow/pending', { method: 'POST', body: { name: bill.name, amount: Number(amount), account_id: accountId || undefined } });
@@ -63,37 +64,37 @@ export function PayAsk() {
     setBusy(false);
   };
   return (
-    <Modal title={`Did you pay ${bill.name}?`} onClose={close}>
+    <Modal title={t('Did you pay {name}?', { name: bill.name })} onClose={close}>
       <div className="pay-ask" data-go="pay-ask">
         <p className="sub first">
-          Ledger can count it now, before the bank reports it{bill.amount ? `: ${cents(bill.amount)} is what it expected` : ''}. It is kept as waiting for the bank, and the bank's entry takes its place when it arrives.
+          {bill.amount ? t("Ledger can count it now, before the bank reports it: {amount} is what it expected. It is kept as waiting for the bank, and the bank's entry takes its place when it arrives.", { amount: cents(bill.amount) }) : t("Ledger can count it now, before the bank reports it. It is kept as waiting for the bank, and the bank's entry takes its place when it arrives.")}
         </p>
-        <label className="field"><span>What you paid</span>
-          <MoneyInput label="What you paid" value={amount} onChange={(v) => { setAmount(v); setErr(''); }} />
+        <label className="field"><span>{t('What you paid')}</span>
+          <MoneyInput label={t('What you paid')} value={amount} onChange={(v) => { setAmount(v); setErr(''); }} />
         </label>
         {err && <p className="sub bad">{err}</p>}
         {!other && (
           <div className="add-actions">
-            <button type="button" className="primary" disabled={busy} onClick={() => paid(bill.from && usual ? usual.id : undefined)}>{busy ? 'Saving…' : `Yes, from ${bill.from && usual ? usual.name : 'checking'}`}</button>
-            {others.length > 0 && <button type="button" onClick={() => { setOther(true); setPick(String(others[0].id)); }}>From a different account</button>}
-            <button type="button" onClick={close}>Not yet</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => paid(bill.from && usual ? usual.id : undefined)}><Swap>{busy ? t('Saving…') : bill.from && usual ? t('Yes, from {account}', { account: usual.name }) : t('Yes, from checking')}</Swap></button>
+            {others.length > 0 && <button type="button" onClick={() => { setOther(true); setPick(String(others[0].id)); }}>{t('From a different account')}</button>}
+            <button type="button" onClick={close}>{t('Not yet')}</button>
           </div>
         )}
         {other && (
           <div className="pay-ask-other">
-            <label className="field"><span>Which account it came out of</span>
+            <label className="field"><span>{t('Which account it came out of')}</span>
               <select value={pick} onChange={(e) => setPick(e.target.value)}>
                 {others.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </label>
-            <label className="check"><input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} /> <span>Make this the usual account for {bill.name}</span></label>
+            <label className="check"><input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} /> <span>{t('Make this the usual account for {name}', { name: bill.name })}</span></label>
             <div className="add-actions">
-              <button type="button" className="primary" disabled={busy || !pick} onClick={() => paid(Number(pick), always)}>{busy ? 'Saving…' : 'Record it'}</button>
-              <button type="button" onClick={() => setOther(false)}>Back</button>
+              <button type="button" className="primary" disabled={busy || !pick} onClick={() => paid(Number(pick), always)}><Swap>{busy ? t('Saving…') : t('Record it')}</Swap></button>
+              <button type="button" onClick={() => setOther(false)}>{t('Back')}</button>
             </div>
           </div>
         )}
-        <p className="sub">"Not yet" changes nothing. If you paid some way Ledger doesn't track, close this: the payment shows when a bank reports it.</p>
+        <p className="sub">{t('"Not yet" changes nothing. If you paid some way Ledger doesn\'t track, close this: the payment shows when a bank reports it.')}</p>
       </div>
     </Modal>
   );

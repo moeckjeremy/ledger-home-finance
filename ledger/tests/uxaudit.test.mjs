@@ -1,4 +1,4 @@
-// The designer's UX audit (2026-12-12): one main button per screen, and no blank page or bare sentence while
+// A UX audit (2026-12-12): one main button per screen, and no blank page or bare sentence while
 // something loads. These read the page code, the way tests/tourlook.test.mjs does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,12 +26,12 @@ test('one main button: the setup guide\'s budgets and AI steps leave it to Conti
   assert.match(setup, /<BudgetSuggest onApplied=\{reload\} quiet \/>/);
   assert.match(setup, /className=\{quiet \? undefined : 'primary'\}/, 'still the main button on the Budgets page');
   assert.match(setup, /<button type="submit" className=\{key\.trim\(\) \? 'primary' : undefined\} disabled=\{busy\}>\{busy \? 'Checking…' : 'Save key'\}/, 'Save key leads only once a key is typed');
-  // The designer's rule: a screen's own unfinished action leads and Continue steps back, so there is only ever one main button.
+  // A screen's own unfinished action leads and Continue steps back, so there is only ever one main button.
   for (const on of ['usePending(unsaved)', 'usePending(toConnect)', 'usePending(quiet && !!r)', 'usePending(!!key.trim())']) assert.ok(setup.includes(on), on);
   assert.match(setup, /className=\{unsaved \? 'primary' : undefined\}/, 'household Save');
   assert.match(setup, /className=\{toConnect \? 'primary' : undefined\} disabled=\{!!busy\}>Connect/, 'Connect');
   assert.match(setup, /className=\{lead \? 'primary' : undefined\} onClick=\{\(\) => go\(1\)\}/, 'Continue steps back while something is unfinished');
-  assert.match(setup, /<p className="sub">When you ask, your question and the figures it needs go to Anthropic, with the names/, 'what is sent, in the open');
+  assert.match(setup, /<p className="sub">When you ask, your question and the figures it needs go to Anthropic\. Ledger replaces the names it recognizes/, 'what is sent, in the open');
   const budgets = read('pages/Budgets.tsx');
   assert.match(budgets, /className="primary" disabled=\{busy\} onClick=\{\(\) => fill\('usual'\)\}/);
   assert.doesNotMatch(budgets, /className="primary"[^>]*fill\('last'\)/, 'last month stays plain');
@@ -40,7 +40,7 @@ test('one main button: the setup guide\'s budgets and AI steps leave it to Conti
 test('with nothing budgeted yet, Spent says so instead of a percent of nothing ("225290% used", seen 2026-12-12)', () => {
   const budgets = read('pages/Budgets.tsx');
   assert.doesNotMatch(budgets, /s\.budget \|\| 1/);
-  assert.match(budgets, /s\.budget > 0 \? `\$\{Math\.round\(\(s\.spent \/ s\.budget\) \* 100\)\}% used` : 'nothing budgeted yet'/);
+  assert.match(budgets, /s\.budget > 0 \? t\('\{pct\}% used', \{ pct: Math\.round\(\(s\.spent \/ s\.budget\) \* 100\) \}\) : t\('nothing budgeted yet'\)/);
 });
 
 test('the tour ends on "You\'re set." with one way out, and its buttons stack on a phone', () => {

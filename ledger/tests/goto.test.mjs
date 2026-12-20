@@ -1,5 +1,5 @@
-// A link that takes you to a page (src/go.ts, goTo). On 2026-12-06 a tester reported that "Set up AI" in the CFO's
-// panel did nothing. It opened Settings underneath the panel, and the panel stayed in front. Any link to a page now
+// A link that takes you to a page (src/go.ts, goTo). "Set up AI" in the CFO's panel once seemed to do nothing: it
+// opened Settings underneath the panel, and the panel stayed in front. Any link to a page now
 // puts the panel away first, unless the link is the one that opens it. Run with a stand-in browser: no page is drawn.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';

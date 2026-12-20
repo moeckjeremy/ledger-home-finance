@@ -1,4 +1,4 @@
-// The confirmation after + Add (the designer's UX audit, 2026-12-12): the add route says what the purchase's category
+// The confirmation after + Add: the add route says what the purchase's category
 // has left this budget month, from the same figures as the Budgets page, and nothing when there is nothing true to
 // say. Sample names only; runs on a pretend day so the budget month is fixed.
 import { test } from 'node:test';
@@ -115,7 +115,7 @@ test('the words: By paycheck, Other, money in, no budget, and the bank sentence'
 
 test('the page shows it: the note after a dot, amber when over, a full stop before the bank sentence', () => {
   const page = fs.readFileSync(path.join(root, 'src', 'pages', 'Transactions.tsx'), 'utf8');
-  assert.match(page, /setToast\(addedToast\(a, paycheck, \{ cents, money \}\)\)/);
+  assert.match(page, /setToast\(\{ \.\.\.addedToast\(a, paycheck, \{ cents, money \}\), added: true \}\)/);
   assert.match(page, /className=\{toast\.warn \? 'warn' : undefined\}/);
   assert.match(page, /\{toast\.after && <>\. \{toast\.after\}<\/>\}/);
   const css = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');

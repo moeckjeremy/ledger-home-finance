@@ -1,4 +1,4 @@
-// "Delete everything" on a family copy (added 2026-11-19; the owner agreed to it after asking what it was for).
+// "Delete everything" on a copy someone else hosts.
 //
 // A household can wipe its own copy from Settings without asking the person who runs the server. The whole
 // database goes: accounts, transactions, budgets, bills, goals, receipts, tax figures, the bank connection,
@@ -9,11 +9,13 @@
 // sign-in guards the copy (team, audience tag, approved emails), and whether the host's AI was switched off
 // for it. They wait in `carry.json` beside the database for the few seconds in between.
 //
-// Never on a copy without a setup code: that is the owner's own, whose database must not be removed this way.
+// Never on a copy without a setup code: that is the person's own, whose database must not be removed this way.
 // What this can't reach: the nightly backups of the server, which age out by themselves (30 nights).
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, dbPath, getSetting, setSetting } from './db.js';
+import { db, dbPath, getSetting, setSetting, newLedger } from './db.js';
+import { clearLeftovers, WAITING_UNDO } from './wholeledger.js';
+import { LEFT, LEFT_TMP } from './leftnames.js';
 
 const CARRIED = ['access_team', 'access_aud', 'access_emails', 'ai_host_off'];
 const carryPath = path.join(path.dirname(dbPath), 'carry.json');
@@ -39,13 +41,27 @@ async function tellHost() {
 
 /** Removes the database and stops, so the container starts an empty copy. Call after the answer has been sent. */
 export async function eraseEverything() {
+  // From here the Ledger is going: nothing started before writes into it again (server/db.js, ledgerMark).
+  newLedger();
   const kept = {};
   for (const k of CARRIED) kept[k] = getSetting(k);
   await tellHost();
   fs.writeFileSync(carryPath, JSON.stringify(kept), { mode: 0o600 });
   try { db.close(); } catch { /* already closed */ }
-  // The key that seals its bank connection goes with it (server/secrets.js).
-  for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`, path.join(path.dirname(dbPath), 'ledger.key')]) fs.rmSync(f, { force: true });
+  // The key that seals its bank connection goes with it (server/secrets.js), and so does every other file that holds
+  // any of the Ledger: the earlier Ledger set aside when a whole one was brought in (server/wholeledger.js), the notes of
+  // changes not yet passed on and a replay of them under way (server/localmark.js, with their half-written copies) and
+  // its markers, and any half-received file from a bring-in.
+  // Matched by exact name, so files beside them that are not Ledger's (Home Assistant's own options, or a note or
+  // folder someone keeps there with a similar name) stay; and only files are removed, never a folder.
+  const dir = path.dirname(dbPath), main = path.basename(dbPath);
+  const ours = (n) => [main, `${main}-wal`, `${main}-shm`, `${main}-journal`, 'ledger.key', 'unsent.jsonl', 'unsent.jsonl.tmp', 'unsent.replaying.json', 'unsent.replaying.json.tmp', 'held.json', 'held.json.tmp', 'held-read.json', 'held-read.json.tmp', 'unsent.elsewhere', 'unsent.elsewhere.stamp', 'unsent.elsewhere.stamp.tmp', 'unsent.damaged.txt', 'changed-user', 'changed-auto'].includes(n) || LEFT.test(n) || LEFT_TMP.test(n) || /^held\.damaged-[0-9a-f]{16}\.json(\.tmp)?$/.test(n)
+    || /^ledger-before-restore\.db(-wal|-shm|-journal)?$/.test(n) || WAITING_UNDO.test(n);
+  for (const n of fs.readdirSync(dir).filter(ours)) {
+    const at = path.join(dir, n);
+    try { if (fs.lstatSync(at).isFile()) fs.rmSync(at, { force: true }); } catch { /* already gone */ }
+  }
+  clearLeftovers();
   console.log('This copy was erased from Settings at its household\'s request. Stopping so it starts empty.');
   process.exit(0);
 }

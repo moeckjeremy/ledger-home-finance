@@ -1,4 +1,4 @@
-/** Where the tour's card goes on a phone, given what is lit (the designer, 2026-12-12): never over the light. Above what
+/** Where the tour's card goes on a phone, given what is lit: never over the light. Above what
  *  is lit in the lower half of the screen, below it otherwise, 12px from the light; the other side only if the first is
  *  too short for the whole card; if neither is, the larger side, with `cap` the card's height there (its text scrolls).
  *  `box` is what is lit, `pad` how far the light reaches around it, `H` the screen's height, `full` the card's height

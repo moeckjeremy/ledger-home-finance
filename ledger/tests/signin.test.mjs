@@ -1,4 +1,4 @@
-// Signing in (2026-12-08, from a checklist's "a couple of tests only for login and anything that deletes data"): the
+// Signing in, as a test of the doors that let someone in or take data away: the
 // first password can't be set twice, a sign-in cookie is the only key and is kept from page scripts, signing out ends
 // it, a changed password signs the other devices out and retires the old one, and guessing is slowed.
 import { test } from 'node:test';
@@ -52,4 +52,20 @@ test('guessing is slowed: after eight wrong tries from one address, even the rig
   assert.equal((await send(ledger, 'POST', '/api/auth/setup', { password: ONE })).status, 200);
   for (let i = 0; i < 8; i++) assert.equal((await signIn(ledger, `guess number ${i}`)).status, 401);
   assert.equal((await signIn(ledger, ONE)).status, 429, 'locked for 15 minutes');
+});
+
+test('"choose a different password" can\'t be used to find another person\'s password: five tries, then wait', async (t) => {
+  const ledger = await startLedger();
+  t.after(() => ledger.stop());
+  assert.equal((await send(ledger, 'POST', '/api/auth/setup', { password: ONE })).status, 200);
+  const me = await signIn(ledger, ONE);
+  const OTHER = 'a third test password 3';
+  assert.equal((await send(ledger, 'POST', '/api/auth/people', { name: 'Sample Person', password: OTHER }, me.cookie)).status, 200);
+  const other = await signIn(ledger, OTHER);
+  assert.equal(other.status, 200);
+  // The other person tries to change theirs to the first sign-in's password, again and again.
+  const statuses = [];
+  for (let i = 0; i < 6; i++) statuses.push((await send(ledger, 'POST', '/api/auth/password', { current: OTHER, password: ONE }, other.cookie)).status);
+  assert.deepEqual(statuses, [400, 400, 400, 400, 400, 429], 'the sixth try is told to wait');
+  assert.equal((await send(ledger, 'POST', '/api/auth/people', { name: 'Another Sample', password: OTHER }, me.cookie)).status, 429, 'adding people waits too: the copy has had its five');
 });

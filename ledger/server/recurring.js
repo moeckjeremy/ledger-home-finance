@@ -1,6 +1,6 @@
 // Recurring bills: ones you add by hand, plus ones found by looking for
 // charges from the same merchant, about a month apart, for a similar amount.
-import { db, iso, once } from './db.js';
+import { db, iso, once, realDate } from './db.js';
 import { keepForUndo } from './undo.js';
 import { changesOf, billRef } from './changes.js';
 
@@ -25,6 +25,10 @@ const EVERYDAY = new Set(['Groceries', 'Dining out', 'Gas and car', 'Shopping', 
 const days = (a, b) => Math.round((new Date(b) - new Date(a)) / DAY);
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 const addDays = (d, n) => iso(new Date(new Date(`${d}T12:00:00`).getTime() + n * DAY));
+// A day of the month that month has (a code review, 2026-12-12): a bill on the 31st falls on the 30th in a 30-day month and
+// on the 28th or 29th in February. new Date(2027, 1, 31) is March 3, so such a bill used to skip February and fall due on
+// the 3rd of March, and the forecast missed it. m0 counts from 0 and may run past 11 (the next year).
+export const onDay = (y, m0, day) => iso(new Date(y, m0, Math.min(Number(day) || 1, new Date(y, m0 + 1, 0).getDate())));
 const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m - 1 + n, 1)).slice(0, 7); };
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const cents = (n) => Math.round(n * 100) / 100;
@@ -70,10 +74,11 @@ function fromHistory(merchant, payments, history, today) {
   const schedule = events.filter((e) => !e.paid && e.bill > lastPaid.bill && days(e.bill, today) <= 60)
     .map((e) => ({ date: [e.due || addDays(e.bill, lag), today].sort().at(-1), amount: e.amount, known: true, billed: e.bill }));
   const latest = events.at(-1);
-  const billDay = Math.min(28, Number(latest.bill.slice(8)));
+  // The bill's own day, on each month's last day when that month is shorter (a bill on the 31st stays at month's end).
+  const billDay = Number(latest.bill.slice(8));
   for (let n = 1; schedule.length < 4 && n < 18; n++) {
     const ym = shiftMonth(latest.bill.slice(0, 7), n);
-    const date = addDays(`${ym}-${String(billDay).padStart(2, '0')}`, lag);
+    const date = addDays(onDay(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, billDay), lag);
     if (date >= today) schedule.push({ date, amount: estimate(ym), known: false, billed: null });
   }
   const [first, ...later] = schedule;
@@ -124,13 +129,13 @@ function monthlyChains(items) {
  * kind 'expense' finds bills. kind 'transfer' finds regular payments out of
  * checking that aren't spending, such as a card's automatic payment.
  */
-function detect(kind = 'expense') {
+function detect(kind = 'expense', skip = []) {
   const transfers = kind === 'transfer';
   const since = iso(new Date(Date.now() - 400 * DAY));
   const rows = db.prepare(`
     SELECT t.merchant, -t.amount amount, t.date, t.category_id, c.fixed, c.name category, a.type account_type
     FROM transactions t JOIN categories c ON c.id = t.category_id JOIN accounts a ON a.id = t.account_id
-    WHERE c.kind = ? AND t.amount < 0 AND t.date >= ? ${transfers ? "AND a.type = 'checking'" : ''} ORDER BY t.date`).all(kind, since);
+    WHERE c.kind = ? AND t.amount < 0 AND t.date >= ? ${transfers ? "AND a.type = 'checking' AND COALESCE(a.off_budget, 0) = 0" : ''}${skip.length ? ` AND t.category_id NOT IN (${skip.map(Number).join(',')})` : ''} ORDER BY t.date`).all(kind, since);
   const byMerchant = new Map();
   for (const r of rows) (byMerchant.get(r.merchant) ?? byMerchant.set(r.merchant, []).get(r.merchant)).push(r);
 
@@ -218,32 +223,37 @@ export const perMonth = (r) => (r.every_unit === 'week' ? (r.amount * (365.25 / 
 /** The days of one month a bill falls on, with its amount each time: none for a yearly bill out of its month. */
 export function inMonth(r, y, mo) {
   if (r.every_unit) return occurrences(r, iso(new Date(y, mo - 1, 1)), iso(new Date(y, mo, 0))).map((d) => ({ day: Number(d.slice(8)), amount: r.amount }));
-  return !r.month || r.month === mo ? [{ day: r.day, amount: r.amount }] : [];
+  // A day past the month's end (the 31st in February) falls on its last day, as the forecast puts it.
+  return !r.month || r.month === mo ? [{ day: Math.min(r.day, new Date(y, mo, 0).getDate()), amount: r.amount }] : [];
 }
 
 // How many days before its usual day a payment can come and still be that month's (2026-12-08: the mortgage left the
 // bank on the 7th, ahead of its day, and the forecast still took it out again on the day).
 const EARLY = 20;
+// How many days after its day a payment still counts as that day's, and how long an unpaid bill shows as due today.
+const LATE = 7;
 
 /** The next date a monthly item falls due: its own date if known, else its usual day. */
 export function nextDue(r, today = iso(new Date())) {
   if (r.next) return r.next;
   const [y, m] = today.split('-').map(Number);
-  // Paid early: a payment in the EARLY days before the usual day is that day's payment, so the bill is done until the next one.
-  const paidAhead = (due) => !!r.last && r.last <= today && r.last >= addDays(due, -EARLY);
+  // Each occurrence owns the days from EARLY before its day to LATE after it (2026-12-12).
+  // The windows never overlap (20 + 7 is less than the shortest month), so a payment belongs to exactly one occurrence
+  // and placing it never needs to know whether the one before was paid. A day-1 bill paid on Mar 25 is April's: before,
+  // only this month's day was asked about, so April's was taken out again on Apr 1 (audit packet B).
+  const paid = (due) => !!r.last && r.last <= today && r.last >= addDays(due, -EARLY) && r.last <= addDays(due, LATE);
   if (r.month) {
-    const thisYear = iso(new Date(y, r.month - 1, r.day));
-    return thisYear >= today && !paidAhead(thisYear) ? thisYear : iso(new Date(y + 1, r.month - 1, r.day));
+    const thisYear = onDay(y, r.month - 1, r.day), nextYear = onDay(y + 1, r.month - 1, r.day);
+    if (thisYear >= today && !paid(thisYear)) return thisYear;
+    return paid(nextYear) ? onDay(y + 2, r.month - 1, r.day) : nextYear;
   }
-  const thisMonth = iso(new Date(y, m - 1, r.day));
-  if (thisMonth >= today) return paidAhead(thisMonth) ? iso(new Date(y, m, r.day)) : thisMonth;
-  // Its day passed within the last week and this month's payment hasn't shown up
-  // yet (weekends and bank delays): it is still on its way, so it's due now, not next month.
-  const [ly, lm, ld] = (r.last || '').split('-').map(Number);
-  const daysLate = Math.round((new Date(y, m - 1, Number(today.slice(8))) - new Date(y, m - 1, r.day)) / 86400000);
-  const seenThisMonth = r.last && new Date(ly, lm - 1, ld) >= new Date(y, m - 1, r.day - 10);
-  if (r.last && !seenThisMonth && daysLate <= 7) return today;
-  return iso(new Date(y, m, r.day));
+  const thisMonth = onDay(y, m - 1, r.day), nextMonth = onDay(y, m, r.day);
+  if (thisMonth >= today) return paid(thisMonth) ? nextMonth : thisMonth;
+  // Its day passed within the last LATE days and this month's payment hasn't shown up (weekends and bank delays):
+  // it is still on its way, so it's due now, not next month. Only for a bill whose payments Ledger has seen.
+  const daysLate = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${thisMonth}T12:00:00`)) / DAY);
+  if (r.last && !paid(thisMonth) && daysLate <= LATE) return today;
+  return paid(nextMonth) ? onDay(y, m + 1, r.day) : nextMonth;
 }
 
 /** Regular payments out of checking that aren't bills, such as card autopay. */
@@ -282,6 +292,13 @@ export function movePayLink(from, to) {
   if (paidFrom) { db.prepare('DELETE FROM bill_pay_from WHERE name = ?').run(a); db.prepare('INSERT OR REPLACE INTO bill_pay_from (name, account_id) VALUES (?, ?)').run(b, paidFrom.account_id); }
 }
 
+/** The bills as an AI may see them: found bills worked out from purchases outside `skip` (the private categories) only,
+ *  so a found bill's amount and earlier price never come from a private purchase (server/ai.js billsForAI). */
+export function getRecurringsWithout(skip) {
+  const ids = [...skip].map(Number).sort((a, b) => a - b);
+  return structuredClone(once('recurrings-without', () => findRecurrings(ids), `${iso(new Date())}|${ids.join(',')}`));
+}
+
 export function getRecurrings() {
   // Finding bills in the transactions is the slow part and depends only on the data and the day: once per change.
   return structuredClone(once('recurrings', findRecurrings, iso(new Date())));
@@ -297,9 +314,9 @@ export function getRecurrings() {
 //     quarter of the bill's amount with two such words, a tenth with one;
 //   - or it is in the bill's own category (not everyday shopping, where that would be chance) within 2 % of it;
 //   - or, for a bill of $100 or more whose amount isn't a round multiple of $5, the exact amount to the cent under any
-//     name (spending, not a transfer): a $200.00 withdrawal or gift card can't pay a $200.00 bill this way.
-// Wrongly taking a bill as paid makes "Left before payday" too high, the one way the forecast must never be wrong (the
-// main builder's review, 2026-12-09), so each match is shown on the bill ("Paid Dec 3, Shop, $84.10") with "That
+//     name (spending, not a transfer): a round-figure withdrawal or gift card can't pay a bill of the same figure this way.
+// Wrongly taking a bill as paid makes "Left before payday" too high, the one way the forecast must never be wrong
+// so each match is shown on the bill ("Paid Dec 3, Shop" and its amount) with "That
 // wasn't it", which keeps that charge from paying that bill for good (table bill_unpaired).
 // Each charge pays one bill at most. nextDue reads `last`: a payment in the EARLY days before the usual day is that day's.
 const PLAIN = new Set(['bill', 'bills', 'payment', 'payments', 'pay', 'monthly', 'the', 'and', 'for', 'auto', 'autopay', 'account', 'service', 'services', 'company', 'inc', 'llc', 'online', 'ach', 'debit', 'pos', 'purchase']);
@@ -315,31 +332,47 @@ function shopsPerWord(today) {
 }
 /** A round amount ($200.00, $1,250.00) is too common to identify a payment by itself. */
 const roundAmount = (n) => Math.round(n * 100) % 500 === 0;
+/** Whether a charge ({ id, merchant, amount as a positive number, category_id, kind }) can be a payment of a bill
+ *  ({ name, amount, category_id }), by the rules above; worked out once for many questions. The forecast asks the same
+ *  of a purchase still pending at the bank (server/cashflow.js), so a bill is taken as already gone by name, its own
+ *  category or an exact unusual amount, never by a similar amount alone (audit packet A, point 3). */
+export function billMatcher(today = iso(new Date())) {
+  const everyday = new Set(db.prepare('SELECT id, name FROM categories').all().filter((c) => EVERYDAY.has(c.name)).map((c) => c.id));
+  const shops = shopsPerWord(today);
+  const distinctive = (w) => (shops.get(w) || 0) <= DISTINCT_SHOPS;
+  const notIt = new Set(db.prepare('SELECT tx_id, name FROM bill_unpaired').all().map((u) => `${u.tx_id}|${u.name}`));
+  const billWords = new Map();
+  /** The number of distinctive words shared, or -1 when this charge can't pay this bill. */
+  return (r, t) => {
+    if (!(r.amount > 0) || notIt.has(`${t.id}|${linkKey(r.name)}`)) return -1;
+    if (!billWords.has(r.name)) billWords.set(r.name, wordsOf(r.name).filter(distinctive));
+    const tw = t.words || wordsOf(t.merchant);
+    const shared = billWords.get(r.name).filter((w) => tw.includes(w)).length;
+    if ((shared >= 2 && close(t.amount, r.amount, 0.25)) || (shared === 1 && close(t.amount, r.amount, 0.1))
+      || (t.category_id === r.category_id && !everyday.has(r.category_id) && Math.abs(t.amount - r.amount) <= Math.max(1, r.amount * 0.02))
+      // An exact unusual amount, but never a charge filed under everyday spending: a dinner that happens to cost what
+      // the power bill does is a dinner. An auto-draft under another name, filed under bills
+      // or not yet filed, is still matched.
+      || (r.amount >= 100 && !roundAmount(r.amount) && Math.abs(t.amount - r.amount) < 0.005 && t.kind === 'expense' && !everyday.has(t.category_id))) return shared;
+    return -1;
+  };
+}
 function latestPayments(bills, today) {
   const charges = db.prepare(`
     SELECT t.id, t.date, t.merchant, -t.amount amount, t.category_id, c.kind FROM transactions t JOIN accounts a ON a.id = t.account_id
     LEFT JOIN categories c ON c.id = t.category_id
     WHERE t.amount < 0 AND t.date >= ? AND t.date <= ? AND a.type IN ('checking', 'savings', 'credit') ORDER BY t.date DESC, t.id DESC`)
     .all(addDays(today, -45), today).map((t) => ({ ...t, words: wordsOf(t.merchant) }));
-  const everyday = new Set(db.prepare('SELECT id, name FROM categories').all().filter((c) => EVERYDAY.has(c.name)).map((c) => c.id));
-  const shops = shopsPerWord(today);
-  const distinctive = (w) => (shops.get(w) || 0) <= DISTINCT_SHOPS;
-  const notIt = new Set(db.prepare('SELECT tx_id, name FROM bill_unpaired').all().map((u) => `${u.tx_id}|${u.name}`));
+  const pays = billMatcher(today);
   // Every possible pairing, best first: the later charge (a bill's latest payment is the one that says whether it's
   // paid), then more of the bill's words in the shop's name, then the closer amount. Taken in that order, each bill and each charge once, so "Streaming one" gets the charge that names it
   // and a bill isn't paid by another bill's payment.
   const pairs = [];
   bills.forEach((r, bi) => {
     if (r.every_unit || r.next || !(r.amount > 0)) return;
-    const words = wordsOf(r.name).filter(distinctive);
     for (const t of charges) {
-      if (notIt.has(`${t.id}|${linkKey(r.name)}`)) continue;
-      const shared = words.filter((w) => t.words.includes(w)).length, off = Math.abs(t.amount - r.amount) / r.amount;
-      if ((shared >= 2 && close(t.amount, r.amount, 0.25)) || (shared === 1 && close(t.amount, r.amount, 0.1))
-        || (t.category_id === r.category_id && !everyday.has(r.category_id) && Math.abs(t.amount - r.amount) <= Math.max(1, r.amount * 0.02))
-        || (r.amount >= 100 && !roundAmount(r.amount) && Math.abs(t.amount - r.amount) < 0.005 && t.kind === 'expense')) {
-        pairs.push({ bi, t, shared, off });
-      }
+      const shared = pays(r, t);
+      if (shared >= 0) pairs.push({ bi, t, shared, off: Math.abs(t.amount - r.amount) / r.amount });
     }
   });
   pairs.sort((a, b) => b.t.date.localeCompare(a.t.date) || b.shared - a.shared || a.off - b.off || b.t.id - a.t.id);
@@ -347,6 +380,8 @@ function latestPayments(bills, today) {
   for (const { bi, t } of pairs) {
     if (paid.has(bi) || used.has(t.id)) continue;
     paid.add(bi); used.add(t.id);
+    // The charge that paid it, so the forecast doesn't take the same charge as a payment of the next occurrence too.
+    bills[bi].paid_tx = t.id;
     const was = bills[bi].last;
     if (!was || t.date > was) {
       bills[bi].last = t.date;
@@ -367,7 +402,7 @@ export function notPaidBy(name, txId) {
   db.prepare('INSERT OR IGNORE INTO bill_unpaired (tx_id, name) VALUES (?, ?)').run(id, key);
   return { ok: true };
 }
-function findRecurrings() {
+function findRecurrings(skip = []) {
   const today = iso(new Date());
   const manual = db.prepare('SELECT * FROM recurrings').all().map((r) => {
     if (!r.every_unit) return { ...r, source: 'manual', monthly: perMonth(r) };
@@ -376,7 +411,7 @@ function findRecurrings() {
   });
   const ignores = db.prepare('SELECT merchant, amount FROM recurring_ignores').all();
   const names = new Set(manual.map((r) => r.name.toLowerCase()));
-  const found = detect().filter((r) => !names.has(r.name.toLowerCase()) && !ignores.some((i) => i.merchant === r.merchant && close(r.amount, i.amount, 0.3)));
+  const found = detect('expense', skip).filter((r) => !names.has(r.name.toLowerCase()) && !ignores.some((i) => i.merchant === r.merchant && close(r.amount, i.amount, 0.3)));
   const links = new Map(db.prepare('SELECT name, url FROM bill_links').all().map((l) => [l.name, l.url]));
   // Amounts the household said will change from a day (server/changes.js), shown on the bill and used by the forecast.
   const ahead = changesOf('bill');
@@ -392,7 +427,7 @@ function rhythmOf(body, was) {
   const m = /^(week|month):(\d{1,2})$/.exec(String(body.every || ''));
   if (!m) return { n: null, unit: null, anchor: null };
   const anchor = String(body.anchor || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor) || Number.isNaN(Date.parse(anchor))) return { error: 'Choose the next date it is due.' };
+  if (!realDate(anchor)) return { error: 'Choose the next date it is due.' };
   const n = Number(m[2]);
   if (!(n >= 1 && n <= 26)) return { error: 'Choose how often it comes round.' };
   return { n, unit: m[1], anchor };

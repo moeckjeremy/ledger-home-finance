@@ -4,6 +4,8 @@
 import { useState } from 'react';
 import { api, cents, dayShort } from './lib';
 import { MoneyInput } from './ui';
+import { t } from './i18n';
+import { tn } from './tNodes';
 
 export type Ahead = { id: number; from: string; amount: number };
 
@@ -23,18 +25,18 @@ export function ChangeAhead({ kind, name, id, changes, open, onClose, onChanged 
   return (
     <>
       {(changes || []).map((c) => (
-        <small key={c.id} className="change-ahead">{kind === 'pay' ? 'Each one becomes' : 'Changes to'} <b>{cents(c.amount)}</b> from {dayShort(c.from)}{year(c.from)} · <button type="button" className="link" onClick={() => remove(c)}>Remove</button></small>
+        <small key={c.id} className="change-ahead">{tn(kind === 'pay' ? t('Each one becomes {amount} from {day}') : t('Changes to {amount} from {day}'), { amount: <b>{cents(c.amount)}</b>, day: `${dayShort(c.from)}${year(c.from)}` })} · <button type="button" className="link" onClick={() => remove(c)}>{t('Remove')}</button></small>
       ))}
       {open && (
         <form className="bill-rename change-form" onSubmit={save} noValidate>
-          <label>{kind === 'pay' ? 'New amount each time' : 'New amount'}<MoneyInput value={amount} placeholder="0.00" onChange={(v) => { setAmount(v); setErr(''); }} /></label>
-          <label>Starting on<input type="date" value={from} min={tomorrow()} onChange={(e) => { setFrom(e.target.value); setErr(''); }} /></label>
-          <button type="submit" className="primary" disabled={!amount || !from}>Save</button>
-          <button type="button" onClick={() => { setErr(''); onClose(); }}>Cancel</button>
+          <label>{kind === 'pay' ? t('New amount each time') : t('New amount')}<MoneyInput value={amount} placeholder="0.00" onChange={(v) => { setAmount(v); setErr(''); }} /></label>
+          <label>{t('Starting on')}<input type="date" value={from} min={tomorrow()} onChange={(e) => { setFrom(e.target.value); setErr(''); }} /></label>
+          <button type="submit" className="primary" disabled={!amount || !from}>{t('Save')}</button>
+          <button type="button" onClick={() => { setErr(''); onClose(); }}>{t('Cancel')}</button>
         </form>
       )}
       {open && err && <small className="bad" role="alert">{err}</small>}
-      {open && <small>{kind === 'pay' ? 'For a raise or a change you know is coming. Until that day nothing changes; from it on, the forecast and the bills calendar count each one at the new amount.' : 'For a price rise or a new rate you know is coming. Until that day nothing changes; from it on, the forecast and the bills calendar use the new amount.'}</small>}
+      {open && <small>{kind === 'pay' ? t('For a raise or a change you know is coming. Until that day nothing changes; from it on, the forecast and the bills calendar count each one at the new amount.') : t('For a price rise or a new rate you know is coming. Until that day nothing changes; from it on, the forecast and the bills calendar use the new amount.')}</small>}
     </>
   );
 }

@@ -9,6 +9,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { promises as dns } from 'node:dns';
+import { fail } from './i18n.js';
 
 const HOSTED = () => !!process.env.LEDGER_SETUP_CODE;
 const ADDON = () => process.env.LEDGER_INGRESS === '1';
@@ -41,7 +42,7 @@ export function webAddress(text) {
 
 // The Home Assistant app's own port, on any address: with a port opened on the host, the host's own address and that
 // port reach this same Ledger, which the loopback and Supervisor-network refusals alone would not catch (2026-12-09,
-// the main builder's review of the own-model address in server/otherai.js).
+// for the own-model address in server/otherai.js).
 const ownPort = () => String(Number(process.env.PORT) || 4317);
 const portOf = (u) => u.port || (u.protocol === 'https:' ? '443' : '80');
 
@@ -103,7 +104,7 @@ export async function guardedGet(start, { most = 3_000_000, accept = '*/*' } = {
     const res = await guardedRequest(here, { most, timeout: 20000, onlyOk: true, headers: { Accept: accept, 'User-Agent': 'Ledger-home-finance/1 (self-hosted personal finance app; team look)' } })
       .catch((e) => { throw e.refused || e.plain ? new Error(e.message) : new Error("Ledger couldn't reach that address."); });
     if (res.body) return { type: res.type, body: res.body };
-    if (!res.location) throw new Error(`That site answered with an error (${res.status}).`);
+    if (!res.location) throw fail('That site answered with an error ({status}).', { status: res.status });
     let next; try { next = new URL(res.location, here); } catch { throw new Error("Ledger couldn't follow where that address led."); }
     if (!['http:', 'https:'].includes(next.protocol)) throw new Error(NOT_ALLOWED);
     url = next;

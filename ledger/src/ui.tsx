@@ -1,11 +1,15 @@
+import { readTyped, showExample } from './moneyTyped';
 import { Hint } from './GoLinks';
+import { t, lang, locale, books, englishOf } from './i18n';
 import { goTo } from './go';
 import { at as under } from './base';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CatIcon, EmojiPick, iconForName } from './icons';
 import { api, cents, money } from './lib';
 import { logoSources } from './logos';
+import { LIST_PART, byDay, seenRows } from './listShown';
+
 
 /** A number box that saves when you leave it. Blank is allowed only with allowBlank. */
 export function NumField({ label, value, onSave, step = 1, allowBlank = false, placeholder, hint }: {
@@ -17,11 +21,11 @@ export function NumField({ label, value, onSave, step = 1, allowBlank = false, p
   const [err, setErr] = useState('');
   useEffect(() => setV(initial), [initial]);
   const save = async () => {
-    const t = v.trim();
-    if (t === initial) return;
-    if (t === '' ? !allowBlank : !Number.isFinite(Number(t)) || Number(t) < 0) return setErr('Enter 0 or more');
+    const typed = v.trim();
+    if (typed === initial) return;
+    if (typed === '' ? !allowBlank : !Number.isFinite(Number(typed)) || Number(typed) < 0) return setErr(t('Enter 0 or more'));
     try {
-      await onSave(t);
+      await onSave(typed);
       setErr('');
     } catch (e: any) {
       setErr(e.message);
@@ -60,7 +64,7 @@ export function Logo({ name, fallback, edit, as, also }: { name?: string | null;
   );
   // With `edit`, the icon is a button that opens the logo choices for this name (LogoDialog, in the shell).
   if (!edit || !name) return icon;
-  return <button type="button" className="logo-btn" aria-label={`Change the icon for ${name}`} title="Change this icon" onClick={(e) => { e.stopPropagation(); e.preventDefault(); dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: as || name, label: name.trim() } })); }}>{icon}</button>;
+  return <button type="button" className="logo-btn" aria-label={t('Change the icon for {name}', { name })} title={t('Change this icon')} onClick={(e) => { e.stopPropagation(); e.preventDefault(); dispatchEvent(new CustomEvent('ledger-logo-edit', { detail: { key: as || name, label: name.trim() } })); }}>{icon}</button>;
 }
 
 export function TxAmount({ amount }: { amount: number }) {
@@ -78,7 +82,7 @@ export function Meter({ icon, name, spent, budget, id }: { icon: string; name: s
           {money(spent)} / {money(budget)}
         </span>
       </div>
-      <div className="track" role="img" aria-label={`${name}: ${money(spent)} of ${money(budget)}${over ? ', over budget' : ''}`}>
+      <div className="track" role="img" aria-label={over ? t('{name}: {spent} of {budget}, over budget', { name, spent: money(spent), budget: money(budget) }) : t('{name}: {spent} of {budget}', { name, spent: money(spent), budget: money(budget) })}>
         <div className={over ? 'fill over' : 'fill'} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -87,6 +91,31 @@ export function Meter({ icon, name, spent, budget, id }: { icon: string; name: s
 
 /** True when the device asks for less motion; animations are skipped then. */
 export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** A button's words that change in place ("Copy" to "Copied", "Check" to "Checking…"): the new words fade and
+ *  settle in (styles: .swap) instead of jumping. `widest` lists every wording the button can show, so its box is
+ *  as wide as the longest from the start and the change never moves what stands beside it; without it the box
+ *  keeps the widest width it has shown. */
+export function Swap({ children, widest }: { children: React.ReactNode; widest?: string[] }) {
+  const words = typeof children === 'string' ? children : undefined;
+  const box = useRef<HTMLSpanElement>(null);
+  const most = useRef(0);
+  // The words a button opens with are simply there; only a change afterwards fades in.
+  const first = useRef(words);
+  const moved = useRef(false);
+  if (words !== first.current) moved.current = true;
+  useLayoutEffect(() => {
+    if (widest || !box.current) return;
+    const w = box.current.getBoundingClientRect().width;
+    if (w > most.current) { most.current = w; box.current.style.minWidth = `${w}px`; }
+  });
+  return (
+    <span ref={box} className="swap-box">
+      {widest?.map((w) => <span key={w} className="swap-room" aria-hidden="true">{w}</span>)}
+      <span key={words} className={moved.current ? 'swap' : undefined}>{children}</span>
+    </span>
+  );
+}
 
 /**
  * A figure that rolls to its new value instead of jumping. With `intro` it also
@@ -120,7 +149,7 @@ export function Roll({ value, format, intro = false }: { value: number; format: 
 /** Shimmering outlines shown while a page's figures load. */
 export function Skeleton({ tiles = 0, cards = 2, rows = 4 }: { tiles?: number; cards?: number; rows?: number }) {
   return (
-    <div className="stack" aria-busy="true" aria-label="Loading">
+    <div className="stack" aria-busy="true" aria-label={t('Loading')}>
       {tiles > 0 && (
         <section className="tiles">
           {Array.from({ length: tiles }, (_, i) => <div key={i} className="tile skel"><i style={{ width: '45%' }} /><i className="big" style={{ width: '70%' }} /><i style={{ width: '55%' }} /></div>)}
@@ -214,7 +243,7 @@ export function LogoPicker({ name, openOn }: { name: string; openOn?: number | s
     addEventListener('ledger-logo-open', hear);
     return () => removeEventListener('ledger-logo-open', hear);
   }, [openOn]);
-  if (!open) return <button className="link" onClick={() => setOpen(true)} aria-label={`Set the logo for ${name}`}>Logo</button>;
+  if (!open) return <button className="link" onClick={() => setOpen(true)} aria-label={t('Set the logo for {name}', { name })}>{t('Logo')}</button>;
   return <LogoForm name={name} onClose={() => setOpen(false)} />;
 }
 
@@ -234,9 +263,9 @@ export function LogoDialog() {
   if (!name) return null;
   return (
     <div className="logo-dialog-overlay" onClick={() => setName('')}>
-      <div className="logo-dialog card" role="dialog" aria-modal="true" aria-label={`Icon for ${label}`} onClick={(e) => e.stopPropagation()}>
+      <div className="logo-dialog card" role="dialog" aria-modal="true" aria-label={t('Icon for {name}', { name: label })} onClick={(e) => e.stopPropagation()}>
         <h2><Logo name={label} as={name} />{label}</h2>
-        <p className="sub">Choose the icon shown for this everywhere in Ledger.</p>
+        <p className="sub">{t('Choose the icon shown for this everywhere in Ledger.')}</p>
         <LogoForm name={name} onClose={() => setName('')} />
       </div>
     </div>
@@ -259,7 +288,7 @@ export function CategoryPicker({ cats, value, onChange, label, blank, allowNew =
   const [busy, setBusy] = useState(false);
   const create = async (e: React.FormEvent) => {
     e.preventDefault(); e.stopPropagation();
-    if (!f.name.trim()) return setErr('Enter a name for the category.');
+    if (!f.name.trim()) return setErr(t('Enter a name for the category.'));
     setBusy(true);
     try {
       const c = await api('/api/categories', { method: 'POST', body: f });
@@ -275,17 +304,17 @@ export function CategoryPicker({ cats, value, onChange, label, blank, allowNew =
     <>
       <select value={value} aria-label={label} onChange={(e) => (e.target.value === 'new' ? setMaking(true) : onChange(e.target.value))}>
         {blank != null && <option value="">{blank}</option>}
-        {list.filter((c: any) => !c.hidden || String(c.id) === String(value)).map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ' (not counted)' : ''}</option>)}
-        {allowNew && <option value="new">＋ New category…</option>}
+        {list.filter((c: any) => !c.hidden || String(c.id) === String(value)).map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'aside' ? ` ${t('(not counted)')}` : ''}</option>)}
+        {allowNew && <option value="new">＋ {t('New category…')}</option>}
       </select>
       {making && createPortal(
         <div className="logo-dialog-overlay" onClick={() => setMaking(false)}>
-          <form className="logo-dialog card zoomed" role="dialog" aria-modal="true" aria-label="New category" noValidate onSubmit={create} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setMaking(false)}>
-            <h2>New category</h2>
-            <label className="field"><span>Name</span><input type="text" value={f.name} maxLength={40} placeholder="Haircuts" autoFocus onChange={(e) => { setF({ ...f, name: e.target.value }); setErr(''); }} /></label>
+          <form className="logo-dialog card zoomed" role="dialog" aria-modal="true" aria-label={t('New category')} noValidate onSubmit={create} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setMaking(false)}>
+            <h2>{t('New category')}</h2>
+            <label className="field"><span>{t('Name')}</span><input type="text" value={f.name} maxLength={40} placeholder={t('Haircuts')} autoFocus onChange={(e) => { setF({ ...f, name: e.target.value }); setErr(''); }} /></label>
             <EmojiPick value={f.icon} onChange={(v) => setF({ ...f, icon: v })} />
             {err && <p className="bad" role="alert"><Hint text={err} /></p>}
-            <div className="dialog-actions"><button type="submit" className="primary" disabled={busy}>Create</button><button type="button" onClick={() => setMaking(false)}>Cancel</button></div>
+            <div className="dialog-actions"><button type="submit" className="primary" disabled={busy}>{t('Create')}</button><button type="button" onClick={() => setMaking(false)}>{t('Cancel')}</button></div>
           </form>
         </div>,
         document.body,
@@ -308,18 +337,18 @@ export function IconDialog() {
   }, []);
   if (!cat) return null;
   const save = async () => {
-    if (!icon.trim()) return setErr('Choose an icon.');
+    if (!icon.trim()) return setErr(t('Choose an icon.'));
     try { await api(`/api/categories/${cat.id}`, { method: 'PATCH', body: { icon, name } }); setCat(null); dispatchEvent(new Event('ledger-refresh')); } catch (e: any) { setErr(e.message); }
   };
   return (
     <div className="logo-dialog-overlay" onClick={() => setCat(null)}>
-      <div className="logo-dialog card" role="dialog" aria-modal="true" aria-label={`Icon for ${cat.name}`} onClick={(e) => e.stopPropagation()}>
+      <div className="logo-dialog card" role="dialog" aria-modal="true" aria-label={t('Icon for {name}', { name: cat.name })} onClick={(e) => e.stopPropagation()}>
         <h2><CatIcon icon={icon || cat.icon} />{name || cat.name}</h2>
-        <p className="sub">The name and icon of this category, everywhere in Ledger.</p>
-        <label className="field"><span>Name</span><input type="text" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); setErr(''); }} /></label>
+        <p className="sub">{t('The name and icon of this category, everywhere in Ledger.')}</p>
+        <label className="field"><span>{t('Name')}</span><input type="text" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); setErr(''); }} /></label>
         <EmojiPick value={icon} onChange={(v) => { setIcon(v); setErr(''); }} />
         {err && <p className="bad" role="alert"><Hint text={err} /></p>}
-        <div className="dialog-actions"><button className="primary" onClick={save}>Save</button><button onClick={() => setCat(null)}>Cancel</button></div>
+        <div className="dialog-actions"><button className="primary" onClick={save}>{t('Save')}</button><button onClick={() => setCat(null)}>{t('Cancel')}</button></div>
       </div>
     </div>
   );
@@ -348,25 +377,25 @@ function LogoForm({ name, onClose }: { name: string; onClose: () => void }) {
   };
   return (
     <span className="logo-picker">
-      <form onSubmit={(e) => { e.preventDefault(); if (site.trim()) save({ domain: site }); else setErr('Type a website, or choose a picture.'); }}>
-        <input value={site} autoFocus placeholder="Website, like kroger.com" aria-label={`Website to take the logo for ${name} from`} autoCapitalize="none" autoCorrect="off"
+      <form onSubmit={(e) => { e.preventDefault(); if (site.trim()) save({ domain: site }); else setErr(t('Type a website, or choose a picture.')); }}>
+        <input value={site} autoFocus placeholder={t('Website, like kroger.com')} aria-label={t('Website to take the logo for {name} from', { name })} autoCapitalize="none" autoCorrect="off"
           onChange={(e) => { setSite(e.target.value); setErr(''); }} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} />
-        <button type="submit" className="primary" disabled={busy}>Use</button>
+        <button type="submit" className="primary" disabled={busy}>{t('Use')}</button>
         <label className="pick">
-          Choose a picture
+          {t('Choose a picture')}
           <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy}
-            onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { save({ image: await logoPicture(f) }); } catch { setErr("That picture couldn't be read."); } } }} />
+            onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { save({ image: await logoPicture(f) }); } catch { setErr(t("That picture couldn't be read.")); } } }} />
         </label>
-        <button type="button" disabled={busy} onClick={() => { setAsking(!asking); setErr(''); }}>Ask Claude to draw one</button>
-        <button type="button" disabled={busy} onClick={() => save({ clear: true })}>Use the app's</button>
-        <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" disabled={busy} onClick={() => { setAsking(!asking); setErr(''); }}>{t('Ask Claude to draw one')}</button>
+        <button type="button" disabled={busy} onClick={() => save({ clear: true })}>{t("Use the app's")}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t('Cancel')}</button>
       </form>
       {asking && (
         <form className="logo-draw" onSubmit={(e) => { e.preventDefault(); draw(); }}>
-          <input value={want} autoFocus placeholder={`What should it show? e.g. a silver SUV`} aria-label={`What the icon for ${name} should show`} maxLength={200} onChange={(e) => { setWant(e.target.value); setErr(''); }} />
-          <button type="submit" className="primary" disabled={busy}>{busy ? 'Drawing…' : drawing ? 'Draw another' : 'Draw it'}</button>
-          {drawing && <img className="logo-drawn" alt={`Drawn icon for ${name}`} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`} />}
-          {drawing && <button type="button" disabled={busy} onClick={async () => { try { await save({ image: await drawingToPicture(drawing) }); } catch { setErr("That drawing couldn't be turned into a picture. Try drawing another."); } }}>Use this</button>}
+          <input value={want} autoFocus placeholder={t('What should it show? e.g. a silver SUV')} aria-label={t('What the icon for {name} should show', { name })} maxLength={200} onChange={(e) => { setWant(e.target.value); setErr(''); }} />
+          <button type="submit" className="primary" disabled={busy}><Swap>{busy ? t('Drawing…') : drawing ? t('Draw another') : t('Draw it')}</Swap></button>
+          {drawing && <img className="logo-drawn" alt={t('Drawn icon for {name}', { name })} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`} />}
+          {drawing && <button type="button" disabled={busy} onClick={async () => { try { await save({ image: await drawingToPicture(drawing) }); } catch { setErr(t("That drawing couldn't be turned into a picture. Try drawing another.")); } }}>{t('Use this')}</button>}
         </form>
       )}
       {err && <span className="bad" role="alert"><Hint text={err} /></span>}
@@ -379,18 +408,15 @@ function LogoForm({ name, onClose }: { name: string; onClose: () => void }) {
  * `onChange` gives back are the plain number as text ("12500.75"), ready for Number().
  */
 export function MoneyInput({ value, onChange, placeholder, label, autoFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string; autoFocus?: boolean }) {
+  // Written the way the chosen language writes numbers ("12 500,75" in French), and kept as "12500.75".
+  const point = (1.5).toLocaleString(locale()).charAt(1);
   const shown = (() => {
     if (value === '') return '';
     const [whole, cents] = value.split('.');
-    return (whole === '' ? '0' : Number(whole).toLocaleString('en-US')) + (cents !== undefined ? `.${cents}` : '');
+    return (whole === '' ? '0' : Number(whole).toLocaleString(locale())) + (cents !== undefined ? `${point}${cents}` : '');
   })();
-  const typed = (text: string) => {
-    let v = text.replace(/[^0-9.]/g, '');
-    const dot = v.indexOf('.');
-    if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '').slice(0, 2);
-    onChange(v.replace(/^0+(?=\d)/, ''));
-  };
-  return <input type="text" inputMode="decimal" autoComplete="off" value={shown} placeholder={placeholder} aria-label={label} autoFocus={autoFocus} onChange={(e) => typed(e.target.value)} />;
+  const typed = (text: string, keyed: boolean) => onChange(readTyped(text, point, keyed));
+  return <input type="text" inputMode="decimal" autoComplete="off" value={shown} placeholder={placeholder && showExample(placeholder, locale())} aria-label={label} autoFocus={autoFocus} onChange={(e) => typed(e.target.value, /^(insertText|insertCompositionText|delete)/.test((e.nativeEvent as InputEvent).inputType || ''))} />;
 }
 
 /** True at phone width, where the side menu is gone and rows are pared down. */
@@ -485,9 +511,21 @@ export function Sheet({ title, sub, items, children, onClose, anchor }: { title:
   const firstDanger = list.findIndex((i) => i.danger);
   // On a computer, opened from a row's "⋯", it is a small menu under that button, not a panel.
   const menu = !!anchor && !isPhone();
+  // A computer's menu fades back toward its button when dismissed; a choice closes it at once,
+  // so what was chosen is never kept waiting behind the motion.
+  const [leaving, setLeaving] = useState(false);
+  // A second Escape or click while it fades must not close it twice: the second close could land on a menu opened since.
+  const going = useRef(false);
+  const dismiss = () => {
+    if (going.current) return;
+    if (!menu || reducedMotion()) return onClose();
+    going.current = true;
+    setLeaving(true);
+    setTimeout(onClose, 120);
+  };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return onClose();
+      if (e.key === 'Escape') return dismiss();
       if (!menu || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
       const buttons = [...(box.current?.querySelectorAll<HTMLButtonElement>('button.sheet-item') ?? [])];
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -503,8 +541,8 @@ export function Sheet({ title, sub, items, children, onClose, anchor }: { title:
     const below = innerHeight - anchor!.bottom > tall + 12;
     const place: React.CSSProperties = { right: Math.max(8, innerWidth - anchor!.right), ...(below ? { top: anchor!.bottom + 6 } : { bottom: innerHeight - anchor!.top + 6 }) };
     return createPortal(
-      <div className="menu-layer" onClick={onClose}>
-        <div ref={box} className="menu" role="menu" aria-label={title} style={place} onClick={(e) => e.stopPropagation()}>
+      <div className="menu-layer" onClick={dismiss}>
+        <div ref={box} className={`menu${leaving ? ' leaving' : ''}`} role="menu" aria-label={title} style={{ ...place, transformOrigin: below ? 'top right' : 'bottom right' }} onClick={(e) => e.stopPropagation()}>
           {children}
           {list.map((i, n) => (
             <Fragment key={i.label}>
@@ -530,7 +568,7 @@ export function Sheet({ title, sub, items, children, onClose, anchor }: { title:
             </button>
           </Fragment>
         ))}
-        <button type="button" className="sheet-item sheet-cancel" onClick={onClose}>Close</button>
+        <button type="button" className="sheet-item sheet-cancel" onClick={onClose}>{t('Close')}</button>
       </div>
     </div>,
     document.body,
@@ -545,7 +583,7 @@ export function More({ name, sub, items }: { name: string; sub?: React.ReactNode
   const close = () => { setOpen(false); button.current?.focus(); };
   return (
     <>
-      <button ref={button} type="button" className="more-btn" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setAnchor(e.currentTarget.getBoundingClientRect()); setOpen(true); }}>⋯</button>
+      <button ref={button} type="button" className="more-btn" aria-label={t('More for {name}', { name })} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setAnchor(e.currentTarget.getBoundingClientRect()); setOpen(true); }}>⋯</button>
       {open && <Sheet title={name} sub={sub} items={items()} anchor={anchor} onClose={close} />}
     </>
   );
@@ -555,23 +593,64 @@ export function More({ name, sub, items }: { name: string; sub?: React.ReactNode
 // In place of the browser's plain boxes. `sure(text)` and `askText(label)` are awaited from anywhere;
 // one `AskHost`, mounted once in the app, draws whichever is waiting. Anything that removes, merges,
 // stops or disconnects gets a red button named after what it does; Escape or Cancel answers no.
-type Asking = { text: string; yes: string; danger: boolean; input?: { value: string; placeholder?: string }; done: (v: any) => void };
+type Asking = { text: string; yes: string; danger: boolean; input?: { value: string; placeholder?: string }; parts?: { label: string; text: string }[]; only?: boolean; list?: AskRow[]; count?: string; shown?: (rows: number[]) => void; done: (v: any) => void };
+/** `day`: rows are grouped under it; `figure`: shown on the right of the row's first line; `sub`: a second line. */
+export type AskRow = { kind: string; name: string; at: string; day?: string; figure?: string; sub?: string; under?: string };
 let showAsk: ((a: Asking | null) => void) | null = null;
 const VERBS = /^(Remove|Merge|Stop|Disconnect|Write off|Switch|Send|Approve|Move|Start over|Leave)\b/;
-export function sure(text: string, opts: { yes?: string; danger?: boolean } = {}): Promise<boolean> {
-  if (!showAsk) return Promise.resolve(window.confirm(text));
-  const verb = VERBS.exec(text)?.[1];
-  const danger = opts.danger ?? /^(Remove|Merge|Stop|Disconnect|Write off|Start over)\b/.test(text);
-  return new Promise((done) => showAsk!({ text, yes: opts.yes || verb || 'Yes', danger, done }));
+// Each verb's button, in the chosen language.
+const VERB_WORDS: Record<string, () => string> = {
+  Remove: () => t('Remove'), Merge: () => t('Merge'), Stop: () => t('Stop'), Disconnect: () => t('Disconnect'), 'Write off': () => t('Write off'),
+  Switch: () => t('Switch'), Send: () => t('Send'), Approve: () => t('Approve'), Move: () => t('Move'), 'Start over': () => t('Start over'), Leave: () => t('Leave'),
+};
+/** The English a question was written in, found back from its translation (blanks and all), so a question asked in
+ * Spanish or French still gets its red button and its verb. English, or a sentence not in the book, is returned as is. */
+/** `parts`: further paragraphs, each under its own small label, after the question. `only`: a message that asks
+ * nothing, with its one button and no Cancel. `list`: every item, scrolling in its own area under `count`, a line
+ * above it. `shown`: told, on the answer, how many of the list's rows were drawn (the first ones), so only those count as read. */
+export function sure(text: string, opts: { yes?: string; danger?: boolean; parts?: { label: string; text: string }[]; only?: boolean; list?: AskRow[]; count?: string; shown?: (rows: number[]) => void } = {}): Promise<boolean> {
+  if (!showAsk) return Promise.resolve(window.confirm([text, ...(opts.parts || []).map((p) => (p.label ? `${p.label}: ${p.text}` : p.text)), ...(opts.list || []).map((r) => `${r.kind ? `${r.kind} · ` : ''}${r.name}${r.at ? ` ${r.at}` : ''}`)].join('\n\n')));
+  // The button is named after what the question does, read from the English it was written in.
+  const en = englishOf(text);
+  const verb = VERBS.exec(en)?.[1];
+  const danger = opts.danger ?? /^(Remove|Merge|Stop|Disconnect|Write off|Start over)\b/.test(en);
+  return new Promise((done) => showAsk!({ text, yes: opts.yes || (verb ? VERB_WORDS[verb]() : t('Yes')), danger, parts: opts.parts, only: opts.only, list: opts.list, count: opts.count, shown: opts.shown, done }));
 }
 export function askText(label: string, value = '', placeholder?: string): Promise<string | null> {
   if (!showAsk) return Promise.resolve(window.prompt(label, value));
-  return new Promise((done) => showAsk!({ text: label, yes: 'Save', danger: false, input: { value, placeholder }, done }));
+  return new Promise((done) => showAsk!({ text: label, yes: t('Save'), danger: false, input: { value, placeholder }, done }));
 }
 export function AskHost() {
   const [a, setA] = useState<Asking | null>(null);
   const [typed, setTyped] = useState('');
-  useEffect(() => { showAsk = (next) => { setTyped(next?.input?.value ?? ''); setA(next); }; return () => { showAsk = null; }; }, []);
+  // Rows drawn so far: a part at a time, the next when the end of the list comes into view.
+  const [drawn, setDrawn] = useState(LIST_PART);
+  const end = useRef<HTMLLIElement | null>(null);
+  const listEl = useRef<HTMLUListElement | null>(null);
+  // Rows seen so far: only rows that have been wholly in view count as read, never rows drawn below or passed over.
+  const seen = useRef<Set<number>>(new Set());
+  const ends = useRef<Map<number, number>>(new Map());   // a row taller than the list: which of its ends have been in view
+  // Which day's header is held at the top (it gets its hairline), and whether more lies below (the foot fades).
+  const edges = (el: HTMLUListElement) => {
+    const top = el.getBoundingClientRect().top;
+    let stuck: Element | null = null;
+    for (const d of el.querySelectorAll('.ask-day')) { const at = d.getBoundingClientRect().top - top; if (at <= 1) stuck = d; else break; }
+    el.querySelectorAll('.ask-day.stuck').forEach((d) => { if (d !== stuck) d.classList.remove('stuck'); });
+    if (stuck && el.scrollTop > 0) stuck.classList.add('stuck'); else stuck?.classList.remove('stuck');
+    el.classList.toggle('more-below', el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    const box = el.getBoundingClientRect();
+    seenRows([...el.querySelectorAll<HTMLElement>('li[data-i]')].map((r) => { const b = r.getBoundingClientRect(); return { i: Number(r.dataset.i), top: b.top, bottom: b.bottom }; }), box.top, box.bottom, seen.current, ends.current);
+  };
+  useEffect(() => { showAsk = (next) => { setTyped(next?.input?.value ?? ''); setDrawn(LIST_PART); seen.current = new Set(); ends.current = new Map(); setA(next); }; return () => { showAsk = null; }; }, []);
+  // A part drawn as the end comes near is measured too, once it is laid out.
+  useEffect(() => { if (listEl.current) requestAnimationFrame(() => listEl.current && edges(listEl.current)); }, [drawn]);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const watch = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) setDrawn((d) => d + LIST_PART); }, { root: el.parentElement, rootMargin: '400px 0px' });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [a, drawn]);
   useEffect(() => {
     if (!a) return;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') answer(a.input ? null : false); };
@@ -580,18 +659,34 @@ export function AskHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a]);
   if (!a) return null;
-  const answer = (v: any) => { setA(null); a.done(v); };
+  const answer = (v: any) => { if (a.list) { const n = a.list.length; a.shown?.([...seen.current].filter((i) => i < n).sort((x, y) => x - y)); } setA(null); a.done(v); };
   // The first sentence is the question; anything after it is the fine print.
   const cut = a.input ? -1 : a.text.search(/[?] /);
   const head = cut > 0 ? a.text.slice(0, cut + 1) : a.text, rest = cut > 0 ? a.text.slice(cut + 2) : '';
   return createPortal(
     <div className="ask-layer">
-      <form className="ask" role="alertdialog" aria-modal="true" aria-label={head} onSubmit={(e) => { e.preventDefault(); answer(a.input ? typed.trim() || null : true); }}>
+      <form className={a.list && a.list.length > 0 ? 'ask ask-long' : 'ask'} role="alertdialog" aria-modal="true" aria-label={head} onSubmit={(e) => { e.preventDefault(); answer(a.input ? typed.trim() || null : true); }}>
         <p className="ask-text">{head}</p>
         {rest && <p className="sub">{rest}</p>}
+        {a.parts?.map((p, i) => <p key={i} className="sub">{p.label && <><b className="ask-label">{p.label}</b><br /></>}{p.text.split('\n').map((line, j) => <span key={j}>{j > 0 && <br />}{line}</span>)}</p>)}
+        {a.list && a.list.length > 0 && a.count && <p className="ask-count">{a.count}</p>}
+        {a.list && a.list.length > 0 && (
+          <ul className="ask-list" tabIndex={0} aria-label={a.count || undefined} ref={(el) => { listEl.current = el; if (el) requestAnimationFrame(() => edges(el)); }} onScroll={(e) => edges(e.currentTarget)}>
+            {byDay(a.list.slice(0, drawn).map((x, n) => ({ ...x, n }))).map((g, gi) => {
+              const row = (x: AskRow & { n: number }, i: number) => (x.day || x.figure != null || x.sub
+                ? <li key={i} data-i={x.n} className={x.under ? 'ask-two ask-named' : 'ask-two'}><span className="ask-row-name">{x.kind ? `${x.kind} · ` : ''}{x.name}</span><span className="ask-row-fig">{x.figure || ''}</span><span className="ask-row-sub">{[x.at, x.sub].filter(Boolean).join(' · ')}</span>{x.under && <span className="ask-row-under">{x.under}</span>}</li>
+                : <li key={i} data-i={x.n}><span className="ask-row-name">{x.kind ? `${x.kind} · ` : ''}{x.name}</span>{x.at && <span className="ask-row-at">{x.at}</span>}</li>);
+              // Each day its own group: its header stays at the top while its rows scroll, and the next day's takes its place.
+              return g.day
+                ? <li key={`g${gi}`} className="ask-group"><div className="ask-day" role="heading" aria-level={3}>{g.day}</div><ul className="ask-rows">{g.rows.map(row)}</ul></li>
+                : g.rows.map(row);
+            })}
+            {drawn < a.list.length && <li ref={end} className="ask-more" aria-hidden="true" />}
+          </ul>
+        )}
         {a.input && <input type="text" autoFocus value={typed} placeholder={a.input.placeholder} onChange={(e) => setTyped(e.target.value)} />}
         <div className="add-actions">
-          <button type="button" onClick={() => answer(a.input ? null : false)}>Cancel</button>
+          {!a.only && <button type="button" onClick={() => answer(a.input ? null : false)}>{t('Cancel')}</button>}
           <button type="submit" autoFocus={!a.input} className={a.danger ? 'danger' : 'primary'}>{a.yes}</button>
         </div>
       </form>
@@ -628,9 +723,9 @@ export function pickReceipt(id: number, done: (error?: string) => void) {
     if (!file) return;
     try {
       const r = await fetch(`/api/transactions/${id}/receipt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: await shrinkPicture(file) }) });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The picture couldn't be kept.");
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || t("The picture couldn't be kept."));
       done();
-    } catch (e: any) { done(e?.message || "That picture couldn't be opened."); }
+    } catch (e: any) { done(e?.message || t("That picture couldn't be opened.")); }
   };
   document.body.appendChild(box);
   box.click();
@@ -650,29 +745,29 @@ export function openFold(id: string, at?: string) { goTo({ fold: id, at }); }
 /** Says what was just removed and, with a token from the server, offers to put it back (server/undo.js). */
 export const offerUndo = (text: string, token?: string, run?: () => void) => dispatchEvent(new CustomEvent('ledger-undo', { detail: { text, token, run } }));
 export function UndoToast() {
-  const [t, setT] = useState<{ text: string; token?: string; run?: () => void } | null>(null);
+  const [toast, setToast] = useState<{ text: string; token?: string; run?: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    const on = (e: Event) => setT((e as CustomEvent).detail);
+    const on = (e: Event) => setToast((e as CustomEvent).detail);
     addEventListener('ledger-undo', on);
     return () => removeEventListener('ledger-undo', on);
   }, []);
   useEffect(() => {
-    if (!t) return;
-    const id = setTimeout(() => setT(null), t.token || t.run ? 12000 : 4500);
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), toast.token || toast.run ? 12000 : 4500);
     return () => clearTimeout(id);
-  }, [t]);
-  if (!t) return null;
+  }, [toast]);
+  if (!toast) return null;
   const undo = async () => {
     // Something kept on the device (a purchase waiting for its amount) is put back there, not by the server.
-    if (t.run) { t.run(); setT({ text: 'Put back.' }); return; }
+    if (toast.run) { toast.run(); setToast({ text: t('Put back.') }); return; }
     setBusy(true);
-    try { await api('/api/undo', { method: 'POST', body: { token: t.token } }); setT({ text: 'Put back.' }); dispatchEvent(new CustomEvent('ledger-refresh')); }
-    catch (e: any) { setT({ text: e.message }); }
+    try { await api('/api/undo', { method: 'POST', body: { token: toast.token } }); setToast({ text: t('Put back.') }); dispatchEvent(new CustomEvent('ledger-refresh')); }
+    catch (e: any) { setToast({ text: e.message }); }
     setBusy(false);
   };
   return createPortal(
-    <div className="toast undo-toast" role="status"><span>{t.text}</span>{(t.token || t.run) && <button type="button" disabled={busy} onClick={undo}>Undo</button>}</div>, document.body);
+    <div className="toast undo-toast" role="status"><span>{toast.text}</span>{(toast.token || toast.run) && <button type="button" disabled={busy} onClick={undo}>{t('Undo')}</button>}</div>, document.body);
 }
 
 /**
@@ -700,7 +795,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   return createPortal(
     <div className="about-overlay modal-layer">
       <div className="about-pop modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="about-pop-head modal-head"><h2>{title}</h2><button type="button" className="modal-x" aria-label="Close" onClick={onClose}>×</button></div>
+        <div className="about-pop-head modal-head"><h2>{title}</h2><button type="button" className="modal-x" aria-label={t('Close')} onClick={onClose}>×</button></div>
         <div className="modal-body">{children}</div>
       </div>
     </div>, document.body);
@@ -778,7 +873,7 @@ export function useDragOrder(ids: (string | number)[], onDrop: (next: (string | 
     return { transform: `translateY(${shift}px)`, transition: 'transform 0.16s ease' };
   };
   const grip = (id: string | number, name: string) => ({
-    type: 'button' as const, className: 'grip', title: 'Drag to move', 'aria-label': `Move ${name}: drag, or use the up and down arrow keys`,
+    type: 'button' as const, className: 'grip', title: t('Drag to move'), 'aria-label': t('Move {name}: drag, or use the up and down arrow keys', { name }),
     onPointerDown: (e: React.PointerEvent) => down(e, id), onPointerMove: move, onPointerUp: () => up(), onPointerCancel: () => up(true),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'ArrowUp') { e.preventDefault(); nudge(id, -1); } else if (e.key === 'ArrowDown') { e.preventDefault(); nudge(id, 1); } },
   });
@@ -815,7 +910,7 @@ export function Few<T>({ items, n = 4, word, children }: { items: T[]; n?: numbe
   return (
     <>
       {shown.map(children)}
-      {items.length > n && <button type="button" className="link ai-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length} ${word}`}</button>}
+      {items.length > n && <button type="button" className="link ai-more" onClick={() => setAll(!all)}>{all ? t('Show fewer') : t('Show all {n} {things}', { n: items.length, things: word })}</button>}
     </>
   );
 }

@@ -1,15 +1,16 @@
 // "▶ Show me how": opens one of the drawn guides (src/Guides.tsx) in a pop-up. The guides are fetched the first
 // time one is asked for. `id` is a guide's id from GUIDE_IDS below (the same ids as src/guides/player.ts).
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { t } from './i18n';
 
 const Guide = lazy(() => import('./Guides'));
 
 /** The guides there are, with the words a list of them uses. Keep in step with GUIDE_LIST in src/guides/player.ts. */
 export const GUIDE_IDS: [string, string][] = [
   // In the order people meet things.
-  ['bank', 'Connect your bank'], ['paydays', 'Tell Ledger when you’re paid'], ['add', 'Add a purchase or deposit'], ['receipt', 'Read a receipt'],
-  ['catch-up', 'Catch up from your bank'], ['head-start', 'Give your forecast a head start'], ['split', 'Split a purchase'], ['leave-out', 'Leave out, refund or income'], ['plan', 'Plan next month'], ['bill', 'Change a bill'],
-  ['arrange', 'Arrange your dashboard'], ['account', 'Add an account by hand'], ['cfo', 'Ask your CFO'], ['ai', 'Switch on AI'], ['sharper-logos', 'Get sharper logos'],
+  ['bank', t('Connect your bank')], ['paydays', t('Tell Ledger when you’re paid')], ['add', t('Add a purchase or deposit')], ['receipt', t('Read a receipt')],
+  ['catch-up', t('Catch up from your bank')], ['head-start', t('Give your forecast a head start')], ['split', t('Split a purchase')], ['leave-out', t('Leave out, refund or income')], ['plan', t('Plan next month')], ['bill', t('Change a bill')],
+  ['arrange', t('Arrange your dashboard')], ['account', t('Add an account by hand')], ['cfo', t('Ask your CFO')], ['ai', t('Switch on AI')], ['sharper-logos', t('Get sharper logos')],
 ];
 
 /** Open a guide from somewhere that can only run a function (a row's "⋯" menu). GuideHost, in the shell, shows it. */
@@ -25,7 +26,7 @@ export function GuideHost() {
 }
 
 /** `there` adds "Take me there" to the guide: for a list of guides (About), not for a link that already sits at the spot. */
-export function GuideLink({ id, label = 'Show me how', className = '', there }: { id: string; label?: string; className?: string; there?: boolean }) {
+export function GuideLink({ id, label = t('Show me how'), className = '', there }: { id: string; label?: string; className?: string; there?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>

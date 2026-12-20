@@ -113,7 +113,9 @@ export function readFile(text, flip) {
       else if (credit) amount = Math.abs(credit);
     }
     if (!date || amount == null || amount === 0) continue;
-    const merchant = String(r[col.merchant] || 'Unknown').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Unknown';
+    // Ledger's own export writes a name a spreadsheet would run (=, +, -, @) with a leading apostrophe (server/csv.js);
+    // reading that file back takes it off again, so a round trip keeps the shop's name.
+    const merchant = String(r[col.merchant] || 'Unknown').replace(/^'(?=[=+\-@])/, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Unknown';
     out.push({ date, merchant, amount, type: col.type >= 0 ? String(r[col.type] || '').toLowerCase() : '', pending: PENDING.test(merchant) });
   }
   if (!out.length) throw new Error("Couldn't read any transactions from that file.");
@@ -146,6 +148,8 @@ if (!db.prepare('PRAGMA table_info(file_rows)').all().some((c) => c.name === 'tx
 export function importFile(text, flip, accountId) {
   const account = db.prepare('SELECT id, type, manual FROM accounts WHERE id = ?').get(Number(accountId));
   if (!account) throw new Error('Choose an account to import into.');
+  // A home, a vehicle or a policy is a value typed by hand, never somewhere a bank's rows belong.
+  if (account.type === 'property' || account.type === 'insurance') throw new Error("A file can't be imported into that. Choose the account it came from.");
   const { rows } = readFile(text, flip);
   const categorize = makeCategorizer();
   const claimRule = db.prepare('SELECT pct, kind, gig_id FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1');
@@ -178,11 +182,16 @@ export function importFile(text, flip, accountId) {
   db.exec('BEGIN');
   try {
     removeSampleData();
+    // The first real data clears the sample household, and the account chosen may have been one of its own.
+    if (!db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(account.id)) throw new Error('Choose an account to import into.');
+    // Rows of this file for the same amount within a few days of a date (the row asking included): a typed purchase
+    // matched by its amount alone is only taken when that is one (server/waiting.js).
+    const alike = (list, date, amount, dateOf = (x) => x.date) => list.filter((x) => Math.abs(x.amount - amount) < 0.005 && Math.abs(Date.parse(dateOf(x)) - Date.parse(date)) <= 3 * 86400000).length;
     // Pending charges: one you've already entered is left alone; the rest are added as waiting.
     const used = new Set();
     for (const t of pending) {
       const { name, date } = pendingDetails(t.merchant, t.date);
-      const mine = findWaiting(account.id, date, t.amount, name, used);
+      const mine = findWaiting(account.id, date, t.amount, name, used, null, { batch: () => alike(pending, date, t.amount, (x) => pendingDetails(x.merchant, x.date).date) });
       if (mine) { used.add(mine.id); pendingKnown++; continue; }
       const loan = t.amount < 0 ? loanFor(name, t.amount) : null;
       const shown = loan ? paymentName(loan) : friendlyName(name, t.amount) || name;
@@ -198,7 +207,7 @@ export function importFile(text, flip, accountId) {
       const here = exists.get(id);
       if (here) { if (here.date === t.date) matched[sameDay] = (matched[sameDay] || 0) + 1; skipped++; continue; }
       // A purchase you typed in ahead of the statement: this row takes over your entry.
-      const mine = findWaiting(account.id, t.date, t.amount, t.merchant);
+      const mine = findWaiting(account.id, t.date, t.amount, t.merchant, new Set(), null, { self: id, batch: () => alike(posted, t.date, t.amount) });
       if (mine) { settle(mine.id, id, t.date, t.amount, t.merchant); matched[sameDay] = (matched[sameDay] || 0) + 1; added++; continue; }
       if ((matched[sameDay] || 0) < synced.get(account.id, t.date, t.amount).n) { matched[sameDay] = (matched[sameDay] || 0) + 1; skipped++; continue; }
       const claim = t.amount < 0 ? claimRule.get(t.merchant) : null;

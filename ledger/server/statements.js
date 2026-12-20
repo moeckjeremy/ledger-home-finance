@@ -11,11 +11,12 @@
 // The file is sent to Claude to be read and is not kept. Same key and model as the other readers; each call
 // is logged under "Statements read". The tool is not forced with tool_choice (see server/logofinder.js).
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso } from './db.js';
+import { db, iso, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage } from './ai.js';
+import { noteUsage, aiSource, limitMessage, claude } from './ai.js';
 import { importFile } from './importer.js';
 import './debtgraph.js';
+import { say, sayError } from './i18n.js';
 
 const money = (description) => ({ type: 'number', description: `${description}. Dollars, always positive. Use -1 if the statement doesn't show it.` });
 const TOOL = {
@@ -64,7 +65,8 @@ const TOOL = {
 const SYSTEM = `You read one account statement (a PDF, photo or screenshot: a credit card, loan, mortgage or bank statement) and record what is printed on it. Record only what is printed; never work a figure out or guess one: use -1 or an empty string when it isn't shown. The standard rate is the ongoing APR for purchases on a card, or the loan's rate. If a promotional or introductory rate currently applies to the balance (for example a 0% balance transfer), record it separately with the day it ends, and still record the standard rate. Do not record or repeat full account numbers, Social Security numbers or addresses: at most the last four digits of the account.`;
 
 async function readStatement(mediaType, data) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 180_000, maxRetries: 1 });
+  const same = ledgerMark();
+  const client = claude(same, { apiKey: apiKey(), timeout: 180_000, maxRetries: 1 });
   const source = aiSource();
   const file = mediaType === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: mediaType, data } }
@@ -76,6 +78,7 @@ async function readStatement(mediaType, data) {
       messages: [{ role: 'user', content: [file, { type: 'text', text: `Today is ${iso(new Date())}. Record this statement.` }] }],
     });
   } catch (e) { throw readableError(e); }
+  stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
   noteUsage('statements', response, source, 'a statement you uploaded');
   if (response.stop_reason === 'refusal') throw new Error('Claude declined to read that file.');
   const call = response.content.find((b) => b.type === 'tool_use' && b.name === TOOL.name);
@@ -118,9 +121,9 @@ export function installStatements(app) {
         unsure: String(r.unsure || '').slice(0, 300),
       };
       res.json({ ...clean, account_id: matchAccount(clean, accounts), accounts });
-    } catch (e) { res.status(502).json({ error: e.message }); }
+    } catch (e) { if (!replacedAnswer(res, e)) res.status(502).json({ error: sayError(req, e) }); }
   });
-  app.get('/api/statements/accounts', (_req, res) => res.json({ accounts: accountsList(), canRead: !!apiKey(), why: apiKey() ? '' : (limitMessage() || 'Reading statements needs the AI features switched on in Settings.') }));
+  app.get('/api/statements/accounts', (req, res) => res.json({ accounts: accountsList(), canRead: !!apiKey(), why: apiKey() ? '' : say(req, limitMessage() || 'Reading statements needs the AI features switched on in Settings.') }));
 
   // Saves what was checked. Each statement names its account and says which of its three parts to keep.
   app.post('/api/statements/apply', (req, res) => {
@@ -132,7 +135,7 @@ export function installStatements(app) {
     const point = db.prepare('INSERT INTO debt_history (account_id, date, extra, principal, interest, balance) VALUES (?,?,0,?,?,?) ON CONFLICT(account_id, date, extra) DO UPDATE SET principal = excluded.principal, interest = excluded.interest, balance = excluded.balance');
     for (const it of items) {
       const acc = db.prepare('SELECT id, name, type FROM accounts WHERE id = ?').get(Number(it?.account_id));
-      if (!acc) { out.problems.push('A statement had no account chosen and was left out.'); continue; }
+      if (!acc) { out.problems.push(say(req, 'A statement had no account chosen and was left out.')); continue; }
       const debt = DEBTS.includes(acc.type), end = isDate(it.period_end) ? it.period_end : '';
       if (it.keep?.history && debt && end && num(it.new_balance) != null) {
         const interest = num(it.interest) ?? 0, paid = num(it.payments) ?? 0;
@@ -145,7 +148,7 @@ export function installStatements(app) {
       if (it.keep?.transactions && tx.length) {
         const cell = (v) => `"${String(v).replace(/"/g, '""')}"`;
         const csv = ['Date,Description,Amount', ...tx.map((t) => [t.date, cell(String(t.description || 'Unknown').slice(0, 120)), (t.direction === 'in' ? 1 : -1) * Math.round(t.amount * 100) / 100].join(','))].join('\n');
-        try { const r = importFile(csv, false, acc.id); out.added += r.added || 0; out.skipped += r.skipped || 0; } catch (e) { out.problems.push(`${acc.name}: ${e.message}`); }
+        try { const r = importFile(csv, false, acc.id); out.added += r.added || 0; out.skipped += r.skipped || 0; } catch (e) { out.problems.push(`${acc.name}: ${sayError(req, e)}`); }
       }
     }
     for (const [id, it] of newest) {

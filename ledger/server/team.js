@@ -12,13 +12,15 @@
 // The browser shows the matching logos straight from ESPN's (or TheSportsDB's) picture site, and the server
 // fetches the one chosen from there. The app ships with no team's logo or colors: these marks belong to
 // their teams, and Ledger only fetches the one a person picks, for their own screen.
+import { ledgerMark, stillSame, replacedAnswer } from './db.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage } from './ai.js';
+import { noteUsage, aiSource, limitMessage, claude } from './ai.js';
 import { guardedGet, webAddress } from './safefetch.js';
+import { sayError } from './i18n.js';
 
 const CLIENT = 'Ledger-home-finance/1 (self-hosted personal finance app; team look)';
 const LEAGUES = [
@@ -121,8 +123,8 @@ export function installTeam(app) {
       // Many sites answer only at "www." and refuse the bare name: try that once before giving up.
       // It goes through the same guarded fetch, so the same address rules apply.
       const again = !/^www\./i.test(url.hostname) ? webAddress(`${url.protocol}//www.${url.host}${url.pathname}${url.search}`) : null;
-      if (!again) return res.status(502).json({ error: e.message });
-      try { page = await guardedGet(again, { most: 4_000_000, accept: 'text/html,*/*' }); } catch { return res.status(502).json({ error: e.message }); }
+      if (!again) return res.status(502).json({ error: sayError(req, e) });
+      try { page = await guardedGet(again, { most: 4_000_000, accept: 'text/html,*/*' }); } catch { return res.status(502).json({ error: sayError(req, e) }); }
     }
     // Some sites answer the bare name with a placeholder ("Coming Soon", a parked page) and keep the real
     // site at "www.": when the page looks like one, the www address is tried, and used if it has more to it.
@@ -181,14 +183,16 @@ export function installTeam(app) {
     const m = /^data:(image\/png);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
     if (!m || m[2].length > 2_000_000) return res.status(400).json({ error: "That logo can't be read. Type the name instead." });
     const source = aiSource();
+    const same = ledgerMark();
     let response;
     try {
-      response = await new Anthropic({ apiKey: apiKey(), timeout: 60_000, maxRetries: 1 }).messages.create({
+      response = await claude(same, { apiKey: apiKey(), timeout: 60_000, maxRetries: 1 }).messages.create({
         model: model('team'), max_tokens: 60,
         system: 'You are shown a sports team or school logo. Reply with only the team or school name written in it, in ordinary capitalization (for example "Southside Soccer"). If it shows a single letter or no words, reply with the one word NONE. No other words.',
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: 'What name is written in this logo?' }] }],
       });
-    } catch (e) { return res.status(502).json({ error: readableError(e).message }); }
+    } catch (e) { if (replacedAnswer(res, e)) return; return res.status(502).json({ error: sayError(req, readableError(e)) }); }
+    stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
     noteUsage('team', response, source, "a team logo you uploaded, to read the name on it");
     const said = String(response.content.find((b) => b.type === 'text')?.text || '').trim().replace(/^["']|["'.]$/g, '').slice(0, 60);
     res.json({ name: /^none$/i.test(said) || said.length < 2 ? '' : said });

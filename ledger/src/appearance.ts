@@ -5,6 +5,7 @@
 
 import { photoTone, readPhotoMeta, showPhoto } from './photo';
 import { readTeam, showTeam, teamTone } from './team';
+import { t } from './i18n';
 
 export type Look = {
   /** A backdrop id: 'auto' (holidays only), 'auto-seasons', 'none' (the plain look, shown as Onyx or Ivory), a holiday or season, a colorway, 'custom', or 'photo' (a picture of your own, kept on this device: src/photo.ts). */
@@ -22,7 +23,7 @@ export type Look = {
 };
 
 /** The holidays this household has checked (the server's answer, kept for the next start). */
-export const HOLIDAY_NAMES: [string, string][] = [['newyear', "New Year's"], ['lunar', 'Lunar New Year'], ['valentines', "Valentine's Day"], ['stpatricks', "St. Patrick's Day"], ['eid', 'Eid al-Fitr'], ['easter', 'Easter'], ['july4', 'Fourth of July'], ['halloween', 'Halloween'], ['muertos', 'Día de los Muertos'], ['diwali', 'Diwali'], ['thanksgiving', 'Thanksgiving'], ['hanukkah', 'Hanukkah'], ['christmas', 'Christmas'], ['kwanzaa', 'Kwanzaa']];
+export const HOLIDAY_NAMES: [string, string][] = [['newyear', t("New Year's")], ['lunar', t('Lunar New Year')], ['valentines', t("Valentine's Day")], ['stpatricks', t("St. Patrick's Day")], ['eid', t('Eid al-Fitr')], ['easter', t('Easter')], ['july4', t('Fourth of July')], ['halloween', t('Halloween')], ['muertos', t('Día de los Muertos')], ['diwali', t('Diwali')], ['thanksgiving', t('Thanksgiving')], ['hanukkah', t('Hanukkah')], ['christmas', t('Christmas')], ['kwanzaa', t('Kwanzaa')]];
 // The eight Ledger began with: what a device assumes before the server has answered. The six added on 2026-12-01 are never assumed.
 const FIRST_HOLIDAYS = 'newyear valentines stpatricks easter july4 halloween thanksgiving christmas';
 export function holidays(): string {
@@ -38,27 +39,27 @@ export const STANDARD_LOOK: Look = { ...DEFAULT_LOOK, backdrop: 'none' };
 
 /** The still colorways in public/seasonal-backdrop.js, with the colors shown on their buttons. Keep the ids in step with that file. */
 export const COLORWAYS: { id: string; label: string; light: string[]; dark: string[] }[] = [
-  { id: 'midnight', label: 'Midnight', light: ['#eef2fb', '#c2cfee'], dark: ['#0f1730', '#3a5fd0'] },
-  { id: 'aurora', label: 'Aurora', light: ['#d3f0e8', '#dcd9f5'], dark: ['#0d2a2a', '#7a5fe0'] },
-  { id: 'sunset', label: 'Sunset', light: ['#ffd9c2', '#f4c6dc'], dark: ['#3a1730', '#f0784a'] },
-  { id: 'ocean', label: 'Ocean', light: ['#cfeaf6', '#bfdcf0'], dark: ['#0a2a44', '#2fa4d8'] },
-  { id: 'forest', label: 'Forest', light: ['#d6ecd8', '#c9dcc0'], dark: ['#12281a', '#3fa66b'] },
-  { id: 'rose', label: 'Rose', light: ['#f8d8e2', '#ecd0ea'], dark: ['#34162a', '#d8628a'] },
-  { id: 'lavender', label: 'Lavender', light: ['#e2dbf8', '#d3dcf5'], dark: ['#1e1a3c', '#8f7ae8'] },
-  { id: 'sand', label: 'Sand', light: ['#efe2cc', '#e2ceb0'], dark: ['#2a2016', '#c08a4a'] },
-  { id: 'slate', label: 'Slate', light: ['#e1e6ec', '#cfd6df'], dark: ['#181c24', '#6f8fb8'] },
-  { id: 'ember', label: 'Ember', light: ['#f6d6c8', '#eec0a8'], dark: ['#34120c', '#e05a3a'] },
+  { id: 'midnight', label: t('Midnight'), light: ['#eef2fb', '#c2cfee'], dark: ['#0f1730', '#3a5fd0'] },
+  { id: 'aurora', label: t('Aurora'), light: ['#d3f0e8', '#dcd9f5'], dark: ['#0d2a2a', '#7a5fe0'] },
+  { id: 'sunset', label: t('Sunset'), light: ['#ffd9c2', '#f4c6dc'], dark: ['#3a1730', '#f0784a'] },
+  { id: 'ocean', label: t('Ocean'), light: ['#cfeaf6', '#bfdcf0'], dark: ['#0a2a44', '#2fa4d8'] },
+  { id: 'forest', label: t('Forest'), light: ['#d6ecd8', '#c9dcc0'], dark: ['#12281a', '#3fa66b'] },
+  { id: 'rose', label: t('Rose'), light: ['#f8d8e2', '#ecd0ea'], dark: ['#34162a', '#d8628a'] },
+  { id: 'lavender', label: t('Lavender'), light: ['#e2dbf8', '#d3dcf5'], dark: ['#1e1a3c', '#8f7ae8'] },
+  { id: 'sand', label: t('Sand'), light: ['#efe2cc', '#e2ceb0'], dark: ['#2a2016', '#c08a4a'] },
+  { id: 'slate', label: t('Slate'), light: ['#e1e6ec', '#cfd6df'], dark: ['#181c24', '#6f8fb8'] },
+  { id: 'ember', label: t('Ember'), light: ['#f6d6c8', '#eec0a8'], dark: ['#34120c', '#e05a3a'] },
   // Claude's own dark theme: a night-blue page with copper for the accent.
-  { id: 'copper', label: 'Copper', light: ['#ece3da', '#dcc9b8'], dark: ['#131a25', '#d98a5b'] },
+  { id: 'copper', label: t('Copper'), light: ['#ece3da', '#dcc9b8'], dark: ['#131a25', '#d98a5b'] },
 ];
 
 export const FONTS: { id: string; label: string; stack: string }[] = [
-  { id: 'system', label: 'Standard', stack: '' },
-  { id: 'rounded', label: 'Rounded', stack: "ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', system-ui, sans-serif" },
-  { id: 'humanist', label: 'Avenir', stack: "'Avenir Next', Avenir, 'Segoe UI', 'Gill Sans', system-ui, sans-serif" },
-  { id: 'serif', label: 'Serif', stack: "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif" },
-  { id: 'classic', label: 'Classic (Georgia)', stack: "Georgia, 'Times New Roman', serif" },
-  { id: 'mono', label: 'Typewriter', stack: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace" },
+  { id: 'system', label: t('Standard'), stack: '' },
+  { id: 'rounded', label: t('Rounded'), stack: "ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', system-ui, sans-serif" },
+  { id: 'humanist', label: t('Avenir'), stack: "'Avenir Next', Avenir, 'Segoe UI', 'Gill Sans', system-ui, sans-serif" },
+  { id: 'serif', label: t('Serif'), stack: "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif" },
+  { id: 'classic', label: t('Classic (Georgia)'), stack: "Georgia, 'Times New Roman', serif" },
+  { id: 'mono', label: t('Typewriter'), stack: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace" },
 ];
 
 /** Colors offered as quick choices for the accent and the text. */
@@ -97,7 +98,7 @@ export const customIsDark = (colors: string[]) => colors.reduce((a, c) => a + lu
 // screen: standard up to a laptop-sized window, larger on a big desktop monitor, where the standard
 // size reads small from a normal sitting distance (seen comparing two copies side by side on a
 // 27-inch desktop screen). It is applied as the CSS variable --zoom, which `.shell` and the sign-in card use.
-export const SIZES: [id: string, label: string][] = [['auto', 'Automatic (suits this screen)'], ['1', 'Standard'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']];
+export const SIZES: [id: string, label: string][] = [['auto', t('Automatic (suits this screen)')], ['1', t('Standard')], ['1.15', t('Large')], ['1.3', t('Larger')], ['1.5', t('Largest')]];
 export function readSize(): string {
   try { const v = localStorage.getItem('ledger-size') || 'auto'; return SIZES.some(([id]) => id === v) ? v : 'auto'; } catch { return 'auto'; }
 }

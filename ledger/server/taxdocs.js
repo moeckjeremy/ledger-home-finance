@@ -13,7 +13,9 @@
 //     (pdf-lib copies its pages). One that can't be opened, a password-protected one for instance, is
 //     listed as left out, so nobody assumes it is in there.
 import { PDFDocument } from 'pdf-lib';
+import { serveKept, DOCUMENTS } from './filetypes.js';
 import { db, getSetting, setSetting } from './db.js';
+import { say } from './i18n.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS tax_docs (id INTEGER PRIMARY KEY, year INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL)');
 
@@ -58,7 +60,7 @@ export function installTaxDocs(app, { year }) {
     if (!m) return res.status(400).json({ error: "That file isn't one Ledger can keep. Use a PDF, or a photo or screenshot." });
     const data = Buffer.from(m[2], 'base64');
     if (data.length > MAX_BYTES) return res.status(400).json({ error: 'That file is too large (over about 5 MB). A photo of each page, or a smaller PDF, will work.' });
-    if (db.prepare('SELECT COUNT(*) n FROM tax_docs WHERE year = ?').get(year()).n >= MAX_DOCS) return res.status(400).json({ error: `That's ${MAX_DOCS} documents already. Remove one you no longer need first.` });
+    if (db.prepare('SELECT COUNT(*) n FROM tax_docs WHERE year = ?').get(year()).n >= MAX_DOCS) return res.status(400).json({ error: say(req, "That's {n} documents already. Remove one you no longer need first.", { n: MAX_DOCS }) });
     const name = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Document';
     db.prepare('INSERT INTO tax_docs (year, name, type, data, size, at) VALUES (?,?,?,?,?,?)').run(year(), name, m[1], data, data.length, Date.now());
     res.json({ on: true, list: docList(year()) });
@@ -68,9 +70,9 @@ export function installTaxDocs(app, { year }) {
     if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Ledger has nothing at that address.' });
     const d = docsOn() && db.prepare('SELECT name, type, data FROM tax_docs WHERE id = ?').get(Number(req.params.id));
     if (!d) return res.status(404).json({ error: 'That document is no longer kept.' });
-    res.setHeader('Content-Type', d.type);
+    const shown = serveKept(res, d.type, DOCUMENTS);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Disposition', `inline; filename="${d.name.replace(/[^\w .-]/g, '_')}${d.type === 'application/pdf' ? '.pdf' : d.type === 'image/png' ? '.png' : '.jpg'}"`);
+    if (shown) res.setHeader('Content-Disposition', `inline; filename="${d.name.replace(/[^\w .-]/g, '_')}${d.type === 'application/pdf' ? '.pdf' : d.type === 'image/png' ? '.png' : '.jpg'}"`);
     res.send(Buffer.from(d.data));
   });
   app.delete('/api/tax/docs/:id', (req, res) => {

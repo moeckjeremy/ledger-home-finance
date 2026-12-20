@@ -1,8 +1,11 @@
+import { t, plural, locale, deviceLocale } from './i18n';
+import { LangTold } from './LangTold';
+import { heldDialog, heldDetail } from './heldGone';
 import { createPortal } from 'react-dom';
 import { NeedsBox, useLowWatch } from './NeedsBox';
 import { WeekTip } from './WeekTip';
 import { HeldAmount } from './HeldAmount';
-import { NotifyOffer, inPhoneApp, tellApp, appSignIn, justTyped, deviceWord } from './PhoneApp';
+import { NotifyOffer, inPhoneApp, tellApp, appSignIn, justTyped, deviceWord, thisDevice } from './PhoneApp';
 import { setPage as goPage } from './base';
 import { PayAsk } from './PayAsk';
 import { TeamMark, TeamName, useTeam } from './TeamLook';
@@ -12,7 +15,7 @@ import { MilesForm } from './GigMiles';
 import { useCallback, useEffect, useRef, useState, useId } from 'react';
 import { flushSync } from 'react-dom';
 import { useTaxes, setTaxes, setCurrency, setBudgetDay, setDashBase, setAddAccount, periodLong, periodShort } from './lib';
-import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession, useAi, useGig } from './lib';
+import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, busyFor, midSession, useAi, useGig, cents } from './lib';
 import { HolidayGreeting } from './Greeting';
 import { applyLook, holidays, setHolidays } from './appearance';
 import { IconDialog, LogoDialog, UndoToast, reducedMotion, AskHost, Empty, openIn, Tuck, useTap, sure, offerUndo, usePhone } from './ui';
@@ -37,19 +40,21 @@ import { UpdateNotice } from './UpdateNotice';
 import { GO, jump, goTo, spot } from './go';
 import { GuideHost } from './GuideLink';
 import { SearchAll, SearchButton } from './SearchAll';
+import { readKeys, countLine, withoutKeys, allRows } from './listShown';
+
 
 const PAGES = [
-  { id: 'dashboard', label: 'Dashboard', short: 'Dashboard', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
-  { id: 'transactions', label: 'Transactions', short: 'Transactions', icon: 'M4 6h16M4 12h16M4 18h10' },
-  { id: 'budgets', label: 'Budgets', short: 'Budgets', icon: 'M12 3v9l7 4M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z' },
-  { id: 'recurring', label: 'Recurring', short: 'Recurring', icon: 'M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 1 0 1 6' },
-  { id: 'debt', label: 'Debt', short: 'Debt', icon: 'M4 18l6-6 4 4 6-8M20 8v5M20 8h-5' },
-  { id: 'accounts', label: 'Accounts', short: 'Accounts', icon: 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18' },
-  { id: 'reports', label: 'Reports', short: 'Reports', icon: 'M5 20V10M12 20V4M19 20v-7' },
-  { id: 'taxes', label: 'Taxes', short: 'Taxes', icon: 'M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6' },
-  { id: 'connections', label: 'Settings', short: 'Settings', icon: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM19.4 13.5a7.6 7.6 0 0 0 0-3l1.9-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14.1 2.7h-4.2l-.4 2.4a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-1.9 3.3 1.9 1.5a7.6 7.6 0 0 0 0 3l-1.9 1.5 1.9 3.3 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.4h4.2l.4-2.4a7.5 7.5 0 0 0 2.6-1.5l2.3.9 1.9-3.3Z' },
-  { id: 'about', label: 'About', short: 'About', icon: '' },
-  { id: 'cfo', label: 'Ask your CFO', short: 'CFO', icon: '' },
+  { id: 'dashboard', label: t('Dashboard'), short: t('Dashboard'), icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
+  { id: 'transactions', label: t('Transactions'), short: t('Transactions'), icon: 'M4 6h16M4 12h16M4 18h10' },
+  { id: 'budgets', label: t('Budgets'), short: t('Budgets'), icon: 'M12 3v9l7 4M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z' },
+  { id: 'recurring', label: t('Recurring'), short: t('Recurring'), icon: 'M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 1 0 1 6' },
+  { id: 'debt', label: t('Debt'), short: t('Debt'), icon: 'M4 18l6-6 4 4 6-8M20 8v5M20 8h-5' },
+  { id: 'accounts', label: t('Accounts'), short: t('Accounts'), icon: 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18' },
+  { id: 'reports', label: t('Reports'), short: t('Reports'), icon: 'M5 20V10M12 20V4M19 20v-7' },
+  { id: 'taxes', label: t('Taxes'), short: t('Taxes'), icon: 'M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6' },
+  { id: 'connections', label: t('Settings'), short: t('Settings'), icon: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM19.4 13.5a7.6 7.6 0 0 0 0-3l1.9-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14.1 2.7h-4.2l-.4 2.4a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-1.9 3.3 1.9 1.5a7.6 7.6 0 0 0 0 3l-1.9 1.5 1.9 3.3 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.4h4.2l.4-2.4a7.5 7.5 0 0 0 2.6-1.5l2.3.9 1.9-3.3Z' },
+  { id: 'about', label: t('About'), short: t('About'), icon: '' },
+  { id: 'cfo', label: t('Ask your CFO'), short: t('CFO'), icon: '' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
@@ -123,9 +128,9 @@ function TaxesOff() {
   return (
     <div className="stack">
       <section className="card">
-        <div className="card-head"><h2>The tax section is switched off</h2></div>
-        <p className="sub first">Ledger's tax estimate covers United States federal and state income tax only, and this household has switched it off. Everything else in Ledger works as usual.</p>
-        <div className="add-actions"><button onClick={() => setTaxes(true)}>Switch the tax section on</button></div>
+        <div className="card-head"><h2>{t('The tax section is switched off')}</h2></div>
+        <p className="sub first">{t("Ledger's tax estimate covers United States federal and state income tax only, and this household has switched it off. Everything else in Ledger works as usual.")}</p>
+        <div className="add-actions"><button onClick={() => setTaxes(true)}>{t('Switch the tax section on')}</button></div>
       </section>
     </div>
   );
@@ -162,24 +167,24 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
       {open && <div className="pmenu-shade" onClick={() => setOpen(false)} />}
       {open && <span className="pmenu-search-wrap" onClick={() => setOpen(false)}><SearchButton label /></span>}
       {open && (
-        <nav className="pmenu-sheet" aria-label="Pages">
+        <nav className="pmenu-sheet" aria-label={t('Pages')}>
           {/* In a Team Theme the logo lies large and faint in the dial's glass, behind the seal and the pages. */}
           {team && <i className={`pmenu-team ${team.shape}`} aria-hidden="true" style={{ '--logo': `url("${teamArt()}")` } as React.CSSProperties} />}
           {/* Ask your CFO in the middle, with the pages, Settings and About in a ring around it. */}
-          {[...tabs.map((p) => ({ id: p.id, name: p.short })), { id: 'connections' as PageId, name: 'Settings' }, { id: 'about' as PageId, name: 'About' }].map((p, i, all) => (
+          {[...tabs.map((p) => ({ id: p.id, name: p.short })), { id: 'connections' as PageId, name: t('Settings') }, { id: 'about' as PageId, name: t('About') }].map((p, i, all) => (
             <a key={p.id} href={p.id === 'about' ? aboutLink(unseen) : `#${p.id}`} className={page === p.id ? 'on' : ''} aria-current={page === p.id ? 'page' : undefined} style={{ '--a': `${(360 / all.length) * i}deg`, '--n': i } as React.CSSProperties} onClick={() => setOpen(false)}>
               <NavIcon id={p.id} /><span>{p.name}</span>
-              {p.id === 'about' && unseen > 0 && <i className="news-dot" role="img" aria-label="Something new" />}
-              {p.id === 'connections' && needs > 0 && <i className="news-dot needs-dot" role="img" aria-label="Something needs fixing" />}
+              {p.id === 'about' && unseen > 0 && <i className="news-dot" role="img" aria-label={t('Something new')} />}
+              {p.id === 'connections' && needs > 0 && <i className="news-dot needs-dot" role="img" aria-label={t('Something needs fixing')} />}
             </a>
           ))}
-          <a href="#cfo" className="pmenu-mid" aria-label={`Ask your CFO, your ${cfoWho} Financial Officer`} onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your</span><CfoSeal size={92} /></a>
+          <a href="#cfo" className="pmenu-mid" aria-label={cfoWho === 'Claude' ? t('Ask your CFO, your Claude Financial Officer') : t('Ask your CFO, your Chief Financial Officer')} onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">{t('Ask your')}</span><CfoSeal size={92} /></a>
         </nav>
       )}
-      <button className={`pmenu-btn ${open ? 'open' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close the menu' : `Menu. You are on ${here?.short || page}`}>
+      <button className={`pmenu-btn ${open ? 'open' : ''}`} {...press} aria-expanded={open} aria-label={open ? t('Close the menu') : t('Menu. You are on {page}', { page: here?.short || page })}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
-        <span>{open ? 'Close' : 'Menu'}</span>
-        {!open && needs > 0 && <i className="needs-dot on-pill" role="img" aria-label="Something needs fixing" />}
+        <span>{open ? t('Close') : t('Menu')}</span>
+        {!open && needs > 0 && <i className="needs-dot on-pill" role="img" aria-label={t('Something needs fixing')} />}
       </button>
     </div>
   );
@@ -285,24 +290,24 @@ function AddButton({ onTransactions }: { onTransactions: boolean }) {
         const st = document.querySelector('.statement-reader');
         if (st && st.getAttribute('data-can-read') !== '1') return null;
         // Drawn under <body> so it sits above an open pop-up (the statement window is one).
-        return createPortal(<div className={`drop-hint${st ? ' over-stmt' : ''}`} aria-hidden="true"><span>{st ? 'Drop your statements here' : "Drop a receipt's picture to read it"}</span></div>, document.body);
+        return createPortal(<div className={`drop-hint${st ? ' over-stmt' : ''}`} aria-hidden="true"><span>{st ? t('Drop your statements here') : t("Drop a receipt's picture to read it")}</span></div>, document.body);
       })()}
       {/* Always in the page (so the picture has somewhere to arrive even if the menu has closed), and invisible rather than removed, which a phone needs before it will open the camera for it. */}
       <input ref={camera} id="ledger-camera" className="camera-box" type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={snapped} />
       {open && (
         <div className="fab-menu">
           {/* A real label around the file box: the phone opens the camera from the tap itself, with no script in between (a scripted click on a hidden box didn't open it on an iPhone). */}
-          {touch && <label className="fab-photo" htmlFor="ledger-camera" onClick={photo}>Read a receipt</label>}
-          <a href="#transactions/scan" onClick={go('scan')}>Upload a receipt</a>
-          <a href="#transactions/add" onClick={go('add')}>Add a purchase</a>
-          <a href="#transactions/deposit" onClick={go('deposit')}>Add a deposit</a>
-          <a href="#transactions/transfer" onClick={go('transfer')}>Record a transfer</a>
-          {gig.on && <a href="#taxes" onClick={(e) => { e.preventDefault(); setOpen(false); setMiles(true); }}>Log miles</a>}
+          {touch && <label className="fab-photo" htmlFor="ledger-camera" onClick={photo}>{t('Read a receipt')}</label>}
+          <a href="#transactions/scan" onClick={go('scan')}>{t('Upload a receipt')}</a>
+          <a href="#transactions/add" onClick={go('add')}>{t('Add a purchase')}</a>
+          <a href="#transactions/deposit" onClick={go('deposit')}>{t('Add a deposit')}</a>
+          <a href="#transactions/transfer" onClick={go('transfer')}>{t('Record a transfer')}</a>
+          {gig.on && <a href="#taxes" onClick={(e) => { e.preventDefault(); setOpen(false); setMiles(true); }}>{t('Log miles')}</a>}
         </div>
       )}
       {miles && <MilesForm onClose={() => setMiles(false)} />}
       {/* In a team's look the phone's + is the team's logo, with a small + on it. A computer keeps the plain +. */}
-      <button className={`fab ${open ? 'open' : ''} ${team ? 'team' : ''}`} {...press} aria-expanded={open} aria-label={open ? 'Close' : 'Add a transaction'}>
+      <button className={`fab ${open ? 'open' : ''} ${team ? 'team' : ''}`} {...press} aria-expanded={open} aria-label={open ? t('Close') : t('Add a transaction')}>
         {team && <img className="fab-team" src={teamLogo()} alt="" />}
         <span>+</span>
       </button>
@@ -325,7 +330,7 @@ function Mark() {
 }
 
 /**
- * The logo, from the designer's final drawing, in its own units: two bars rise, the third is the
+ * The logo, from the final drawing, in its own units: two bars rise, the third is the
  * upright of a capital L, and the L's foot runs along the bottom as the line the rest of the word sits on,
  * broken where the g's tail passes below it. `play` runs the build-up once (a bar, a taller bar, the L, then
  * the foot growing as e-d-g-e-r are written one at a time); `loop` repeats it every thirty seconds. Each
@@ -366,7 +371,7 @@ function NoticeStack({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div ref={box} className={`notice-stack ${all ? 'all' : ''}`}>{children}</div>
-      {count > 1 && <p className="notice-more"><button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show only the first' : `${count - 1} more ${count - 1 === 1 ? 'notice' : 'notices'}`}</button></p>}
+      {count > 1 && <p className="notice-more"><button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('Show only the first') : plural(count - 1, '{n} more notice', '{n} more notices')}</button></p>}
     </>
   );
 }
@@ -384,9 +389,9 @@ function Welcome({ onDone }: { onDone: () => void }) {
     return () => { clearTimeout(out); clearTimeout(done); };
   }, [onDone]);
   return (
-    <div className={`welcome ${leaving ? 'leaving' : ''}`} onClick={onDone} role="status" aria-label="Signed in">
+    <div className={`welcome ${leaving ? 'leaving' : ''}`} onClick={onDone} role="status" aria-label={t('Signed in')}>
       <Logo play />
-      {ai?.ready && !ai.plain && <div className="welcome-by">Powered by Claude</div>}
+      {ai?.ready && !ai.plain && <div className="welcome-by">{t('Powered by Claude')}</div>}
     </div>
   );
 }
@@ -487,7 +492,7 @@ function Gate() {
           <div className="signin-brand"><Logo /></div>
           {auth.access?.email ? <FirstSignIn email={auth.access.email} onDone={reloadAuth} /> : (
             <>
-              <p className="sub first">Welcome. This is your household's Ledger. Enter the setup code you were given and choose a password. You'll use the password to sign in from now on.</p>
+              <p className="sub first">{t("Welcome. This is your household's Ledger. Enter the setup code you were given and choose a password. You'll use the password to sign in from now on.")}</p>
               <PasswordForm mode="setup" withCode onDone={reloadAuth} />
             </>
           )}
@@ -506,7 +511,7 @@ function Gate() {
     return (
       <div className="signin"><div className="card">
         <div className="signin-brand"><Logo /></div>
-        <p className="sub first">This copy of Ledger opens from its web address, after you sign in there with Google or a code sent to your email. Use the link from your welcome email.</p>
+        <p className="sub first">{t('This copy of Ledger opens from its web address, after you sign in there with Google or a code sent to your email. Use the link from your welcome email.')}</p>
         {auth.canReset && <ForgotPassword first canEmail={auth.canEmailReset} onDone={() => { setWelcome(true); reloadAuth(); }} />}
       </div></div>
     );
@@ -516,7 +521,7 @@ function Gate() {
       <div className="signin">
         <div className="card">
           <div className="signin-brand"><Logo /></div>
-          <p className="sub first">{appSignIn()?.kept ? 'Sign in to open your finances.' : 'Enter your password to open your finances.'}</p>
+          <p className="sub first">{appSignIn()?.kept ? t('Sign in to open your finances.') : t('Enter your password to open your finances.')}</p>
           {passkeysPossible() && auth.passkeyOrigins?.includes(location.origin) && (
             <>
               <button
@@ -526,9 +531,9 @@ function Gate() {
                   try { await passkeySignIn(); setWelcome(true); reloadAuth(); } catch (e: any) { setPkErr(e.message); }
                   setPkBusy(false);
                 }}
-              >{pkBusy ? 'Waiting for your device…' : 'Sign in with a passkey'}</button>
+              >{pkBusy ? t('Waiting for your device…') : t('Sign in with a passkey')}</button>
               {pkErr && <p className="error" role="alert">{pkErr}</p>}
-              <div className="or"><span>or use your password</span></div>
+              <div className="or"><span>{t('or use your password')}</span></div>
             </>
           )}
           <PasswordForm mode="login" onDone={() => { setWelcome(true); reloadAuth(); }} />
@@ -561,38 +566,39 @@ function BankAttention({ a, slim }: { a?: BankNeeds | null; slim?: boolean }) {
   if (!a) return null;
   const key = JSON.stringify([a.again, a.stale, !!a.failed]);
   try { const h = JSON.parse(localStorage.getItem('ledger-bank-attention') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
-  const list = (names: string[]) => (names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
-  const days = a.days && a.days > 1 ? `${a.days} days` : 'days';
+  const list = (names: string[]) => (names.length <= 3 ? names.join(', ') : t('{names} and {n} more', { names: names.slice(0, 3).join(', '), n: names.length - 3 }));
+  // The number of days goes into the sentence whole, so each language can say "in 3 days" or "in days" its own way.
+  const noNews = (from: string) => (a.days && a.days > 1 ? t('No new figures from {from} in {n} days', { from, n: a.days }) : t('No new figures from {from} in days', { from }));
   if (slim) {
-    const what = a.again.length ? (a.again.length === 1 ? `${a.again[0]} needs you to sign in again` : `${a.again.length} banks need you to sign in again`)
-      : a.failed ? "The last bank update didn't go through" : `No new figures from ${a.stale.length === 1 ? a.stale[0] : `${a.stale.length} accounts`} in ${days}`;
+    const what = a.again.length ? (a.again.length === 1 ? t('{bank} needs you to sign in again', { bank: a.again[0] }) : t('{n} banks need you to sign in again', { n: a.again.length }))
+      : a.failed ? t("The last bank update didn't go through") : noNews(a.stale.length === 1 ? a.stale[0] : plural(a.stale.length, '{n} account', '{n} accounts'));
     return (
       <div className="bank-slim" role="status" data-go="bank-slim">
         <b>{what}.</b>
-        <span className="muted">Figures here may be out of date.</span>
-        <a href="#dashboard" onClick={jump({ page: 'dashboard', at: '[data-go="bank-notice"]' })}>See what to do</a>
+        <span className="muted">{t('Figures here may be out of date.')}</span>
+        <a href="#dashboard" onClick={jump({ page: 'dashboard', at: '[data-go="bank-notice"]' })}>{t('See what to do')}</a>
       </div>
     );
   }
   return (
     <div className="bank-attention" role="status" data-go="bank-notice">
       <span className="grow">
-        {a.again.length > 0 && <><b>{a.again.length === 1 ? 'A bank needs you to sign in again' : `${a.again.length} banks need you to sign in again`}:</b> {list(a.again)}. Until you do, at SimpleFIN, {a.again.length === 1 ? 'its' : 'their'} figures here stay as they were. </>}
-        {a.failed && <><b>The last bank update didn't go through.</b> Ledger will keep trying. </>}
-        {a.stale.length > 0 && !a.again.length && <><b>No new figures from {list(a.stale)} in {days}.</b> SimpleFIN hasn't sent anything newer, even if its site shows the connection as OK. If nothing arrives by tomorrow, check {a.stale.length === 1 ? 'that bank' : 'those banks'} at SimpleFIN and sign in again if it asks. </>}
+        {a.again.length > 0 && <><b>{a.again.length === 1 ? t('A bank needs you to sign in again') : t('{n} banks need you to sign in again', { n: a.again.length })}:</b> {list(a.again)}. {a.again.length === 1 ? t('Until you do, at SimpleFIN, its figures here stay as they were.') : t('Until you do, at SimpleFIN, their figures here stay as they were.')} </>}
+        {a.failed && <><b>{t("The last bank update didn't go through.")}</b> {t('Ledger will keep trying.')} </>}
+        {a.stale.length > 0 && !a.again.length && <><b>{noNews(list(a.stale))}.</b> {t("SimpleFIN hasn't sent anything newer, even if its site shows the connection as OK.")} {a.stale.length === 1 ? t('If nothing arrives by tomorrow, check that bank at SimpleFIN and sign in again if it asks.') : t('If nothing arrives by tomorrow, check those banks at SimpleFIN and sign in again if it asks.')} </>}
       </span>
-      {(a.again.length > 0 || a.stale.length > 0) && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN</a>}
+      {(a.again.length > 0 || a.stale.length > 0) && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">{t('Open SimpleFIN')}</a>}
       <button className="link" disabled={checking} onClick={async () => {
         // Asks the bank service again now, for someone who has just signed back in over there.
         setChecking(true);
         try { await api('/api/simplefin/sync', { method: 'POST' }); setSaid(''); } catch (e: any) {
           // A real failure shows in the notice itself; today's checks used up is said quietly beneath it.
-          if (/checks with SimpleFIN/.test(e?.message || '')) setSaid(e.message);
+          if (e?.limit) setSaid(e.message);
         }
         setChecking(false); dispatchEvent(new CustomEvent('ledger-refresh'));
-      }}>{checking ? 'Checking…' : 'Check again'}</button>
-      <a href="#connections" onClick={jump(GO.bank)}>Details</a>
-      <button className="link" onClick={() => { try { localStorage.setItem('ledger-bank-attention', JSON.stringify({ key, until: Date.now() + 7 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>Hide for a week</button>
+      }}>{checking ? t('Checking…') : t('Check again')}</button>
+      <a href="#connections" onClick={jump(GO.bank)}>{t('Details')}</a>
+      <button className="link" onClick={() => { try { localStorage.setItem('ledger-bank-attention', JSON.stringify({ key, until: Date.now() + 7 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>{t('Hide for a week')}</button>
       {said && <p className="bank-said" role="status">{said}</p>}
     </div>
   );
@@ -614,16 +620,16 @@ function SignInTip() {
   const [err, setErr] = useState('');
   let due = false, hasKey = false;
   try { due = localStorage.getItem('ledger-signin-tip') === 'due'; hasKey = localStorage.getItem('ledger-passkey-here') === '1'; } catch { /* private window */ }
-  if (note) return <div className="bank-attention news-notice" role="status"><span className="grow">{note}</span><button type="button" className="link" onClick={() => setNote('')}>OK</button></div>;
+  if (note) return <div className="bank-attention news-notice" role="status"><span className="grow">{note}</span><button type="button" className="link" onClick={() => setNote('')}>{t('OK')}</button></div>;
   const put = (v: string) => { try { localStorage.setItem('ledger-signin-tip', v); } catch { /* private window */ } redraw((n) => n + 1); };
   // Inside the apps: keep the password just typed on this device, behind Face ID. It comes before the other offers.
   const app = appSignIn();
   if (app?.can && !app.kept && justTyped()) {
     return (
       <div className="bank-attention news-notice" role="status" data-go="keep-password-offer">
-        <span className="grow"><b>Sign in with {app.method} next time?</b> Your password is kept on this {deviceWord()} only, behind {app.method}, and never sent anywhere.</span>
-        <button type="button" className="primary" onClick={() => { tellApp({ type: 'keep-password', password: justTyped() }); justTyped(''); put('done'); setNote(`Done. Next time, ${app.method} signs you in.`); }}>Use {app.method}</button>
-        <button type="button" className="link" onClick={() => { justTyped(''); redraw((n) => n + 1); }}>Not now</button>
+        <span className="grow"><b>{t('Sign in with {method} next time?', { method: app.method })}</b> {t('Your password is kept on this {device} only, behind {method}, and never sent anywhere.', { device: deviceWord(), method: app.method })}</span>
+        <button type="button" className="primary" onClick={() => { tellApp({ type: 'keep-password', password: justTyped() }); justTyped(''); put('done'); setNote(t('Done. Next time, {method} signs you in.', { method: app.method })); }}>{t('Use {method}', { method: app.method })}</button>
+        <button type="button" className="link" onClick={() => { justTyped(''); redraw((n) => n + 1); }}>{t('Not now')}</button>
       </div>
     );
   }
@@ -634,8 +640,8 @@ function SignInTip() {
   const yes = async () => {
     setBusy(true); setErr('');
     try {
-      if (skip) { await api('/api/auth/access', { method: 'PUT', body: { on: true } }); reload(); setNote("Done. From now on, signing in at this web address is enough, and Ledger won't ask for its own password. You can change that in Settings, Password."); }
-      else { await addPasskey(deviceName()); setNote('Done. Next time, choose "Sign in with a passkey" on the sign-in screen and this device will ask for your face, finger or PIN.'); }
+      if (skip) { await api('/api/auth/access', { method: 'PUT', body: { on: true } }); reload(); setNote(t("Done. From now on, signing in at this web address is enough, and Ledger won't ask for its own password. You can change that in Settings, Password.")); }
+      else { await addPasskey(deviceName()); setNote(t('Done. Next time, choose "Sign in with a passkey" on the sign-in screen and this device will ask for your face, finger or PIN.')); }
       put('done');
     } catch (e: any) { setErr(e.message); }
     setBusy(false);
@@ -644,12 +650,12 @@ function SignInTip() {
     <div className="bank-attention news-notice" role="status">
       <span className="grow">
         {skip
-          ? <><b>Skip the Ledger password next time?</b> You already signed in as {auth.access.email} to reach this page. Ledger can take that as enough and stop asking for its own password too.</>
-          : <><b>Sign in without typing next time?</b> This device can use Face ID, Touch ID or its PIN for Ledger. Your password keeps working as a backup.</>}
+          ? <><b>{t('Skip the Ledger password next time?')}</b> {t('You already signed in as {email} to reach this page. Ledger can take that as enough and stop asking for its own password too.', { email: auth.access.email })}</>
+          : <><b>{t('Sign in without typing next time?')}</b> {t('This device can use Face ID, Touch ID or its PIN for Ledger. Your password keeps working as a backup.')}</>}
         {err && <> <span className="bad">{err}</span></>}
       </span>
-      <button type="button" className="primary" disabled={busy} onClick={yes}>{busy ? 'One moment…' : skip ? 'Yes, skip it' : 'Set it up'}</button>
-      <button type="button" className="link" onClick={() => put('done')}>Not now</button>
+      <button type="button" className="primary" disabled={busy} onClick={yes}>{busy ? t('One moment…') : skip ? t('Yes, skip it') : t('Set it up')}</button>
+      <button type="button" className="link" onClick={() => put('done')}>{t('Not now')}</button>
     </div>
   );
 }
@@ -665,17 +671,17 @@ type StmtDue = { id: number; name: string; expected: string; missing: string[] }
 function StatementReminder({ due }: { due?: StmtDue[] | null }) {
   const [, redraw] = useState(0);
   if (!due || !due.length) return null;
-  // Keyed on which debts, not which months: a new month coming due must not undo "Hide for a month" (the main builder).
+  // Keyed on which debts, not which months: a new month coming due must not undo "Hide for a month" .
   const key = due.map((d) => d.id).join(',');
   try { const h = JSON.parse(localStorage.getItem('ledger-stmt-remind') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
   const names = due.map((d) => d.name);
-  const list = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  const list = names.length <= 3 ? (names.length > 1 ? t('{names} and {last}', { names: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0] ?? '') : t('{names} and {n} more', { names: names.slice(0, 2).join(', '), n: names.length - 2 });
   // "Don't remind me" (some won't want to upload statements at all and shouldn't be asked
   // every month): off for the household, the same switch as Settings, Notifications, "Statement reminders".
   const stop = async () => {
     const set = async (on: boolean) => { try { await api('/api/statements/remind', { method: 'PUT', body: { on } }); } catch { /* the notice stays */ } dispatchEvent(new Event('ledger-refresh')); };
     await set(false);
-    offerUndo('Statement reminders are off for everyone in this household. You can turn them back on in Settings, Notifications.', undefined, () => { set(true); });
+    offerUndo(t('Statement reminders are off for everyone in this household. You can turn them back on in Settings, Notifications.'), undefined, () => { set(true); });
   };
   const go = () => {
     try { sessionStorage.setItem('ledger-upload-debt', '1'); } catch { /* private window: the page still opens */ }
@@ -683,10 +689,10 @@ function StatementReminder({ due }: { due?: StmtDue[] | null }) {
   };
   return (
     <div className="bank-attention" role="status">
-      <span className="grow"><b>{due.length === 1 && due[0].missing?.length === 1 ? 'A statement is' : 'Statements are'} likely out for {list}.</b></span>
-      <button className="button-link" onClick={go}>Upload debt</button>
-      <button className="link" onClick={() => { try { localStorage.setItem('ledger-stmt-remind', JSON.stringify({ key, until: Date.now() + 30 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>Hide for a month</button>
-      <button className="link" data-go="stmt-stop" onClick={stop}>Don't remind me</button>
+      <span className="grow"><b>{due.length === 1 && due[0].missing?.length === 1 ? t('A statement is likely out for {list}.', { list }) : t('Statements are likely out for {list}.', { list })}</b></span>
+      <button className="button-link" onClick={go}>{t('Upload debt')}</button>
+      <button className="link" onClick={() => { try { localStorage.setItem('ledger-stmt-remind', JSON.stringify({ key, until: Date.now() + 30 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>{t('Hide for a month')}</button>
+      <button className="link" data-go="stmt-stop" onClick={stop}>{t("Don't remind me")}</button>
     </div>
   );
 }
@@ -697,7 +703,12 @@ function StubReminder({ r }: { r?: StubNeed | null }) {
   if (!r || !r.people.length) return null;
   const key = JSON.stringify(r.people.map((p) => [p.who, p.why, p.why === 'changed' ? p.date : '']));
   try { const h = JSON.parse(localStorage.getItem('ledger-stub-remind') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
-  const whose = (p: StubNeed['people'][number]) => (p.who === 'spouse' ? (r.spouseName ? `${r.spouseName}'s` : "your spouse's") : r.name ? `${r.name}'s` : 'your');
+  // Whose stub, as a name each sentence puts in its own place (no possessive built from an English ending).
+  const who = (p: StubNeed['people'][number]) => (p.who === 'spouse' ? r.spouseName || '' : r.name || '');
+  const isSpouse = (p: StubNeed['people'][number]) => p.who === 'spouse';
+  // Two people (the household and a spouse): each named by a word that slots into the two-person sentences.
+  const whose = (p: StubNeed['people'][number]) => (who(p) ? t("{person}'s", { person: who(p) }) : isSpouse(p) ? t("your spouse's") : t('your'));
+  const two = (list: StubNeed['people']) => ({ first: whose(list[0]), second: whose(list[1]) });
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const missing = r.people.filter((p) => p.why === 'missing'), old = r.people.filter((p) => p.why === 'old');
   const yearend = r.people.filter((p) => p.why === 'yearend'), changed = r.people.filter((p) => p.why === 'changed');
@@ -709,16 +720,18 @@ function StubReminder({ r }: { r?: StubNeed | null }) {
     } catch { /* private window: the page still opens */ }
     goPage('#taxes');
   };
+  // One person's sentence: their name where the household gave one, else "your" or "your spouse's".
+  const stubLine = (p: StubNeed['people'][number], s: { mine: string; named: (name: string) => string; spouse: string }) => (who(p) ? s.named(who(p)) : isSpouse(p) ? s.spouse : s.mine);
   return (
     <div className="bank-attention" role="status">
       <span className="grow">
-        {missing.length > 0 && <><b>{missing.length === 2 ? "Your pay stubs haven't been added yet" : `${cap(whose(missing[0]))} pay stub hasn't been added yet`}.</b> Until {missing.length === 2 ? 'they are' : 'it is'}, the tax estimate can't say what you'll owe or get back. </>}
-        {old.length > 0 && <><b>{cap(old.map(whose).join(' and '))} pay stub is more than four months old.</b> A recent one keeps the tax estimate close. </>}
-        {yearend.length > 0 && <><b>Add {yearend.map(whose).join(' and ')} last pay stub of the year.</b> It carries the year's final totals, which is as close as the estimate gets before you file. </>}
-        {changed.length > 0 && <><b>{changed.map((p) => p.name).join(' and ')} {changed.length === 1 ? 'has' : 'have'} changed since the last pay stub was added.</b> A new stub brings the tax estimate up to date. </>}
+        {missing.length > 0 && <><b>{missing.length === 2 ? t("Your pay stubs haven't been added yet.") : stubLine(missing[0], { mine: t("Your pay stub hasn't been added yet."), named: (name) => t("{name}'s pay stub hasn't been added yet.", { name: cap(name) }), spouse: t("Your spouse's pay stub hasn't been added yet.") })}</b> {missing.length === 2 ? t("Until they are, the tax estimate can't say what you'll owe or get back.") : t("Until it is, the tax estimate can't say what you'll owe or get back.")} </>}
+        {old.length > 0 && <><b>{old.length > 1 ? cap(t('{first} and {second} pay stub is more than four months old.', two(old))) : stubLine(old[0], { mine: t('Your pay stub is more than four months old.'), named: (name) => t("{name}'s pay stub is more than four months old.", { name }), spouse: t("Your spouse's pay stub is more than four months old.") })}</b> {t('A recent one keeps the tax estimate close.')} </>}
+        {yearend.length > 0 && <><b>{yearend.length > 1 ? t('Add {first} and {second} last pay stub of the year.', two(yearend)) : stubLine(yearend[0], { mine: t('Add your last pay stub of the year.'), named: (name) => t("Add {name}'s last pay stub of the year.", { name }), spouse: t("Add your spouse's last pay stub of the year.") })}</b> {t("It carries the year's final totals, which is as close as the estimate gets before you file.")} </>}
+        {changed.length > 0 && <><b>{changed.length === 1 ? t('{name} has changed since the last pay stub was added.', { name: changed[0].name || '' }) : t('{first} and {second} have changed since the last pay stub was added.', { first: changed[0].name || '', second: changed.slice(1).map((p) => p.name).join(' and ') })}</b> {t('A new stub brings the tax estimate up to date.')} </>}
       </span>
-      <button className="button-link" onClick={go}>Add a pay stub</button>
-      <button className="link" onClick={() => { try { localStorage.setItem('ledger-stub-remind', JSON.stringify({ key, until: Date.now() + 30 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>Hide for a month</button>
+      <button className="button-link" onClick={go}>{t('Add a pay stub')}</button>
+      <button className="link" onClick={() => { try { localStorage.setItem('ledger-stub-remind', JSON.stringify({ key, until: Date.now() + 30 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>{t('Hide for a month')}</button>
     </div>
   );
 }
@@ -737,22 +750,22 @@ function FirstSignIn({ email, onDone }: { email: string; onDone: () => void }) {
   };
   return (
     <>
-      <p className="sub first">Welcome. This is your household's Ledger. You're signed in as <b>{email}</b>.</p>
+      <p className="sub first">{(() => { const [before, after] = t("Welcome. This is your household's Ledger. You're signed in as {email}.", { email: '\u0000' }).split('\u0000'); return <>{before}<b>{email}</b>{after}</>; })()}</p>
       {!withPassword ? (
         <>
-          <p className="sub">How would you like to open Ledger from now on?</p>
-          <button className="primary passkey" disabled={busy} onClick={claim}>{busy ? 'Opening…' : 'Just this sign-in. No extra password'}</button>
-          <small className="first-note">You'll get in the way you just did, with Google or a code sent to your email. Nothing more to remember.</small>
+          <p className="sub">{t('How would you like to open Ledger from now on?')}</p>
+          <button className="primary passkey" disabled={busy} onClick={claim}>{busy ? t('Opening…') : t('Just this sign-in. No extra password')}</button>
+          <small className="first-note">{t("You'll get in the way you just did, with Google or a code sent to your email. Nothing more to remember.")}</small>
           {err && <p className="error" role="alert">{err}</p>}
-          <div className="or"><span>or</span></div>
-          <button disabled={busy} onClick={() => setWithPassword(true)}>Add a Ledger password as well</button>
-          <small className="first-note">A second lock: after that sign-in, Ledger asks for a password of its own. You can add one later in Settings too.</small>
+          <div className="or"><span>{t('or')}</span></div>
+          <button disabled={busy} onClick={() => setWithPassword(true)}>{t('Add a Ledger password as well')}</button>
+          <small className="first-note">{t('A second lock: after that sign-in, Ledger asks for a password of its own. You can add one later in Settings too.')}</small>
         </>
       ) : (
         <>
-          <p className="sub">Enter the setup code from your welcome email and choose a password. Ledger will ask for the password after you sign in.</p>
+          <p className="sub">{t('Enter the setup code from your welcome email and choose a password. Ledger will ask for the password after you sign in.')}</p>
           <PasswordForm mode="setup" withCode onDone={onDone} />
-          <button className="link" onClick={() => setWithPassword(false)}>Back</button>
+          <button className="link" onClick={() => setWithPassword(false)}>{t('Back')}</button>
         </>
       )}
     </>
@@ -770,7 +783,7 @@ function AccessSignIn({ hasPassword, canReset, canEmail, onDone }: { hasPassword
   return (
     <div className="signin"><div className="card">
       <div className="signin-brand"><Logo /></div>
-      {!err ? <p className="sub first">Opening your Ledger…</p> : (
+      {!err ? <p className="sub first">{t('Opening your Ledger…')}</p> : (
         <>
           <p className="error" role="alert">{err}</p>
           {hasPassword && <PasswordForm mode="login" onDone={onDone} />}
@@ -804,14 +817,14 @@ function ViewOnlyBanner() {
   if (!v) return null;
   const at = v.at ? new Date(v.at) : null;
   const today = !!at && at.toDateString() === new Date().toDateString();
-  const when = at ? at.toLocaleString('en-US', today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  const from = v.from || 'your other device';
+  const when = at ? at.toLocaleString(locale(), today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const from = v.from || t('your other device');
   // The app fetches the newest copy and reloads the page, which ends the spin; the timer is for when it can't.
   const refresh = () => { setBusy(true); setTimeout(() => setBusy(false), 8000); tellApp({ type: 'catch-up' }); };
   return (
-    <div className="view-only-note" data-go="view-only" title={`A copy to look at. This is the Ledger kept on ${from}. Changes are made there.`}>
-      <span><b>Viewing</b>{when ? ` · as of ${when}` : ''}</span>
-      {inPhoneApp() && <button type="button" className={`view-only-refresh${busy ? ' busy' : ''}`} aria-label="Refresh from iCloud" title="Refresh" disabled={busy} onClick={refresh}>↻</button>}
+    <div className="view-only-note" data-go="view-only" title={t('A copy to look at. This is the Ledger kept on {device}. Changes are made there.', { device: from })}>
+      <span><b>{t('Viewing')}</b>{when ? ` · ${t('as of {when}', { when })}` : ''}</span>
+      {inPhoneApp() && <button type="button" className={`view-only-refresh${busy ? ' busy' : ''}`} aria-label={t('Refresh from iCloud')} title={t('Refresh')} disabled={busy} onClick={refresh}>↻</button>}
     </div>
   );
 }
@@ -833,12 +846,12 @@ function AccessNote() {
     return () => removeEventListener('ledger-trial-ended', refused);
   }, []);
   if (!a || a.state === 'unlocked' || a.state === 'checking' || (window as any).ledgerMadeUp) return null;
-  if (a.state === 'trial' && (a.days ?? 99) > 3) return null;   // the last three days only (the designer)
+  if (a.state === 'trial' && (a.days ?? 99) > 3) return null;   // the last three days only
   const left = a.days ?? 0;
   return (
     <div className="view-only-note access-note" data-go="access-note">
-      <span>{fresh ? <><b>View only</b> · trial not started</> : ended ? <><b>Free trial ended</b> · view only</> : <><b>Free trial</b> · {left <= 0 ? 'ends today' : `${left} ${left === 1 ? 'day' : 'days'} left`}</>}</span>
-      <button type="button" className="share-what" onClick={() => tellApp({ type: 'unlock' })}>{fresh ? 'Start free trial' : 'Unlock Ledger'}</button>
+      <span>{fresh ? <><b>{t('View only')}</b> · {t('trial not started')}</> : ended ? <><b>{t('Free trial ended')}</b> · {t('view only')}</> : <><b>{t('Free trial')}</b> · {left <= 0 ? t('ends today') : plural(left, '{n} day left', '{n} days left')}</>}</span>
+      <button type="button" className="share-what" onClick={() => tellApp({ type: 'unlock' })}>{fresh ? t('Start free trial') : t('Unlock Ledger')}</button>
     </div>
   );
 }
@@ -848,15 +861,27 @@ function AccessNote() {
  *  says which; nothing shows when all is well. */
 // Where a store-installed app sends someone to update; empty until Ledger has its App Store page.
 const STORE_LINK = '';
+// The day a change was made, for its list's header ("Dec 13"), and its time for the row ("4:51 PM").
+const heldDay = (t: number) => { const d = new Date(t); return t > 0 && Number.isFinite(d.getTime()) ? d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : ''; };
+const heldTime = (t: number) => { const d = new Date(t); return t > 0 && Number.isFinite(d.getTime()) ? d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) : ''; };
+// `amount` and `cat`: a purchase's, so it can be entered again from the list (only ever inside the opened list).
+type Held = { key: string; t: number; removed: boolean; text: string; label: string; amount?: number; cat?: string; maybe?: boolean; target?: number; saved?: number; due?: string; follows?: string };
+
 function ShareNote() {
   type Peer = { device: string; version: string; data: number };
   const read = () => (window as any).ledgerApp?.share as { state: string; at: number; by?: string; peers?: { here: string; data: number; ahead: Peer[]; behind: Peer[] } | null } | undefined;
-  // "A change wasn't kept" stays until the person has read what to do: the app's next look would otherwise clear it.
+  // The app's word that a change wasn't kept, for when Ledger couldn't tell which (no list kept): until read.
   const kept = () => { try { return sessionStorage.getItem('ledger-share-dropped') != null; } catch { return false; } };
-  // What wasn't kept, in words, when Ledger could tell ("the $12.50 purchase at a shop you added at 3:12 PM").
-  const names = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem('ledger-share-dropped') || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []; } catch { return []; } };
   const [s, setS] = useState(read);
   const [dropped, setDropped] = useState(kept);
+  // Every change a replay didn't make, kept beside the Ledger until read (server/localmark.js), oldest first.
+  const [held, setHeld] = useState<Held[]>([]);
+  // The keys being marked read, while that answer is on its way: never shown again meanwhile.
+  const acking = useRef<Set<string> | null>(null);
+  // Counted up each time rows are marked read: a list asked for before that answers too late to be shown.
+  const readGen = useRef(0);
+  const loadHeld = () => { const gen = readGen.current; api<{ items: Held[] }>('/api/replay/held').then((r) => { if (gen === readGen.current) setHeld(withoutKeys(Array.isArray(r?.items) ? r.items : [], acking.current)); }).catch(() => { /* none to show */ }); };
+  useEffect(() => { if (inPhoneApp()) loadHeld(); }, []);
   const [busy, setBusy] = useState(false);
   // Careful mode (the app's CrashGuard): sharing and backups paused after openings that didn't finish.
   const [paused, setPaused] = useState<false | 'shared' | 'alone'>(() => (window as any).ledgerApp?.paused || false);
@@ -867,94 +892,119 @@ function ShareNote() {
   useEffect(() => {
     const on = () => {
       const now = read();
-      if (now?.state === 'dropped') { try { sessionStorage.setItem('ledger-share-dropped', JSON.stringify([...names(), ...(Array.isArray((now as any).what) ? (now as any).what : [])])); } catch { /* shown for now anyway */ } setDropped(true); }
+      if (now?.state === 'dropped') { try { sessionStorage.setItem('ledger-share-dropped', '1'); } catch { /* shown now only */ } setDropped(true); loadHeld(); }
       setS(now); setBusy(false);
     };
     addEventListener('ledger-share', on); return () => removeEventListener('ledger-share', on);
   }, []);
   if (!inPhoneApp()) return null;
   if (paused) {
-    // Wording from the designer and marketing (2026-12-05).
     const shared = paused === 'shared';
     return (
       <div className="view-only-note share-note share-update">
-        <span><b>{shared ? 'Sharing and backups are paused' : 'Backups are paused'} on this {deviceWord()}</b></span>
-        <button type="button" className="primary share-what" onClick={() => tellApp({ type: 'resume-sharing' })}>Turn them back on</button>
-        <div className="share-why"><Tuck q="Why">{`Ledger had trouble opening the last few times, so it paused ${shared ? 'sharing, backups' : 'backups'} and notifications here. Turn them back on${shared ? ' to catch up with your other devices' : ''}. If Ledger has trouble again, it will pause them again.`}</Tuck></div>
+        <span><b>{shared ? t('Sharing and backups are paused on this {device}', { device: deviceWord() }) : t('Backups are paused on this {device}', { device: deviceWord() })}</b></span>
+        <button type="button" className="primary share-what" onClick={() => tellApp({ type: 'resume-sharing' })}>{t('Turn them back on')}</button>
+        <div className="share-why"><Tuck q={t('Why')}>{shared ? t('Ledger had trouble opening the last few times, so it paused sharing, backups and notifications here. Turn them back on to catch up with your other devices. If Ledger has trouble again, it will pause them again.') : t('Ledger had trouble opening the last few times, so it paused backups and notifications here. Turn them back on. If Ledger has trouble again, it will pause them again.')}</Tuck></div>
       </div>
     );
   }
-  if (dropped) {
+  if (held.length || dropped) {
+    const gone = held.filter((x) => x.removed), notKept = held.filter((x) => !x.removed);
+    const nG = gone.length, nK = notKept.length;
     const explain = async () => {
-      const what = [...new Set(names())];
-      const why = "Another of your devices saved first, and Ledger couldn't add this on top of it.";
-      await sure(what.length === 1 ? `One change you made on this device wasn't kept: ${what[0]}. ${why} Please enter it again.`
-        : what.length > 1 ? `${what.length} changes you made on this device weren't kept: ${what.join('; ')}. ${why} Please enter them again.`
-        : `One change you made on this device wasn't kept. ${why} Look over your latest entries and enter it again.`, { yes: 'Got it' });
+      if (acking.current) return;
+      const said = heldDialog(held);
+      // One list, oldest first, under each day: what it was and what was typed (a purchase's amount and category, a
+      // goal's target, what was saved and its date); and when.
+      const list = held.length > 1 ? held.map((x) => { const d = heldDetail(x, cents); return { kind: '', name: x.label, at: heldTime(x.t), day: heldDay(x.t), ...(d.figure ? { figure: d.figure } : {}), ...(d.under ? { under: d.under } : {}), ...(d.sub ? { sub: d.sub } : {}) }; }) : undefined;
+      const count = list ? countLine(held.length, heldDay(held[0].t), heldDay(held[held.length - 1].t)) : undefined;
+      // Only the rows that were drawn count as read; the rest stay listed for next time.
+      let shown = allRows(held.length);
+      const seen = (rows: number[]) => { shown = rows; };
+      // Both kinds: one shared sentence, a short line for each, then the list.
+      // Marked read only on Got it: closed any other way (Escape), every row stays listed.
+      let ok = false;
+      if (said.title) ok = await sure(said.title, { yes: t('Got it'), only: true, parts: said.lines, list, count, shown: seen });
+      else { const d = held.length === 1 ? heldDetail(held[0], cents).said : undefined; ok = await sure(said.lines[0].text, { yes: t('Got it'), only: true, ...(d ? { parts: [{ label: '', text: d }] } : {}) }); }
+      if (ok !== true) return;
+      if (held.length) {
+        // The rows read leave the bar at once; if marking them read fails, they come back to it.
+        const keys = readKeys(held, shown), before = held;
+        acking.current = new Set(keys);
+        setHeld(withoutKeys(held, keys));
+        try { const r = await api<{ items: Held[] }>('/api/replay/held/read', { method: 'POST', body: { keys } }); readGen.current++; setHeld(Array.isArray(r?.items) ? r.items : []); }
+        catch { setHeld(before); return; }
+        finally { acking.current = null; }
+      }
       try { sessionStorage.removeItem('ledger-share-dropped'); } catch { /* nothing kept */ }
       setDropped(false);
     };
+    const n = held.length || 1;
+    // Short enough for one line beside "What to do" at 320 wide.
+    const many = n.toLocaleString(locale());
+    const bar = nG ? (n > 1 ? t('{n} changes need a look', { n: many }) : t('One change needs a look'))
+      : n > 1 ? t("{n} changes weren't kept", { n: many }) : t("One change wasn't kept");
     return (
-      <div className="view-only-note share-note">
-        <span><b>{new Set(names()).size > 1 ? `${new Set(names()).size} changes weren't kept` : "One change wasn't kept"}</b></span>
-        <button type="button" className="share-what" onClick={explain}>What to do</button>
+      <div className="view-only-note share-note share-held">
+        <span><b>{bar}</b></span>
+        <button type="button" className="share-what" onClick={explain}>{t('What to do')}</button>
       </div>
     );
   }
   // Another device saved this Ledger with data this one can't open yet: it has to update to keep sharing. The button
   // follows how the app was installed: TestFlight now, the App Store once it is there, none for a build from the Mac.
   const from = (window as any).ledgerApp?.from as string | undefined;
-  const update = from === 'testflight' ? { href: 'itms-beta://', label: 'Open TestFlight' } : from === 'store' && STORE_LINK ? { href: STORE_LINK, label: 'Open App Store' } : null;
+  const update = from === 'testflight' ? { href: 'itms-beta://', label: t('Open TestFlight') } : from === 'store' && STORE_LINK ? { href: STORE_LINK, label: t('Open App Store') } : null;
   // A copy from an older Ledger was set down here and is brought up to date at the next start (the iPhone's engine
   // can't restart while it runs): at most once per update per household.
   if (s?.state === 'restart') {
     return (
       <div className="view-only-note share-note share-update">
-        <span><b>To finish updating, close Ledger and open it again.</b></span>
-        <div className="share-why"><Tuck q="How">Swipe up from the bottom and pause to see your open apps, then swipe Ledger away. Open it again from the home screen.</Tuck></div>
+        <span><b>{t('To finish updating, close Ledger and open it again.')}</b></span>
+        <div className="share-why"><Tuck q={t('How')}>{t('Swipe up from the bottom and pause to see your open apps, then swipe Ledger away. Open it again from the home screen.')}</Tuck></div>
       </div>
     );
   }
   // This device's own Ledger failed SQLite's check when a backup or a save was made: nothing was made or thinned,
-  // and it says so until a later copy passes (the main builder's review, 2026-12-05). Wording from the designer and
-  // marketing: amber, "needs repairing", never "damaged" or "corrupt" on screen, and say what a restore costs. On a
+  // and it says so until a later copy passes. Wording: amber, "needs repairing", never "damaged" or "corrupt" on screen, and say what a restore costs. On a
   // shared Ledger the newest good copy another device saved comes first, so nobody else's changes are thrown away.
   if (s?.state === 'damaged') {
-    const from = s.by === 'this' ? 'the last copy this ' + deviceWord() + ' saved' : s.by ? `the copy from ${s.by}` : '';
+    const mine = s.by === 'this', other = !mine && !!s.by, from = mine || other;
     return (
       <div className="view-only-note share-note share-update">
-        <span><b>Your Ledger on this {deviceWord()} needs repairing</b></span>
-        {from && <button type="button" className="primary share-what" onClick={() => tellApp({ type: 'share-repair' })}>Get {from}</button>}
-        <button type="button" className={`${from ? '' : 'primary '}share-what`} onClick={() => tellApp({ type: 'icloud', part: 'backups' })}>Restore a backup</button>
-        <div className="share-why"><Tuck q="What happened">{from
-          ? `Your earlier backups are safe. Until this is fixed, this ${deviceWord()} won't back up or share, so the problem can't spread. Getting ${from} keeps everyone's changes, and anything added here is made again on top. Restoring an older backup instead would lose what was added since it was made, here and on your other devices.`
-          : `Your earlier backups are safe. Until this is fixed, this ${deviceWord()} won't back up or share, so the problem can't spread. Restoring the newest backup brings back everything up to when it was made. Anything added since that backup will need entering again.`}</Tuck></div>
+        <span><b>{t('Your Ledger on this {device} needs repairing', { device: deviceWord() })}</b></span>
+        {from && <button type="button" className="primary share-what" onClick={() => tellApp({ type: 'share-repair' })}>{mine ? t('Get the last copy this {device} saved', { device: deviceWord() }) : t('Get the copy from {device}', { device: s.by! })}</button>}
+        <button type="button" className={`${from ? '' : 'primary '}share-what`} onClick={() => tellApp({ type: 'icloud', part: 'backups' })}>{t('Restore a backup')}</button>
+        <div className="share-why"><Tuck q={t('What happened')}>{mine
+          ? t("Your earlier backups are safe. Until this is fixed, this {device} won't back up or share, so the problem can't spread. Getting the last copy this {device} saved keeps everyone's changes, and anything added here is listed for you to check and enter again. Restoring an older backup instead would lose what was added since it was made, here and on your other devices.", { device: deviceWord() })
+          : other ? t("Your earlier backups are safe. Until this is fixed, this {device} won't back up or share, so the problem can't spread. Getting the copy from {other} keeps everyone's changes, and anything added here is listed for you to check and enter again. Restoring an older backup instead would lose what was added since it was made, here and on your other devices.", { device: deviceWord(), other: s.by! })
+          : t("Your earlier backups are safe. Until this is fixed, this {device} won't back up or share, so the problem can't spread. Restoring the newest backup brings back everything up to when it was made. Anything added since that backup will need entering again.", { device: deviceWord() })}</Tuck></div>
       </div>
     );
   }
   if (s?.state === 'update') {
     return (
       <div className="view-only-note share-note share-update">
-        <span><b>Update Ledger on this {deviceWord()} to keep sharing</b></span>
+        <span><b>{t('Update Ledger on this {device} to keep sharing', { device: deviceWord() })}</b></span>
         {update && <a className="share-what" href={update.href}>{update.label}</a>}
-        <div className="share-why"><Tuck q="Why">Ledger on {s.by || 'another of your devices'} is newer. Until this {deviceWord()} is updated, it can't take in changes. Nothing you add here is lost; it goes through after the update.</Tuck></div>
+        <div className="share-why"><Tuck q={t('Why')}>{t("Ledger on {other} is newer, so {thisDevice} can't take in its changes until you update. What you enter here in the meantime isn't sent; after the update Ledger lists it for you to check and enter again.", { other: s.by || t('another of your devices'), thisDevice: thisDevice() })}</Tuck></div>
       </div>
     );
   }
   // This device is a version behind another that shares the Ledger, but still syncs: one quiet line, put away per
-  // pairing of versions. Another device behind is only mentioned when it truly can't sync (the main builder: a
-  // line about someone else's phone that changes nothing is noise).
+  // pairing of versions. Another device behind is only mentioned when it truly can't sync (a line about
+  // someone else's phone that changes nothing is noise).
   if (s?.state === 'ok' && s.peers) {
     const p = s.peers, ahead = p.ahead?.[0], stuck = (p.behind || []).find((b) => (b.data ?? 1) < p.data);
     const key = ahead ? `a:${ahead.device}:${ahead.version}:${p.here}` : stuck ? `s:${stuck.device}:${stuck.version}:${p.here}` : '';
     let hidden = false; try { hidden = !!key && localStorage.getItem('ledger-peer-note') === key; } catch { /* shown */ }
     if (key && !hidden) {
-      const line = ahead ? `${ahead.device} has a newer Ledger. Update this ${deviceWord()} when you can.` : `${stuck!.device} can't sync until Ledger is updated on it.`;
+      const line = ahead ? t('{other} has a newer Ledger. Update this {device} when you can.', { other: ahead.device, device: deviceWord() }) : t("{other} can't sync until Ledger is updated on it.", { other: stuck!.device });
       const hide = () => { try { localStorage.setItem('ledger-peer-note', key); } catch { /* fine */ } setS({ ...s, peers: null }); };
       return (
         <div className={`view-only-note share-note${ahead ? '' : ' share-update'}`}>
           <span>{line}</span>
-          <button type="button" className="view-only-refresh" aria-label="Hide this note" title="Hide" onClick={hide}>×</button>
+          <button type="button" className="view-only-refresh" aria-label={t('Hide this note')} title={t('Hide')} onClick={hide}>×</button>
         </div>
       );
     }
@@ -962,12 +1012,12 @@ function ShareNote() {
   if (!s || s.state === 'ok' || s.state === 'dropped') return null;
   const at = s.at ? new Date(s.at) : null;
   const today = !!at && at.toDateString() === new Date().toDateString();
-  const when = at ? at.toLocaleString('en-US', today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const when = at ? at.toLocaleString(locale(), today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const refresh = () => { setBusy(true); setTimeout(() => setBusy(false), 8000); tellApp({ type: 'catch-up' }); };
   return (
-    <div className="view-only-note share-note" title={s.state === 'offline' ? "This device couldn't reach iCloud, so another device may have changes it hasn't seen." : "A change made here hasn't been saved to iCloud yet."}>
-      <span><b>{s.state === 'offline' ? 'Not up to date' : 'Not saved yet'}</b>{when ? ` · as of ${when}` : ''}</span>
-      <button type="button" className={`view-only-refresh${busy ? ' busy' : ''}`} aria-label="Try iCloud again" title="Try again" disabled={busy} onClick={refresh}>↻</button>
+    <div className="view-only-note share-note" title={s.state === 'offline' ? t("This device couldn't reach iCloud, so another device may have changes it hasn't seen.") : t("A change made here hasn't been saved to iCloud yet.")}>
+      <span><b>{s.state === 'offline' ? t('Not up to date') : t('Not saved yet')}</b>{when ? ` · ${t('as of {when}', { when })}` : ''}</span>
+      <button type="button" className={`view-only-refresh${busy ? ' busy' : ''}`} aria-label={t('Try iCloud again')} title={t('Try again')} disabled={busy} onClick={refresh}>↻</button>
     </div>
   );
 }
@@ -978,9 +1028,9 @@ function DemoBanner() {
   if (!d) return null;
   return (
     <div className="bank-attention demo-banner" role="note">
-      <span className="grow"><b>This is a demo.</b> Every figure here is made up.<span className="demo-more"> Click around and change anything you like: it is all wiped and started fresh within the hour. Bank sync, uploads and email are switched off here, and Ask your CFO shows example answers.</span></span>
-      {d.repo && <a className="button" href={`https://github.com/${d.repo}`} target="_blank" rel="noreferrer">Get Ledger</a>}
-      {(d.version || d.updated) && <small className="demo-build">{d.version ? `Running version ${d.version}.` : ''}{d.updated ? ` Updated ${new Date(`${d.updated}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}.` : ''}</small>}
+      <span className="grow"><b>{t('This is a demo.')}</b> {t('Every figure here is made up.')}<span className="demo-more"> {t('Click around and change anything you like: it is all wiped and started fresh within the hour. Bank sync, uploads and email are switched off here, and Ask your CFO shows example answers.')}</span></span>
+      {d.repo && <a className="button" href={`https://github.com/${d.repo}`} target="_blank" rel="noreferrer">{t('Get Ledger')}</a>}
+      {(d.version || d.updated) && <small className="demo-build">{d.version ? t('Running version {version}.', { version: d.version }) : ''}{d.updated ? ` ${t('Updated {day}.', { day: new Date(`${d.updated}T12:00:00`).toLocaleDateString(deviceLocale(), { month: 'long', day: 'numeric', year: 'numeric' }) })}` : ''}</small>}
     </div>
   );
 }
@@ -991,15 +1041,15 @@ function DemoBanner() {
 function MovedNote() {
   const { data: auth, reload } = useData<any>('/api/auth/status');
   if (!auth?.moved) return null;
-  const day = new Date(auth.moved).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const day = new Date(auth.moved).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
   const back = async () => {
-    if (!(await sure('Use this Ledger here again? It will update from the bank again. Do this only if you are not using the copy in the Ledger app, or both would use the same bank connection.'))) return;
+    if (!(await sure(t('Use this Ledger here again? It will update from the bank again. Do this only if you are not using the copy in the Ledger app, or both would use the same bank connection.')))) return;
     try { await api('/api/moved', { method: 'POST', body: { on: false } }); reload(); } catch (e: any) { alert(e.message); }
   };
   return (
     <div className="made-up-note moved-note" role="status">
-      <span>Moved to the Ledger app on {day}. This copy no longer updates from the bank.</span>
-      <button type="button" onClick={back}>Use it here again</button>
+      <span>{t('Moved to the Ledger app on {day}. This copy no longer updates from the bank.', { day })}</span>
+      <button type="button" onClick={back}>{t('Use it here again')}</button>
     </div>
   );
 }
@@ -1011,11 +1061,11 @@ function MadeUpNote({ page }: { page: string }) {
   return (
     <>
       <div className="view-only-note made-up-note" data-go="made-up">
-        <span><b>Made-up figures</b></span>
-        <button type="button" className="share-what" onClick={() => tellApp({ type: 'start-own' })}>Start my own Ledger ›</button>
+        <span><b>{t('Made-up figures')}</b></span>
+        <button type="button" className="share-what" onClick={() => tellApp({ type: 'start-own' })}>{t('Start my own Ledger')} ›</button>
       </div>
-      {/* The app's best moment, which nobody would find otherwise (the designer, 2026-12-03). */}
-      {page === 'dashboard' && <p className="made-up-try"><button type="button" className="link" data-go="made-up-receipt" onClick={() => (window as any).ledgerGo?.('scan')}>Watch your CFO read a receipt ›</button></p>}
+      {/* The app's best moment, which nobody would find otherwise. */}
+      {page === 'dashboard' && <p className="made-up-try"><button type="button" className="link" data-go="made-up-receipt" onClick={() => (window as any).ledgerGo?.('scan')}>{t('Watch your CFO read a receipt')} ›</button></p>}
     </>
   );
 }
@@ -1143,25 +1193,25 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
   useLowWatch();
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Sections">
+      <nav className="sidebar" aria-label={t('Sections')}>
         <div className="brand with-logo"><Logo loop /></div>
         {PAGES.filter((p) => p.id !== 'cfo' && (taxesOn || p.id !== 'taxes')).map((p) => (
           <a key={p.id} href={p.id === 'about' ? aboutLink(news) : `#${p.id}`} className={`nav ${page === p.id ? 'on' : ''}`} aria-current={page === p.id ? 'page' : undefined}>
             <NavIcon id={p.id} />
             {p.label}
-            {p.id === 'about' && news > 0 && <span className="news-dot" role="img" aria-label="Something new" />}
-            {p.id === 'connections' && needsFixing > 0 && <span className="news-dot needs-dot" role="img" aria-label="Something needs fixing" />}
+            {p.id === 'about' && news > 0 && <span className="news-dot" role="img" aria-label={t('Something new')} />}
+            {p.id === 'connections' && needsFixing > 0 && <span className="news-dot needs-dot" role="img" aria-label={t('Something needs fixing')} />}
           </a>
         ))}
-        <a href="#cfo" className={`cfo-button ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label={`Ask your CFO, your ${cfoWho} Financial Officer`}
+        <a href="#cfo" className={`cfo-button ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label={cfoWho === 'Claude' ? t('Ask your CFO, your Claude Financial Officer') : t('Ask your CFO, your Chief Financial Officer')}
           onClick={(e) => { e.preventDefault(); if (cfo) setCfo(false); else dispatchEvent(new Event('ledger-cfo')); }}>
-          <span>Ask your</span>
+          <span>{t('Ask your')}</span>
           <CfoSeal size={84} />
         </a>
         {!narrow && <WeekTip />}
         {!narrow && <TeamMark />}
         {!narrow && <HolidayGreeting />}
-        {bank?.sampleData && <div className="sample-note" data-stage-foot="">{bank?.demo ? 'A demo with made-up figures.' : (window as any).ledgerMadeUp ? 'Made-up figures, to look around with.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
+        {bank?.sampleData && <div className="sample-note" data-stage-foot="">{bank?.demo ? t('A demo with made-up figures.') : (window as any).ledgerMadeUp ? t('Made-up figures, to look around with.') : <>{t('Sample data.')} {(() => { const [before, after] = t('{link} to see your own.', { link: '\u0000' }).split('\u0000'); return <>{before}<a href="#connections" onClick={jump(GO.bank)}>{t('Connect your bank')}</a>{after}</>; })()}</>}</div>}
       </nav>
 
       <main className="main" data-page={page}>
@@ -1172,6 +1222,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         {/* One notice at a time, the most pressing first; the rest wait behind "N more" (2026-11-29, the redesign). */}
         <NoticeStack>
           {page === 'dashboard' && <BankAttention a={bank?.attention} />}
+          {page === 'dashboard' && <LangTold />}
           {page === 'dashboard' && <NeedsBox only="held" />}
           {page === 'dashboard' && <NotifyOffer />}
           {page === 'dashboard' && <StubReminder r={stubs?.remind} />}
@@ -1196,7 +1247,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             {!narrow && <ShareNote />}
             {!narrow && <AccessNote />}
             {usesMonth && months && months.length > 0 && (
-              <select className="month" value={active} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+              <select className="month" value={active} onChange={(e) => setMonth(e.target.value)} aria-label={t('Month')}>
                 {months.map((m) => (
                   // A phone has no room for "November 2026" beside a long page title, so the month is shortened there.
                   <option key={m} value={m}>{narrow ? (largeText() ? periodShort(m).split(' ')[0] : periodShort(m)) : periodLong(m)}</option>
@@ -1205,7 +1256,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             )}
             {!narrow && <SearchButton />}
             {page !== 'connections' && (
-              <a href="#connections" className="gear" aria-label="Settings"><NavIcon id="connections" /></a>
+              <a href="#connections" className="gear" aria-label={t('Settings')}><NavIcon id="connections" /></a>
             )}
           </div>
         </header>
@@ -1233,7 +1284,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             {page === 'reports' && <Reports />}
           </>
         ) : months ? (
-          <Empty icon="🏦" action={{ label: 'Connect your bank', run: () => goTo(GO.bank) }} quiet={{ label: 'Add one by hand', run: () => openIn('add') }}>Connect your bank, or add a purchase yourself, and your money shows up here.</Empty>
+          <Empty icon="🏦" action={{ label: t('Connect your bank'), run: () => goTo(GO.bank) }} quiet={{ label: t('Add one by hand'), run: () => openIn('add') }}>{t('Connect your bank, or add a purchase yourself, and your money shows up here.')}</Empty>
         ) : null}
         </div>
       </main>
@@ -1251,10 +1302,10 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
 
       {cfoEver && (
         <div className={`cfo-overlay ${cfo ? 'open' : ''}`} onClick={() => setCfo(false)} aria-hidden={!cfo}>
-          <aside className="cfo-panel" role="dialog" aria-label="Ask your CFO" onClick={(e) => e.stopPropagation()}>
+          <aside className="cfo-panel" role="dialog" aria-label={t('Ask your CFO')} onClick={(e) => e.stopPropagation()}>
             <div className="cfo-panel-head">
-              <span>Ask your CFO</span>
-              <button className="link" onClick={() => setCfo(false)}>Close</button>
+              <span>{t('Ask your CFO')}</span>
+              <button className="link" onClick={() => setCfo(false)}>{t('Close')}</button>
             </div>
             <Cfo />
           </aside>

@@ -14,7 +14,8 @@
 // Children's names stay in this copy. Nothing here is sent to Claude, and the host of a family copy is
 // told none of it (server/activity.js).
 import { cents } from './money.js';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { say } from './i18n.js';
+import { db, iso, realDate, getSetting, setSetting } from './db.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS kids (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, weekly REAL NOT NULL DEFAULT 0, pay_day INTEGER NOT NULL DEFAULT 6,
@@ -26,7 +27,7 @@ CREATE TABLE IF NOT EXISTS kid_entries (
 
 const round = (n) => Math.round(n * 100) / 100;
 const JARS = ['spend', 'save', 'give'];
-const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00`));
+const isDate = (d) => realDate(d);   // a day the calendar has (db.js)
 const at = (d) => new Date(`${d}T12:00:00`);
 const addDays = (d, n) => { const x = at(d); x.setDate(x.getDate() + n); return iso(x); };
 export const allowanceOn = () => getSetting('allowance_on') === '1';
@@ -117,7 +118,7 @@ export function installAllowance(app) {
     const k = readKid(req.body);
     if (k.error) return res.status(400).json({ error: k.error });
     if (db.prepare('SELECT COUNT(*) n FROM kids').get().n >= 12) return res.status(400).json({ error: 'That is as many children as Ledger keeps allowances for.' });
-    if (db.prepare('SELECT 1 FROM kids WHERE lower(name) = lower(?)').get(k.name)) return res.status(400).json({ error: `${k.name} is already here.` });
+    if (db.prepare('SELECT 1 FROM kids WHERE lower(name) = lower(?)').get(k.name)) return res.status(400).json({ error: say(req, '{name} is already here.', { name: k.name }) });
     const today = iso(new Date());
     const id = Number(db.prepare('INSERT INTO kids (name, weekly, pay_day, pct_save, pct_give, goal_name, goal_amount, paid_through, created) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(k.name, k.weekly, k.day, k.save, k.give, k.goalName, k.goalAmount, today, today).lastInsertRowid);
@@ -132,7 +133,7 @@ export function installAllowance(app) {
     if (!was) return res.status(404).json({ error: "That child isn't here any more." });
     const k = readKid(req.body, was);
     if (k.error) return res.status(400).json({ error: k.error });
-    if (db.prepare('SELECT 1 FROM kids WHERE lower(name) = lower(?) AND id != ?').get(k.name, was.id)) return res.status(400).json({ error: `${k.name} is already here.` });
+    if (db.prepare('SELECT 1 FROM kids WHERE lower(name) = lower(?) AND id != ?').get(k.name, was.id)) return res.status(400).json({ error: say(req, '{name} is already here.', { name: k.name }) });
     catchUp();   // what was due under the old amount is paid at the old amount
     db.prepare('UPDATE kids SET name = ?, weekly = ?, pay_day = ?, pct_save = ?, pct_give = ?, goal_name = ?, goal_amount = ? WHERE id = ?')
       .run(k.name, k.weekly, k.day, k.save, k.give, k.goalName, k.goalAmount, was.id);
@@ -160,7 +161,7 @@ export function installAllowance(app) {
     if (!isDate(date) || date > today) return res.status(400).json({ error: "That date isn't one the app can use. Choose today or earlier." });
     if (spend) {
       const has = round(db.prepare('SELECT COALESCE(SUM(amount), 0) s FROM kid_entries WHERE kid_id = ? AND jar = ?').get(k.id, jar).s);
-      if (amount > has + 0.004) return res.status(400).json({ error: `${k.name} only has ${cents(has)} ${jar === 'spend' ? 'to spend' : `in ${jar}`}.` });
+      if (amount > has + 0.004) return res.status(400).json({ error: say(req, jar === 'spend' ? '{name} only has {amount} to spend.' : `{name} only has {amount} in ${jar}.`, { name: k.name, amount: cents(has) }) });
     }
     db.prepare('INSERT INTO kid_entries (kid_id, date, amount, jar, note) VALUES (?,?,?,?,?)').run(k.id, date, spend ? -amount : amount, jar, note);
     res.json(view());

@@ -9,10 +9,11 @@
 // Zelle, "You paid ...") are never sent.
 import crypto from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, stillSame, onNewLedger, replacedAnswer } from './db.js';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage, privateCats, homeState } from './ai.js';
-import { fetchLogo, saveLogo } from './logos.js';
+import { noteUsage, aiSource, limitMessage, privateCats, homeState, shopShowable, claude } from './ai.js';
+import { fetchLogo, saveLogo, logosOff } from './logos.js';
+import { say, sayError } from './i18n.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS merchant_logos (merchant TEXT PRIMARY KEY, domain TEXT NOT NULL, checked INTEGER NOT NULL, manual INTEGER NOT NULL DEFAULT 0)');
 
@@ -54,7 +55,9 @@ Descriptions are often abbreviated, run together, or carry a store number, city 
 
 Give a domain only when you are confident which business it is and that it has its own website. Give null when the description is a person, a generic word, a government office or bank transfer you can't tie to one organization, a small local business whose website you don't actually know, or anything ambiguous. A wrong logo is worse than no logo, so when in doubt give null. Give the bare domain only: no "www.", no "https://", no path.`;
 
-export const finderOn = () => getSetting('logo_finder', '1') === '1' && !!apiKey();
+// "Fetch shops' logos from the internet" switched off means no logo look-ups of any kind, this one included: a
+// household that turned logos off has said nothing should be asked about its shops.
+export const finderOn = () => getSetting('logo_finder', '1') === '1' && !logosOff() && !!apiKey();
 
 /** Merchant names (lower case) that haven't been looked up yet, most used first. */
 function waiting(limit) {
@@ -65,8 +68,10 @@ function waiting(limit) {
     .map((r) => r.merchant);
 }
 
-async function ask(names) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+async function ask(names, same) {
+  // No automatic retry: a second try would be sent without asking again whether logos are still switched on (the
+  // check before each group). A group that fails is simply asked again on a later run.
+  const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 0 });
   const source = aiSource();
   let response;
   try {
@@ -80,6 +85,7 @@ async function ask(names) {
   } catch (e) {
     throw readableError(e);
   }
+  stillSame(same);
   noteUsage('logos', response, source, `${names.length} shop names, to find their websites`);
   const call = response.content.find((b) => b.type === 'tool_use' && b.name === TOOL.name);
   if (!call || !Array.isArray(call.input?.merchants)) throw new Error("Claude didn't return a list of websites.");
@@ -93,10 +99,14 @@ async function ask(names) {
 }
 
 let running = null;
-/** Looks up merchants that haven't been checked. Returns how many were checked and how many got a logo. */
+// A run belongs to the Ledger it began in; one brought in afterwards starts its own.
+onNewLedger(() => { running = null; });
+/** Looks up merchants that haven't been checked. Returns how many were checked and how many got a logo. Once another
+ *  Ledger has replaced the one this began in, nothing more is sent or written, failures included (server/db.js, ledgerMark). */
 export function findLogos() {
   if (running) return running;
-  running = (async () => {
+  const same = ledgerMark();
+  const job = (async () => {
     const remember = db.prepare('INSERT INTO merchant_logos (merchant, domain, checked) VALUES (?,?,?) ON CONFLICT(merchant) DO UPDATE SET domain = excluded.domain, checked = excluded.checked');
     let checked = 0, found = 0;
     const todo = waiting(PER_RUN);
@@ -106,15 +116,27 @@ export function findLogos() {
       if (PERSONAL.test(name)) remember.run(name, '', Date.now());
       else if (send.length < PER_RUN) send.push(name);
     }
-    for (let i = 0; i < send.length; i += BATCH) {
+    groups: for (let i = 0; i < send.length; i += BATCH) {
+      // Logos switched off while this ran: the rest is left for when they are on again, and an answer that arrives
+      // after the switch is not acted on (no logo is fetched or kept for it, and the shop is not marked as checked),
+      // so those names are asked again later. That holds part-way through a group too.
+      stillSame(same);
+      if (logosOff()) break;
       const names = send.slice(i, i + BATCH);
-      const answers = await ask(names);
+      const answers = await ask(names, same);
+      if (logosOff()) break;
       for (const name of names) {
+        if (logosOff()) break groups;
         let domain = answers.get(name) || '';
         // Keep the website only if a real logo can be fetched for it.
         if (domain) {
           const have = db.prepare('SELECT image FROM logos WHERE domain = ?').get(domain);
-          if (!have) saveLogo(domain, await fetchLogo(domain).catch(() => null));
+          if (!have) {
+            const logo = await fetchLogo(domain, same).catch(() => null);
+            stillSame(same);
+            if (logosOff()) break groups;
+            saveLogo(domain, logo);
+          }
           if (!db.prepare('SELECT image FROM logos WHERE domain = ?').get(domain)?.image) domain = '';
         }
         remember.run(name, domain, Date.now());
@@ -126,8 +148,9 @@ export function findLogos() {
     setSetting('logo_finder_last', JSON.stringify({ at: Date.now(), checked, found, more: left }));
     setSetting('logo_finder_error', '');
     return { checked, found, more: left };
-  })().catch((e) => { setSetting('logo_finder_error', e.message); throw e; }).finally(() => { running = null; });
-  return running;
+  })().catch((e) => { if (same()) setSetting('logo_finder_error', e.message); throw e; }).finally(() => { if (running === job) running = null; });
+  running = job;
+  return job;
 }
 
 // Logos you chose yourself come first in the app, ahead of the built-in list; ones Claude found come after it.
@@ -163,36 +186,42 @@ export function installLogoFinder(app) {
     let last = null;
     try { last = JSON.parse(getSetting('logo_finder_last') || 'null'); } catch { /* not run yet */ }
     return {
-      on: getSetting('logo_finder', '1') === '1', hasKey: !!apiKey(), last, error: getSetting('logo_finder_error') || '',
+      on: getSetting('logo_finder', '1') === '1' && !logosOff(), logosOff: logosOff(), hasKey: !!apiKey(), last, error: getSetting('logo_finder_error') || '',
       found: db.prepare("SELECT COUNT(*) n FROM merchant_logos WHERE domain != ''").get().n,
       waiting: waiting(PER_RUN).filter((n) => !PERSONAL.test(n)).length,
     };
   };
   app.get('/api/logos/finder', (_req, res) => res.json(state()));
   app.put('/api/logos/finder', (req, res) => { setSetting('logo_finder', req.body?.on ? '1' : '0'); res.json(state()); });
-  app.post('/api/logos/finder/run', async (_req, res) => {
-    if (!apiKey()) return res.status(400).json({ error: limitMessage() || 'Save an Anthropic API key first.' });
-    try { const r = await findLogos(); res.json({ ...state(), ran: r }); } catch (e) { res.status(502).json({ error: e.message }); }
+  app.post('/api/logos/finder/run', async (req, res) => {
+    if (logosOff()) return res.status(400).json({ error: "Shop logos are switched off. Turn on \"Fetch shops' logos from the internet\" first." });
+    if (!apiKey()) return res.status(400).json({ error: limitMessage(req) || 'Save an Anthropic API key first.' });
+    try { const r = await findLogos(); res.json({ ...state(), ran: r }); } catch (e) { if (!replacedAnswer(res, e)) res.status(502).json({ error: sayError(req, e) }); }
   });
   // Ask Claude to draw an icon for a merchant from a description ("a silver hatchback"). Claude can't
   // make pictures as such, but it can write a small drawing (SVG). The drawing is checked, sent to the
   // page to preview, and only if kept is it turned into a picture there and saved like any chosen picture.
   app.post('/api/logos/draw', async (req, res) => {
-    if (!apiKey()) return res.status(400).json({ error: limitMessage() || 'Drawing an icon needs the AI features switched on in Settings.' });
-    const merchant = String(req.body?.merchant || '').trim().slice(0, 80);
+    if (!apiKey()) return res.status(400).json({ error: limitMessage(req) || 'Drawing an icon needs the AI features switched on in Settings.' });
+    // A shop with a purchase in a private category is never named to the AI: only the description typed is sent.
+    const named = String(req.body?.merchant || '').trim().slice(0, 80);
+    const merchant = shopShowable(named) ? named : '';
     const want = String(req.body?.request || '').trim().slice(0, 200) || merchant;
-    if (!want) return res.status(400).json({ error: 'Say what the icon should show.' });
+    if (!want) return res.status(400).json({ error: named ? 'This shop is kept private from the AI, so its name isn\'t sent. Describe the icon in words instead.' : 'Say what the icon should show.' });
     const source = aiSource();
+    const same = ledgerMark();
     let response;
     try {
-      response = await new Anthropic({ apiKey: apiKey(), timeout: 90_000, maxRetries: 1 }).messages.create({
+      response = await claude(same, { apiKey: apiKey(), timeout: 90_000, maxRetries: 1 }).messages.create({
         model: model('icon'), max_tokens: 6000, system: DRAW_SYSTEM, tools: [DRAW_TOOL],
         messages: [{ role: 'user', content: `The transaction is named: ${merchant || '(not given)'}\nWhat the icon should show: ${want}\nDraw the icon.` }],
       });
     } catch (e) {
-      return res.status(502).json({ error: readableError(e).message });
+      if (replacedAnswer(res, e)) return;
+      return res.status(502).json({ error: sayError(req, readableError(e)) });
     }
-    noteUsage('icon', response, source, "a transaction's name and your description of the icon");
+    stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
+    noteUsage('icon', response, source, merchant ? "a transaction's name and your description of the icon" : 'your description of the icon');
     const svg = cleanSvg(response.content.find((b) => b.type === 'tool_use' && b.name === DRAW_TOOL.name)?.input?.svg);
     if (!svg) return res.status(502).json({ error: "Claude didn't come back with a drawing that can be used. Try again, or describe it differently." });
     res.json({ svg });
@@ -221,8 +250,11 @@ export function installLogoFinder(app) {
     }
     const domain = String(req.body?.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, '');
     if (!DOMAIN.test(domain) || domain.length > 80) return res.status(400).json({ error: 'Enter a website like kroger.com.' });
-    if (!db.prepare('SELECT image FROM logos WHERE domain = ?').get(domain)?.image) saveLogo(domain, await fetchLogo(domain).catch(() => null));
-    if (!db.prepare('SELECT image FROM logos WHERE domain = ?').get(domain)?.image) return res.status(404).json({ error: `No logo was found for ${domain}. Check the address, or choose a picture instead.` });
+    const kept = () => !!db.prepare('SELECT image FROM logos WHERE domain = ?').get(domain)?.image;
+    // A website typed in by hand is still a look-up: with logos switched off only a logo already kept can be chosen.
+    if (!kept() && logosOff()) return res.status(400).json({ error: "Shop logos are switched off, so Ledger can't look up that website. Choose a picture instead, or turn on \"Fetch shops' logos from the internet\"." });
+    if (!kept()) { const same = ledgerMark(); const logo = await fetchLogo(domain, same).catch(() => null); stillSame(same); saveLogo(domain, logo); }
+    if (!kept()) return res.status(404).json({ error: say(req, 'No logo was found for {site}. Check the address, or choose a picture instead.', { site: domain }) });
     set(domain);
     res.json({ ok: true });
   });

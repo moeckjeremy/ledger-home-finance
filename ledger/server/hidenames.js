@@ -1,4 +1,4 @@
-// Hiding names from the AI (2026-11-27, the owner's go-ahead after looking at another app that does it).
+// Hiding names from the AI.
 // On for every household that uses AI. The figures that go to the recap and
 // to Ask your CFO have the household's own names swapped for plain labels before they leave ("Adult 1",
 // "Employer 1", "Checking account 2", "Bank 1"), and the labels are swapped back in the answer before it is
@@ -13,9 +13,8 @@
 // It is a word swap, not a guarantee: a name typed some other way in a note or a question is not caught.
 import { db, getSetting, setSetting } from './db.js';
 
-// Always on since 2026-11-30 (decided then: a household that uses AI has names hidden by
-// default, in keeping with Ledger's privacy aim). It began as a switch that was off until chosen; there is
-// no switch now, and the old setting `ai_hide_names` is no longer read.
+// Always on: a household that uses AI has names hidden, in keeping with Ledger's privacy aim. It began as a switch
+// that was off until chosen; there is no switch now, and the old setting `ai_hide_names` is no longer read.
 export const hideNames = () => true;
 
 const KINDS = { checking: 'Checking account', savings: 'Savings account', credit: 'Credit card', mortgage: 'Mortgage', auto: 'Car loan', loan: 'Loan', investment: 'Investment account', hsa: 'Health savings account', insurance: 'Insurance policy', cash: 'Cash account', property: 'Property' };
@@ -33,6 +32,7 @@ function listed() {
   };
   add(getSetting('mail_your_name'), 'Adult 1');
   add(getSetting('spouse_name'), 'Adult 2');
+  add(getSetting('other_name'), 'Adult 2');   // someone the household shares money with (server/owners.js)
   try {
     db.prepare('SELECT id, name, merchant_like FROM pay_schedules ORDER BY id').all().forEach((p, i) => {
       add(p.name, `Employer ${i + 1}`);

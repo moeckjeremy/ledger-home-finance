@@ -4,10 +4,9 @@
 // other dependents, earned income, child care, college), student loan interest, itemizing, the
 // age-65 deductions and marketplace health insurance. Filing status is 'joint', 'single', 'hoh'
 // (head of household) or 'separate' (married filing separately: each spouse's federal tax is
-// worked out alone and added). An estimate only; what it leaves out is listed in CLAUDE.md.
+// worked out alone and added). An estimate only, which leaves things out (credits beyond the common ones, for one).
 //
-// Rewritten 2026-11-18 (the version before is .claude/snapshots/tax-before-2026-11-18.js). With
-// none of the newer inputs it gives the figures the old one did.
+// With none of the newer inputs it gives the figures the version before it did.
 //
 // Sources:
 //  - Federal brackets and standard deduction, all three statuses: IRS Rev. Proc. 2025-32

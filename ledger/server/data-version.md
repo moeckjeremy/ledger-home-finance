@@ -15,7 +15,7 @@ those, and they survive in the whole-file copy. When it is raised, every device 
 before it can sync again, and each says so ("Update Ledger on this iPhone to keep sharing").
 
 Raising it is rare and deliberate. It needs the Sunday routine (every device sharing a Ledger updates before any
-of them runs the new build) and a line in CLAUDE.md saying which change raised it and why.
+of them runs the new build) and a line in the changelog saying which change raised it and why.
 
 Alongside it, each Ledger records in its own settings (`shaped_by`) the newest release whose start-up has run on
 that data. Copies carry it as `shape`; a device takes a copy in while running only when that shape is at least its

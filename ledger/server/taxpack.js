@@ -7,16 +7,18 @@
 // figures come from the same taxEstimate() the Taxes page shows, handed in by server/index.js.
 //
 // Settings: taxpack_sent (the tax year whose January copy has gone out).
+import { csvCell } from './csv.js';
 import { cents } from './money.js';
 import PDFDocument from 'pdfkit';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { canSendMail, sendWithFiles } from './mail.js';
 import './receipts.js';
 import { appendPdfs, docList, docsForPack, docsOn, installTaxDocs } from './taxdocs.js';
+import { sayError } from './i18n.js';
 
 const money = cents;
 const FILING = { joint: 'Married filing jointly', separate: 'Married filing separately', single: 'Single', hoh: 'Head of household' };
-const csv = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csv = csvCell;
 
 /** Every purchase claimed for tax in the year, business and classroom. */
 function claimed(year) {
@@ -207,7 +209,9 @@ export function installTaxPack(app, { taxEstimate }) {
 
   // ?receipts=1 adds the receipt pictures. The emailed copy never carries them: it would be too large to send.
   app.get('/api/tax/pack.pdf', async (req, res) => {
+    const same = ledgerMark();
     const { t, files } = await build(req.query.receipts === '1');
+    stillSame(same);   // never a pack made partly from a Ledger brought in while it was made
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${files[0].filename}"`);
     res.send(files[0].content);
@@ -234,8 +238,10 @@ export function installTaxPack(app, { taxEstimate }) {
     if (!canSendMail()) return res.status(400).json({ error: 'Set up the summary email in Settings first: the tax pack is sent through it.' });
     const to = String(req.body?.to || '').split(',').map((x) => x.trim()).filter(Boolean);
     if (!to.length || to.some((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x)) || to.length > 4) return res.status(400).json({ error: 'Enter one to four email addresses, separated by commas.' });
-    try { const { t, files } = await build(); await sendWithFiles(to.join(', '), `Tax pack for ${t.year}`, text(t.year), files); res.json({ ok: true, to }); }
-    catch (e) { res.status(502).json({ error: e.message }); }
+    // Sent only if it was made wholly from the Ledger the address was typed into (server/db.js, ledgerMark).
+    const same = ledgerMark();
+    try { const { t, files } = await build(); stillSame(same); await sendWithFiles(to.join(', '), `Tax pack for ${t.year}`, text(t.year), files); res.json({ ok: true, to }); }
+    catch (e) { if (!replacedAnswer(res, e)) res.status(502).json({ error: sayError(req, e) }); }
   });
   // In January after the tax year, once, to the household's own addresses.
   const january = async () => {
@@ -244,8 +250,13 @@ export function installTaxPack(app, { taxEstimate }) {
     if (getSetting('taxes_off') === '1') return;
     if (!(now.getFullYear() === t.year + 1 && now.getMonth() === 0 && now.getDate() >= 2) || getSetting('taxpack_sent') === String(t.year)) return;
     if (!canSendMail() || getSetting('mail_on') !== '1' || now.getHours() < 8 || now.getHours() >= 20) return;
+    // The pack is one household's: it goes only to the addresses of the Ledger it was made from, and is noted there
+    // (server/db.js, ledgerMark). Making it yields, so another Ledger may have been brought in meanwhile.
+    const same = ledgerMark();
     const { files } = await build();
+    stillSame(same);
     await sendWithFiles(getSetting('mail_to'), `Your ${t.year} tax pack from Ledger`, `${text(t.year)}\n\nForward this to whoever prepares your taxes, or send it to them from the Taxes page. You can make a fresh copy there at any time, for example once the last W-2 figures are in.`, files);
+    stillSame(same);
     setSetting('taxpack_sent', String(t.year));
   };
   setInterval(() => january().catch(() => {}), 3600_000).unref();

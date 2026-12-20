@@ -1,4 +1,4 @@
-// Money in that isn't pay (added 2026-11-18, the owner's idea).
+// Money in that isn't pay.
 //
 // Until now any deposit Ledger didn't recognize was filed as Income, so birthday money, a card's
 // rewards, a balance transfer, a reimbursement or cash paid in all inflated a household's income.

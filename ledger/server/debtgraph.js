@@ -12,6 +12,7 @@
 // any standing extra, the same as the payoff dates on the page.
 import { whole } from './money.js';
 import { db } from './db.js';
+import { say } from './i18n.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS debt_history (
   account_id INTEGER NOT NULL, date TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT 0,
@@ -38,14 +39,14 @@ function schedule(balance, apr, payment, cap = 720) {
 
 const dollars = whole;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const monthName = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+const monthName = (d, req) => `${say(req, MONTHS[Number(d.slice(5, 7)) - 1])} ${d.slice(0, 4)}`;
 
 /**
  * "What stands out" under a debt's graph (2026-11-23, in place of an AI summary): up to four plain
  * facts worked out from the statements loaded for it. Facts only: no advice, nothing about what to pay
  * first. Each needs enough history to be true, so a debt with little loaded says little or nothing.
  */
-export function standOut(d, hist, today = new Date()) {
+export function standOut(d, hist, today = new Date(), req = null) {
   const s = hist.filter((h) => !h.extra && h.balance != null);
   if (s.length < 3) return [];
   const out = [];
@@ -53,12 +54,15 @@ export function standOut(d, hist, today = new Date()) {
   const year = today.getFullYear();
 
   // 1. Where it stands against about six months ago.
-  const sixAgo = new Date(today.getFullYear(), today.getMonth() - 6, today.getDate());
+  // The same day six months back, or that month's last day when it is shorter (August 31 gives February 28, not March 3).
+  const sixAgo = new Date(today.getFullYear(), today.getMonth() - 6, 1);
+  sixAgo.setDate(Math.min(today.getDate(), new Date(sixAgo.getFullYear(), sixAgo.getMonth() + 1, 0).getDate()));
+  sixAgo.setHours(23, 59, 59); // a reading taken on that day counts
   const then = s.filter((h) => new Date(`${h.date}T12:00:00`) <= sixAgo).pop() || (s.length >= 4 ? s[0] : null);
   if (then && then.balance > 0) {
     const diff = d.balance - then.balance;
-    if (Math.abs(diff) < Math.max(25, then.balance * 0.01)) out.push(`About where it was in ${monthName(then.date)} (${dollars(then.balance)}).`);
-    else out.push(`${diff < 0 ? 'Down' : 'Up'} ${dollars(Math.abs(diff))} since ${monthName(then.date)}, when it was ${dollars(then.balance)}.`);
+    if (Math.abs(diff) < Math.max(25, then.balance * 0.01)) out.push(say(req, 'About where it was in {month} ({amount}).', { month: monthName(then.date, req), amount: dollars(then.balance) }));
+    else out.push(say(req, diff < 0 ? 'Down {change} since {month}, when it was {amount}.' : 'Up {change} since {month}, when it was {amount}.', { change: dollars(Math.abs(diff)), month: monthName(then.date, req), amount: dollars(then.balance) }));
   }
 
   // 2. Interest this year, and which way it is going.
@@ -69,12 +73,12 @@ export function standOut(d, hist, today = new Date()) {
     let trend = '';
     if (s.length >= 6) {
       const late = avg(s.slice(-3)), early = avg(s.slice(-6, -3));
-      if (late > early * 1.15 && late - early > 3) trend = ` It is rising: about ${dollars(late)} a month lately, up from ${dollars(early)}.`;
-      else if (late < early * 0.85 && early - late > 3) trend = ` It is falling: about ${dollars(late)} a month lately, down from ${dollars(early)}.`;
+      if (late > early * 1.15 && late - early > 3) trend = ' ' + say(req, 'It is rising: about {late} a month lately, up from {early}.', { late: dollars(late), early: dollars(early) });
+      else if (late < early * 0.85 && early - late > 3) trend = ' ' + say(req, 'It is falling: about {late} a month lately, down from {early}.', { late: dollars(late), early: dollars(early) });
     }
-    out.push(`Interest so far in ${year}: ${dollars(interest)}.${trend}`);
+    out.push(say(req, 'Interest so far in {year}: {amount}.', { year, amount: dollars(interest) }) + trend);
   } else if (card && mine.length >= 3) {
-    out.push(`No interest charged so far in ${year}.`);
+    out.push(say(req, 'No interest charged so far in {year}.', { year }));
   }
 
   // 3. Cards: how often the statement was cleared, and how often nothing was paid.
@@ -83,20 +87,20 @@ export function standOut(d, hist, today = new Date()) {
     if (pairs.length >= 3) {
       const full = pairs.filter((p) => p.paid >= p.prev - 0.01).length;
       const none = pairs.filter((p) => p.paid < 0.01).length;
-      if (full === pairs.length) out.push(`Paid in full after every one of the last ${pairs.length} statements.`);
-      else if (full > 0) out.push(`Paid in full after ${full} of the last ${pairs.length} statements.`);
-      if (none > 0) out.push(`No payment was made in ${none} of the last ${pairs.length} statement periods.`);
+      if (full === pairs.length) out.push(say(req, 'Paid in full after every one of the last {n} statements.', { n: pairs.length }));
+      else if (full > 0) out.push(say(req, 'Paid in full after {full} of the last {n} statements.', { full, n: pairs.length }));
+      if (none > 0) out.push(say(req, 'No payment was made in {none} of the last {n} statement periods.', { none, n: pairs.length }));
     }
     const top = Math.max(...s.map((h) => h.balance));
-    if (s.length >= 6 && d.balance > 0 && d.balance >= top - 0.01) out.push(`What you owe today is the most in the ${s.length} months on record.`);
+    if (s.length >= 6 && d.balance > 0 && d.balance >= top - 0.01) out.push(say(req, 'What you owe today is the most in the {n} months on record.', { n: s.length }));
   } else {
     // 4. Loans: how much of each payment now reaches the principal.
     const share = (h) => (h.principal + h.interest > 0 ? Math.round((h.principal / (h.principal + h.interest)) * 100) : null);
     const paying = s.filter((h) => h.principal > 0 && h.interest > 0);
     if (paying.length >= 6) {
       const first = share(paying[0]), last = share(paying[paying.length - 1]);
-      if (first != null && last != null && Math.abs(last - first) >= 2) out.push(`Of each payment, ${last}% now goes to principal. It was ${first}% in ${monthName(paying[0].date)}.`);
-      else if (last != null) out.push(`Of each payment, about ${last}% goes to principal and the rest to interest.`);
+      if (first != null && last != null && Math.abs(last - first) >= 2) out.push(say(req, 'Of each payment, {last}% now goes to principal. It was {first}% in {month}.', { last, first, month: monthName(paying[0].date, req) }));
+      else if (last != null) out.push(say(req, 'Of each payment, about {last}% goes to principal and the rest to interest.', { last }));
     }
   }
   return out.slice(0, 4);
@@ -114,7 +118,8 @@ export function installDebtGraph(app, { debtPlan }) {
     const months = [ym(monthAfter(0))];
     const series = order.map((d, i) => ({ id: d.id, name: d.name, type: d.type, values: [round(bal[i])] }));
     let debtFree = null;
-    for (let m = 1; m <= 480 && bal.some((b) => b > 0.005); m++) {
+    // As far ahead as the payoff plan looks (720 months), so the picture and the plan's date never disagree.
+    for (let m = 1; m <= 720 && bal.some((b) => b > 0.005); m++) {
       let pool = p.extra;
       order.forEach((d, i) => {
         // A finished payment rolls on to the next debt, except a minimum-only loan's, which was never part of the pool.
@@ -169,7 +174,7 @@ export function installDebtGraph(app, { debtPlan }) {
       regularToCome: plain && !plain.never ? { interest: sum(plain.rows, 'interest'), months: plain.rows.length, payoff: ym(monthAfter(plain.rows.length)) } : null,
       // Under the payoff plan this debt may go sooner than at its own payment, once smaller ones are cleared.
       planMonths: d.planMonths ?? null,
-      notes: standOut(d, hist),
+      notes: standOut(d, hist, new Date(), req),
     });
   });
 }

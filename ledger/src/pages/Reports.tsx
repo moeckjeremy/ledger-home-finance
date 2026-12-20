@@ -5,8 +5,9 @@ import { useState } from 'react';
 import { Logo, Skeleton, reducedMotion } from '../ui';
 import { FlowCard } from './Flow';
 import { SharesCard } from './Shares';
+import { t } from '../i18n';
 
-const OTHER = { id: 0, name: 'Everything else', color: 'var(--ink3)', icon: '📦' };
+const OTHER = { id: 0, name: t('Everything else'), color: 'var(--ink3)', icon: '📦' };
 
 export default function Reports() {
   const owners = useOwners();
@@ -43,17 +44,17 @@ export default function Reports() {
     <div className="stack">
       {owners.marked && (
         <div className="owner-filter">
-          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Whose spending">
-            <option value="">Everyone's spending</option>
-            {owners.list.map((w) => <option key={w} value={w}>{owners.possessive(w)} accounts</option>)}
+          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label={t('Whose spending')}>
+            <option value="">{t("Everyone's spending")}</option>
+            {owners.list.map((w) => <option key={w} value={w}>{t('{who} accounts', { who: owners.possessive(w) })}</option>)}
           </select>
         </div>
       )}
       <section className="tiles">
-        <div className="tile"><div className="label">Average month</div><div className="value">{money(avg)}</div><div className="sub">last {full.length} full months</div></div>
-        <div className="tile"><div className="label">Highest month</div><div className="value">{money(high?.total ?? 0)}</div><div className="sub">{high ? periodLong(high.month) : ''}</div></div>
-        <div className="tile"><div className="label">Lowest month</div><div className="value">{money(low?.total ?? 0)}</div><div className="sub">{low ? periodLong(low.month) : ''}</div></div>
-        <div className="tile"><div className="label">Past 12 months</div><div className="value">{money(months.reduce((a, m) => a + m.total, 0))}</div><div className="sub">total spending</div></div>
+        <div className="tile"><div className="label">{t('Average month')}</div><div className="value">{money(avg)}</div><div className="sub">{t('last {n} full months', { n: full.length })}</div></div>
+        <div className="tile"><div className="label">{t('Highest month')}</div><div className="value">{money(high?.total ?? 0)}</div><div className="sub">{high ? periodLong(high.month) : ''}</div></div>
+        <div className="tile"><div className="label">{t('Lowest month')}</div><div className="value">{money(low?.total ?? 0)}</div><div className="sub">{low ? periodLong(low.month) : ''}</div></div>
+        <div className="tile"><div className="label">{t('Past 12 months')}</div><div className="value">{money(months.reduce((a, m) => a + m.total, 0))}</div><div className="sub">{t('total spending')}</div></div>
       </section>
 
       <FlowCard months={months.map((m) => m.month)} who={who} />
@@ -61,7 +62,7 @@ export default function Reports() {
 
       <section className="card">
         <div className="card-head">
-          <h2>Spending by category</h2>
+          <h2>{t('Spending by category')}</h2>
           <div className="legend">
             {series.map((c: any) => <span key={c.id}><i style={{ background: c.color }} />{c.name}</span>)}
           </div>
@@ -95,9 +96,9 @@ export default function Reports() {
 
       <div className="cols">
         <section className="card">
-          <div className="card-head"><h2>Category averages</h2></div>
+          <div className="card-head"><h2>{t('Category averages')}</h2></div>
           <table className="table">
-            <thead><tr><th>Category</th><th className="r">Per month</th><th className="r">Budget</th></tr></thead>
+            <thead><tr><th>{t('Category')}</th><th className="r">{t('Per month')}</th><th className="r">{t('Budget')}</th></tr></thead>
             <tbody>
               {ranked.map((c: any) => {
                 const a = totals[c.id] / months.length;
@@ -113,9 +114,9 @@ export default function Reports() {
           </table>
         </section>
         <section className="card">
-          <div className="card-head"><h2>Top shops</h2><span className="sub">Past 3 months</span></div>
+          <div className="card-head"><h2>{t('Top shops')}</h2><span className="sub">{t('Past 3 months')}</span></div>
           <table className="table">
-            <thead><tr><th>Merchant</th><th className="r">Visits</th><th className="r">Total</th></tr></thead>
+            <thead><tr><th>{t('Merchant')}</th><th className="r">{t('Visits')}</th><th className="r">{t('Total')}</th></tr></thead>
             <tbody>
               {data.merchants.map((m: any) => (
                 <tr key={m.merchant}><td><span className="with-logo"><Logo edit name={m.merchant} fallback={m.icon} />{m.merchant}</span></td><td className="r num sub">{m.count}</td><td className="r num">{money(m.total)}</td></tr>

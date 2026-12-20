@@ -12,7 +12,7 @@
 // works like a savings goal): `follow` = 'tax' means its amount isn't typed. It is whatever the Taxes
 // page says is owed, worked out afresh each time, so the goal moves as income and withholding do.
 // The figure comes from server/index.js through setTaxTarget (this file can't import that one).
-import { db, iso } from './db.js';
+import { db, iso, realDate } from './db.js';
 import { keepForUndo } from './undo.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS goals (
@@ -27,7 +27,7 @@ const taxNow = () => { try { return taxTarget ? taxTarget() : null; } catch { re
 
 const round = (n) => Math.round(n * 100) / 100;
 const LINKABLE = ['savings', 'checking', 'investment', 'hsa'];
-const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00`));
+const isDate = (d) => realDate(d);   // a day the calendar has (db.js)
 
 /** Every goal with what's saved, what's left and the monthly amount needed. */
 if (!db.prepare('PRAGMA table_info(goals)').all().some((c) => c.name === 'sort')) db.exec('ALTER TABLE goals ADD COLUMN sort REAL');
@@ -59,7 +59,7 @@ export function goals() {
       id: g.id, name: g.name, icon: g.icon, target: g.target, target_date: g.target_date || null,
       account: acct ? { id: acct.id, name: acct.name } : null, linkGone: !!g.account_id && !acct,
       follow: g.follow || null, basis: g.follow === 'tax' ? tax?.basis ?? 'none' : null,
-      saved, left, pct: g.target > 0 ? Math.min(100, Math.round((saved / g.target) * 100)) : 0, done: g.target > 0 && left <= 0,
+      saved, left, pct: g.target > 0 ? (left <= 0 ? 100 : Math.min(99, Math.round((saved / g.target) * 100))) : 0, done: g.target > 0 && left <= 0,
       past: !!g.target_date && g.target_date < today && left > 0,
       perMonth: left > 0 && months ? round(left / months) : null, months,
     };

@@ -8,7 +8,7 @@
 // reads "enc:v1:" + base64(12-byte iv, 16-byte tag, ciphertext) under AES-256-GCM, with the setting's own name bound
 // in as additional data, so a sealed value can't be moved to another setting.
 //
-// Shipped in two steps (the main builder, 2026-12-05): with SEAL_ON false every read already understands sealed
+// Shipped in two steps: with SEAL_ON false every read already understands sealed
 // values but nothing is sealed, so going back one version never breaks a bank connection. The next release turns
 // SEAL_ON on; one version back is then still a build that can read them.
 //

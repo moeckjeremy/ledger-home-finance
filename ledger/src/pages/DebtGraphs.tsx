@@ -1,6 +1,8 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { compact, money, monthLong, monthsFromNow, useData } from '../lib';
 import { Modal, reducedMotion } from '../ui';
+import { t } from '../i18n';
+import { withEl } from './Dashboard';
 
 // Graphs for the Debt page (server/debtgraph.js). Kept out of the way until asked for: each debt has "Show
 // graph", which opens `DebtGraph` in a pop-up, and `DebtsTogether` sits in a fold at the top of the page.
@@ -11,10 +13,10 @@ const COLORS = ['#4a93ea', '#e0703f', '#3fbf7f', '#b78be8', '#e0a13a', '#5ac8c8'
 /** One debt: where its balance has been and is going, and what each year's payments go to. */
 export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () => void; onUpload?: () => void }) {
   const { data: g } = useData<any>(`/api/debts/${id}/graph`);
-  // While it loads: the graph's own shape, not a sentence (the designer's UX audit, 2026-12-12).
+  // While it loads: the graph's own shape, not a sentence.
   if (!g) return (
-    <Modal title="Loading the graph…" onClose={onClose}>
-      <div className="debt-graph skel" aria-busy="true" aria-label="Loading">
+    <Modal title={t('Loading the graph…')} onClose={onClose}>
+      <div className="debt-graph skel" aria-busy="true" aria-label={t('Loading')}>
         <div className="graph-figs">{[0, 1, 2].map((i) => <div key={i}><i style={{ width: '60%' }} /><i className="big" style={{ width: '80%' }} /></div>)}</div>
         <i className="big" style={{ width: '35%' }} />
         <i className="skel-chart" />
@@ -42,7 +44,7 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
   const anim = !reducedMotion();
   // The question is written into the CFO's box for the person to read and send; nothing is asked by itself.
   const askCfo = () => {
-    const q = `Talk me through my ${g.name}: how it has gone lately and what the figures on its graph mean. Ledger noted: ${(g.notes || []).join(' ')}`;
+    const q = t('Talk me through my {name}: how it has gone lately and what the figures on its graph mean. Ledger noted: {notes}', { name: g.name, notes: (g.notes || []).join(' ') });
     try { sessionStorage.setItem('ledger-cfo-draft', q); } catch { /* private window */ }
     onClose();
     dispatchEvent(new Event('ledger-cfo'));
@@ -52,25 +54,25 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
     <Modal title={g.name} onClose={onClose}>
       <div className="debt-graph">
         <div className="graph-figs">
-          <div><span>Owed today</span><b>{money(g.balance)}</b></div>
-          {g.paid && <div><span>Principal paid since {yearOf(g.paid.since)}</span><b>{money(g.paid.principal)}</b></div>}
-          {g.paid && <div><span>Interest paid since {yearOf(g.paid.since)}</span><b>{money(g.paid.interest)}</b></div>}
-          {g.toCome && <div><span>Interest still to come</span><b>{money(g.toCome.interest)}</b></div>}
-          {g.toCome && <div><span>Paid off</span><b>{monthLong(g.toCome.payoff)}</b></div>}
+          <div><span>{t('Owed today')}</span><b>{money(g.balance)}</b></div>
+          {g.paid && <div><span>{t('Principal paid since {year}', { year: yearOf(g.paid.since) })}</span><b>{money(g.paid.principal)}</b></div>}
+          {g.paid && <div><span>{t('Interest paid since {year}', { year: yearOf(g.paid.since) })}</span><b>{money(g.paid.interest)}</b></div>}
+          {g.toCome && <div><span>{t('Interest still to come')}</span><b>{money(g.toCome.interest)}</b></div>}
+          {g.toCome && <div><span>{t('Paid off')}</span><b>{monthLong(g.toCome.payoff)}</b></div>}
         </div>
 
         {g.notes?.length > 0 && (
           <div className="graph-notes">
-            <h3>What stands out</h3>
+            <h3>{t('What stands out')}</h3>
             <ul>{g.notes.map((n: string) => <li key={n}>{n}</li>)}</ul>
-            <button type="button" className="link" onClick={askCfo}>Ask your CFO about this debt</button>
+            <button type="button" className="link" onClick={askCfo}>{t('Ask your CFO about this debt')}</button>
           </div>
         )}
 
-        {!g.ready && <p className="sub">Add this debt's rate and monthly payment on the Debt page and Ledger can draw where it is heading.</p>}
-        {g.never && <p className="sub bad">At this payment the balance never falls: the payment doesn't cover the interest.</p>}
+        {!g.ready && <p className="sub">{t("Add this debt's rate and monthly payment on the Debt page and Ledger can draw where it is heading.")}</p>}
+        {g.never && <p className="sub bad">{t("At this payment the balance never falls: the payment doesn't cover the interest.")}</p>}
 
-        <h3>Balance over time</h3>
+        <h3>{t('Balance over time')}</h3>
         <div className="chart" style={{ height: 240 }}>
           <ResponsiveContainer>
             <ComposedChart data={line} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
@@ -80,9 +82,9 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
               <Tooltip cursor={{ stroke: 'var(--axis)' }} content={({ active, payload }: any) => (active && payload?.length ? (
                 <div className="tip">
                   <div className="tip-title">{monthLong(payload[0].payload.month)}</div>
-                  {payload[0].payload.past != null && <div className="tip-row"><span>Owed</span><b>{money(payload[0].payload.past)}</b></div>}
-                  {payload[0].payload.future != null && payload[0].payload.past == null && <div className="tip-row"><span>Expected</span><b>{money(payload[0].payload.future)}</b></div>}
-                  {payload[0].payload.regular != null && payload[0].payload.past == null && <div className="tip-row"><span>Regular payment only</span><b>{money(payload[0].payload.regular)}</b></div>}
+                  {payload[0].payload.past != null && <div className="tip-row"><span>{t('Owed')}</span><b>{money(payload[0].payload.past)}</b></div>}
+                  {payload[0].payload.future != null && payload[0].payload.past == null && <div className="tip-row"><span>{t('Expected')}</span><b>{money(payload[0].payload.future)}</b></div>}
+                  {payload[0].payload.regular != null && payload[0].payload.past == null && <div className="tip-row"><span>{t('Regular payment only')}</span><b>{money(payload[0].payload.regular)}</b></div>}
                 </div>
               ) : null)} />
               <Area dataKey="past" stroke="var(--accent)" strokeWidth={2.5} fill="var(--accent)" fillOpacity={0.12} dot={g.past.length < 3} isAnimationActive={anim} connectNulls />
@@ -92,17 +94,17 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
           </ResponsiveContainer>
         </div>
         <p className="graph-key">
-          <span><i className="k solid" />What you've owed</span>
-          {g.future.length > 0 && <span><i className="k dash" />Where it's heading at {money(g.payment + g.extra)} a month</span>}
-          {g.regular && <span><i className="k faint" />With the regular {money(g.payment)} only</span>}
+          <span><i className="k solid" />{t("What you've owed")}</span>
+          {g.future.length > 0 && <span><i className="k dash" />{t("Where it's heading at {amount} a month", { amount: money(g.payment + g.extra) })}</span>}
+          {g.regular && <span><i className="k faint" />{t('With the regular {amount} only', { amount: money(g.payment) })}</span>}
         </p>
-        {g.regularToCome && g.toCome && <p className="sub">Your extra {money(g.extra)} a month ends it {g.regularToCome.months - g.toCome.months} months sooner and saves about {money(g.regularToCome.interest - g.toCome.interest)} in interest.</p>}
-        {g.toCome && g.planMonths != null && g.planMonths < g.toCome.months && <p className="sub">That line is this debt at its own payment. Under your payoff plan, with the extra money and finished payments rolling into it, it is gone sooner: <b>{monthsFromNow(g.planMonths)}</b>.</p>}
-        {g.past.length < 3 && <p className="sub">Ledger has only known this balance for a short while, so the past is brief. It fills in as time goes on.</p>}
+        {g.regularToCome && g.toCome && <p className="sub">{t('Your extra {amount} a month ends it {n} months sooner and saves about {saved} in interest.', { amount: money(g.extra), n: g.regularToCome.months - g.toCome.months, saved: money(g.regularToCome.interest - g.toCome.interest) })}</p>}
+        {g.toCome && g.planMonths != null && g.planMonths < g.toCome.months && <p className="sub">{withEl(t('That line is this debt at its own payment. Under your payoff plan, with the extra money and finished payments rolling into it, it is gone sooner: {when}.'), 'when', <b>{monthsFromNow(g.planMonths)}</b>)}</p>}
+        {g.past.length < 3 && <p className="sub">{t('Ledger has only known this balance for a short while, so the past is brief. It fills in as time goes on.')}</p>}
 
         {!card && g.years.length > 0 && (
           <>
-            <h3>Where each year's payments go</h3>
+            <h3>{t("Where each year's payments go")}</h3>
             <div className="chart" style={{ height: 220 }}>
               <ResponsiveContainer>
                 <BarChart data={g.years} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
@@ -114,9 +116,9 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
                     const y = payload[0].payload, p = y.principal + y.projPrincipal, i = y.interest + y.projInterest;
                     return (
                       <div className="tip">
-                        <div className="tip-title">{y.year}{y.projPrincipal + y.projInterest > 0 ? (y.principal + y.interest > 0 ? ' (part still to come)' : ' (expected)') : ''}</div>
-                        <div className="tip-row"><span>To principal</span><b>{money(p)}</b></div>
-                        <div className="tip-row"><span>To interest</span><b>{money(i)}</b></div>
+                        <div className="tip-title">{y.year}{y.projPrincipal + y.projInterest > 0 ? ' ' + (y.principal + y.interest > 0 ? t('(part still to come)') : t('(expected)')) : ''}</div>
+                        <div className="tip-row"><span>{t('To principal')}</span><b>{money(p)}</b></div>
+                        <div className="tip-row"><span>{t('To interest')}</span><b>{money(i)}</b></div>
                       </div>
                     );
                   }} />
@@ -128,21 +130,23 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
               </ResponsiveContainer>
             </div>
             <p className="graph-key">
-              <span><i className="k box" style={{ background: 'var(--accent)' }} />Principal (comes off what you owe)</span>
-              <span><i className="k box" style={{ background: 'var(--series2)' }} />Interest (the lender's charge)</span>
-              <span><i className="k box pale" style={{ background: 'var(--ink3)' }} />Paler: still to come</span>
+              <span><i className="k box" style={{ background: 'var(--accent)' }} />{t('Principal (comes off what you owe)')}</span>
+              <span><i className="k box" style={{ background: 'var(--series2)' }} />{t("Interest (the lender's charge)")}</span>
+              <span><i className="k box pale" style={{ background: 'var(--ink3)' }} />{t('Paler: still to come')}</span>
             </p>
-            {!g.paid && <p className="sub">The years ahead are worked out from the balance, rate and payment. Past years appear when a lender's payment history has been loaded for this debt{g.years[0]?.year === thisYear ? '' : ''}.</p>}
+            {!g.paid && <p className="sub">{t("The years ahead are worked out from the balance, rate and payment. Past years appear when a lender's payment history has been loaded for this debt.")}{g.years[0]?.year === thisYear ? '' : ''}</p>}
           </>
         )}
-        {card && <p className="sub">A card's balance moves with what you spend, so only the balance is drawn. The dashed line is where it goes at the payment above with no new spending.</p>}
+        {card && <p className="sub">{t("A card's balance moves with what you spend, so only the balance is drawn. The dashed line is where it goes at the payment above with no new spending.")}</p>}
         {onUpload && (
           <div className="graph-upload">
-            <button type="button" onClick={onUpload}>Upload past statements</button>
-            <small>Earlier statements make this graph more accurate: each one adds the real balance for its month{card ? '' : ', and the principal and interest you paid'}, so the past is drawn from your lender's own figures. Choose as many as you like at once.</small>
+            <button type="button" onClick={onUpload}>{t('Upload past statements')}</button>
+            <small>{card
+              ? t("Earlier statements make this graph more accurate: each one adds the real balance for its month, so the past is drawn from your lender's own figures. Choose as many as you like at once.")
+              : t("Earlier statements make this graph more accurate: each one adds the real balance for its month, and the principal and interest you paid, so the past is drawn from your lender's own figures. Choose as many as you like at once.")}</small>
           </div>
         )}
-        <p className="fine">Estimates: a fixed rate, the same payment every month, and no new charges.</p>
+        <p className="fine">{t('Estimates: a fixed rate, the same payment every month, and no new charges.')}</p>
       </div>
     </Modal>
   );
@@ -152,7 +156,7 @@ export function DebtGraph({ id, onClose, onUpload }: { id: number; onClose: () =
 export function DebtsTogether() {
   const { data: g } = useData<any>('/api/debts/graph');
   if (!g) return null;
-  if (!g.series.length) return <p className="sub">Add a rate and a monthly payment to your debts and Ledger will draw them all heading to zero.</p>;
+  if (!g.series.length) return <p className="sub">{t('Add a rate and a monthly payment to your debts and Ledger will draw them all heading to zero.')}</p>;
   const at = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1;
   const rows = g.months.map((m: string, i: number) => Object.fromEntries([['month', m], ['t', at(m)], ...g.series.map((s: any) => [`d${s.id}`, s.values[i]])]));
   const span = [rows[0].t, rows[rows.length - 1].t];
@@ -162,7 +166,9 @@ export function DebtsTogether() {
   const anim = !reducedMotion();
   return (
     <div className="debt-graph">
-      <p className="sub first">Everything you owe, stacked, from today to {g.debtFree ? <b>{monthLong(g.debtFree)}</b> : 'the years ahead'}{g.debtFree ? ', when the last of it is paid under your plan' : ''}: smallest balance first, each finished payment rolling on to the next, the mortgage last.</p>
+      <p className="sub first">{g.debtFree
+        ? withEl(t('Everything you owe, stacked, from today to {when}, when the last of it is paid under your plan: smallest balance first, each finished payment rolling on to the next, the mortgage last.'), 'when', <b>{monthLong(g.debtFree)}</b>)
+        : t('Everything you owe, stacked, from today to the years ahead: smallest balance first, each finished payment rolling on to the next, the mortgage last.')}</p>
       <div className="chart" style={{ height: 280 }}>
         <ResponsiveContainer>
           <AreaChart data={rows} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
@@ -176,7 +182,7 @@ export function DebtsTogether() {
                 <div className="tip">
                   <div className="tip-title">{monthLong(r.month)}</div>
                   {owed.map((s: any) => <div className="tip-row" key={s.id}><span>{s.name}</span><b>{money(r[`d${s.id}`])}</b></div>)}
-                  <div className="tip-row"><span>Together</span><b>{money(owed.reduce((a: number, s: any) => a + r[`d${s.id}`], 0))}</b></div>
+                  <div className="tip-row"><span>{t('Together')}</span><b>{money(owed.reduce((a: number, s: any) => a + r[`d${s.id}`], 0))}</b></div>
                 </div>
               );
             }} />
@@ -185,7 +191,7 @@ export function DebtsTogether() {
         </ResponsiveContainer>
       </div>
       <p className="graph-key">{g.series.map((s: any, i: number) => <span key={s.id}><i className="k box" style={{ background: COLORS[i % COLORS.length] }} />{s.name}</span>)}</p>
-      {g.waiting.length > 0 && <p className="sub">Not drawn, because the rate or payment is missing: {g.waiting.join(', ')}.</p>}
+      {g.waiting.length > 0 && <p className="sub">{t('Not drawn, because the rate or payment is missing: {names}.', { names: g.waiting.join(', ') })}</p>}
     </div>
   );
 }

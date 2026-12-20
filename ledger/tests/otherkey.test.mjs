@@ -1,5 +1,5 @@
-// The other AI's key (server/otherai.js, ai_other_key) is kept like the Anthropic key in every way (2026-12-09, the
-// main builder's review of 0.2.11). Saved through the page's own route with a made-up key a stand-in AI on this
+// The other AI's key (server/otherai.js, ai_other_key) is kept like the Anthropic key in every way (2026-12-09,
+// 0.2.11). Saved through the page's own route with a made-up key a stand-in AI on this
 // machine accepts, then: no GET answer carries it (every route the server declares, the error log among them, after a
 // failed request has been noted); a whole-Ledger file made without its connections holds neither the key nor the
 // own model's address anywhere in it; and a view-only copy (as on a second device) drops both at start-up. Nothing

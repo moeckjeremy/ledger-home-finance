@@ -6,9 +6,10 @@
 // a pattern rule could not be taken off from the app at all. Settings, "What Ledger has learned"
 // lists them with Remove. Taking a rule off changes nothing already filed; it only stops the rule
 // applying to what comes next.
+import { csvCell } from './csv.js';
 import { db } from './db.js';
 
-const csv = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csv = csvCell;
 
 export function installRules(app) {
   app.get('/api/rules', (_req, res) => {

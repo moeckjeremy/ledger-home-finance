@@ -15,3 +15,7 @@ export function heldMatches(one: { merchant: string; at: number }, rows: Row[]):
   const fits = rows.filter((t) => days.includes(t.date) && t.amount < 0 && (one.merchant || !!t.manual));
   return fits.slice(0, one.merchant ? 1 : 3).map((t) => ({ name: t.merchant, amount: Math.abs(t.amount), date: t.date }));
 }
+
+/** Whether a waiting tap may be left to the bank: only when a bank is connected and its saved access opens, since
+ *  then its next download brings the purchase in. Otherwise nothing would, and the choice isn't offered. */
+export const bankWillAdd = (s: { connected?: boolean; cantOpen?: boolean; refused?: boolean } | null | undefined) => !!s?.connected && !s?.cantOpen && !s?.refused;

@@ -14,12 +14,13 @@
 // replaces the rule for the years it covers, since it knows about bank holidays. The dates can be
 // typed, or read by Claude from a photo or PDF of the calendar and then checked before saving.
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso } from './db.js';
+import { db, iso, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { payDates } from './cashflow.js';
 import { isGigPay } from './gig.js';
 import { changesOf } from './changes.js';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage } from './ai.js';
+import { noteUsage, aiSource, limitMessage, claude } from './ai.js';
+import { say, sayError } from './i18n.js';
 
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00`)) && iso(new Date(`${d}T12:00:00`)) === d;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -107,7 +108,8 @@ const TOOL = {
 const SYSTEM = `You read an employer's payroll calendar (a photo, screenshot or PDF) and list its pay dates: the days employees are paid. Calendars often also mark other days, such as timesheet deadlines, payroll due dates, pay period start and end dates, and holidays. Leave those out. If a legend or shading shows which days are pay dates, follow it. Give each date as YYYY-MM-DD, using the year printed on the calendar. If something is ambiguous (a date that could be a pay date or a deadline, an unclear year), include your best reading and say what to check in "unsure".`;
 
 async function readCalendar(mediaType, data) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+  const same = ledgerMark();
+  const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
   const source = aiSource();
   const file = mediaType === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: mediaType, data } }
@@ -121,6 +123,7 @@ async function readCalendar(mediaType, data) {
   } catch (e) {
     throw readableError(e);
   }
+  stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
   noteUsage('paydays', response, source, 'a pay calendar you uploaded');
   if (response.stop_reason === 'refusal') throw new Error('Claude declined to read that file.');
   const call = response.content.find((b) => b.type === 'tool_use' && b.name === TOOL.name);
@@ -161,7 +164,7 @@ export function installPaydays(app) {
     if (!db.prepare('SELECT 1 FROM pay_schedules WHERE id = ?').get(id)) return res.status(404).json({ error: 'That paycheck is no longer there.' });
     const raw = Array.isArray(req.body?.dates) ? req.body.dates.map((d) => String(d).trim()).filter(Boolean) : [];
     const bad = raw.filter((d) => !isDate(d));
-    if (bad.length) return res.status(400).json({ error: `These aren't dates the app can read: ${bad.slice(0, 3).join(', ')}. Use the form 2027-01-15.` });
+    if (bad.length) return res.status(400).json({ error: say(req, "These aren't dates the app can read: {dates}. Use the form 2027-01-15.", { dates: bad.slice(0, 3).join(', ') }) });
     const years = new Set([...raw.map((d) => d.slice(0, 4)), ...(/^\d{4}$/.test(String(req.body?.year || '')) ? [String(req.body.year)] : [])]);
     if (!years.size) return res.status(400).json({ error: 'Enter the pay dates, one on each line.' });
     if (raw.length > 120) return res.status(400).json({ error: 'That is more dates than one pay calendar holds.' });
@@ -180,7 +183,8 @@ export function installPaydays(app) {
     try {
       res.json(await readCalendar(m[1], m[2]));
     } catch (e) {
-      res.status(502).json({ error: e.message });
+      if (replacedAnswer(res, e)) return;
+      res.status(502).json({ error: sayError(req, e) });
     }
   });
 }

@@ -1,19 +1,19 @@
 // First-run setup for a new household's copy (the screens are src/pages/Setup.tsx).
 //
-// A copy made for another household is started with LEDGER_SETUP_CODE set (see server/auth.js and
-// "Making Ledger shareable" in CLAUDE.md). It begins with the starter categories and no sample
+// A copy made for another household is started with LEDGER_SETUP_CODE set (see server/auth.js). It begins with the starter categories and no sample
 // data, the first visitor sets the password using the code, and then the setup screens walk them
 // through their household, accounts, paydays, side gig and budgets. Setting `setup_done` is '0'
 // until they finish or skip; every other database has it at '1' and never sees the screens unless
 // someone opens "#setup" from Settings.
 import { setStart } from './tap.js';
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, ledgerMark, stillSame, LedgerReplaced } from './db.js';
 import { connected } from './simplefin.js';
 import { usualDeposit } from './cashflow.js';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, privateCats, homeState } from './ai.js';
+import { noteUsage, aiSource, privateCats, homeState, claude } from './ai.js';
 import { whole } from './money.js';
+import { say } from './i18n.js';
 
 // ---- What the household does for work --------------------------------------------------------
 // The setup guide asks what each person does for work. That decides whether the classroom-expense
@@ -52,12 +52,14 @@ async function sortOutWork(you, spouse, joint) {
   const fallback = { educators: (looksLikeTeacher(you) ? 1 : 0) + (joint && looksLikeTeacher(spouse) ? 1 : 0), ideas: [], selfEmployed: /self.?employ|freelanc|contractor|1099|gig|own business|side job|odd job/i.test(`${you} ${spouse}`), retired: /retire|social security|pension/i.test(`${you} ${spouse}`), byAi: false };
   if (!apiKey() || (!you && !spouse)) return fallback;
   const source = aiSource();
+  const same = ledgerMark();
   try {
-    const client = new Anthropic({ apiKey: apiKey(), timeout: 60_000, maxRetries: 1 });
+    const client = claude(same, { apiKey: apiKey(), timeout: 60_000, maxRetries: 1 });
     const response = await client.messages.create({
       model: model('work'), max_tokens: 2000, system: WORK_SYSTEM.replace('{WHERE}', homeState()), tools: [WORK_TOOL],
       messages: [{ role: 'user', content: `First person's work: ${you || '(not given)'}\n${joint ? `Spouse's work: ${spouse || '(not given)'}` : 'There is no spouse on the tax return.'}\nRecord what follows from this.` }],
     });
+    stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
     noteUsage('work', response, source, "what you typed about each adult's work");
     const call = response.content.find((b) => b.type === 'tool_use' && b.name === WORK_TOOL.name);
     if (!call) return fallback;
@@ -67,6 +69,7 @@ async function sortOutWork(you, spouse, joint) {
       ideas: (Array.isArray(r.ideas) ? r.ideas : []).slice(0, 5).map((i) => ({ title: String(i.title || '').slice(0, 80), detail: String(i.detail || '').slice(0, 400) })).filter((i) => i.title),
     };
   } catch (e) {
+    if (e instanceof LedgerReplaced) throw e;
     console.warn('Work questions:', readableError(e).message);
     return fallback;
   }
@@ -125,7 +128,7 @@ function takeHome() {
 
 const USUAL_SHARES = { Groceries: 600, 'Dining out': 250, 'Gas and car': 200, Shopping: 300, Entertainment: 120, Health: 100, Travel: 200, Rent: 1650, Housing: 1650, Pets: 60, 'Bills and utilities': 225, Subscriptions: 76, Insurance: 118, Other: 50 };
 
-async function suggestBudgets() {
+async function suggestBudgets(req) {
   const cats = db.prepare("SELECT id, name, COALESCE(key, name) known, icon, budget, fixed FROM categories WHERE kind = 'expense' AND hidden = 0 ORDER BY sort").all();
   // The last three full months that have purchases in them.
   const thisMonth = iso(new Date()).slice(0, 7);
@@ -147,16 +150,18 @@ async function suggestBudgets() {
   let out = cats.map((c) => ({
     id: c.id, name: c.name, icon: c.icon, current: c.budget, spent: spent.has(c.id) ? spent.get(c.id) : null,
     suggested: basis === 'spending' ? nice(spent.get(c.id) || 0) : basis === 'pay' ? nice((share(c) / starterTotal) * pay * 0.9) : c.budget,
-    why: basis === 'spending' ? (spent.has(c.id) ? `you spend about ${whole(spent.get(c.id))} a month` : 'nothing spent here yet') : basis === 'pay' ? 'a usual share of your take-home pay' : 'unchanged',
+    why: say(req, basis === 'spending' ? (spent.has(c.id) ? 'you spend about {amount} a month' : 'nothing spent here yet') : basis === 'pay' ? 'a usual share of your take-home pay' : 'unchanged', { amount: whole(spent.get(c.id) || 0) }),
   }));
-  let note = basis === 'spending' ? `Based on your spending over ${months.length === 1 ? 'the last full month' : `the last ${months.length} full months`}.`
+  // Ledger's own sentences are in the asker's language; what the AI adds below stays as it wrote it.
+  let note = say(req, basis === 'spending' ? (months.length === 1 ? 'Based on your spending over the last full month.' : 'Based on your spending over the last {n} full months.')
     : basis === 'pay' ? 'Based on your take-home pay, since Ledger has not seen a full month of your spending yet.'
-      : 'Ledger has nothing to go on yet, so it has left your amounts as they are. Add your paydays, or connect your bank and let a month of spending come in, then ask again. Until then, type the amounts yourself below.';
+      : 'Ledger has nothing to go on yet, so it has left your amounts as they are. Add your paydays, or connect your bank and let a month of spending come in, then ask again. Until then, type the amounts yourself below.', { n: months.length });
   let byAi = false;
   if (apiKey() && basis !== 'starter') {
     const source = aiSource();
+    const same = ledgerMark();
     try {
-      const client = new Anthropic({ apiKey: apiKey(), timeout: 90_000, maxRetries: 1 });
+      const client = claude(same, { apiKey: apiKey(), timeout: 90_000, maxRetries: 1 });
       const response = await client.messages.create({
         model: model('budgets'), max_tokens: 4000, system: BUDGET_SYSTEM, tools: [BUDGET_TOOL],
         messages: [{ role: 'user', content: JSON.stringify({
@@ -165,6 +170,7 @@ async function suggestBudgets() {
           categories: out.filter((c) => !privateCats().includes(c.id)).map((c) => ({ id: c.id, name: c.name, fixed_bill: !!cats.find((x) => x.id === c.id).fixed, starter_amount: c.current, spent_per_month: c.spent })),
         }) }],
       });
+      stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
       noteUsage('budgets', response, source, 'your category names, average monthly spending in each, and take-home pay');
       const call = response.content.find((b) => b.type === 'tool_use' && b.name === BUDGET_TOOL.name);
       const got = new Map((call?.input?.budgets || []).map((b) => [b.id, b]));
@@ -174,6 +180,7 @@ async function suggestBudgets() {
         byAi = true;
       }
     } catch (e) {
+      if (e instanceof LedgerReplaced) throw e;
       console.warn('Budget suggestions:', readableError(e).message);
     }
   }
@@ -227,7 +234,9 @@ export function installSetup(app) {
     const joint = ['joint', 'separate'].includes(getSetting('filing_status', 'joint'));
     const you = String(req.body?.you || '').trim().slice(0, 120), spouse = joint ? String(req.body?.spouse || '').trim().slice(0, 120) : '';
     setSetting('work_you', you); setSetting('work_spouse', spouse);
+    const same = ledgerMark();
     const r = await sortOutWork(you, spouse, joint);
+    stillSame(same);
     setSetting('educators', r.educators);
     setSetting('retired', r.retired ? '1' : '0');
     setSetting('work_ideas', JSON.stringify(r.ideas));
@@ -235,7 +244,7 @@ export function installSetup(app) {
   });
 
   // Suggested budgets, for checking; and saving the ones the household keeps.
-  app.post('/api/setup/budgets/suggest', async (_req, res) => res.json(await suggestBudgets()));
+  app.post('/api/setup/budgets/suggest', async (req, res) => res.json(await suggestBudgets(req)));
   app.post('/api/setup/budgets/apply', (req, res) => {
     const rows = Array.isArray(req.body?.budgets) ? req.body.budgets : [];
     const set = db.prepare("UPDATE categories SET budget = ? WHERE id = ? AND kind = 'expense'");

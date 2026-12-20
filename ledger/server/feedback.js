@@ -9,7 +9,7 @@
 //     cannot read anything or approve anyone;
 //   - a copy with neither just keeps it.
 // The host reads them all in Settings, "Family requests", and is emailed when one arrives.
-import { db, getSetting } from './db.js';
+import { db, getSetting, ledgerMark } from './db.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS feedback (
   id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0)`);
@@ -47,7 +47,9 @@ export function installFeedback(app) {
     const id = Number(db.prepare('INSERT INTO feedback (at, kind, text) VALUES (?,?,?)').run(Date.now(), kind, text).lastInsertRowid);
     let delivered = false;
     if (hostCopy() || familyCopy()) {
-      try { await deliver(kind, text); delivered = true; db.prepare('UPDATE feedback SET delivered = 1 WHERE id = ?').run(id); } catch (e) { console.warn('Feedback could not be passed on:', e.message); }
+      // The row is marked only in the Ledger it was written into: in another brought in meanwhile that id is someone else's.
+      const same = ledgerMark();
+      try { await deliver(kind, text); delivered = true; if (same()) db.prepare('UPDATE feedback SET delivered = 1 WHERE id = ?').run(id); } catch (e) { console.warn('Feedback could not be passed on:', e.message); }
     }
     res.json({ ok: true, delivered });
   });

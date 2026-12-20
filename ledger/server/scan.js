@@ -5,11 +5,12 @@
 // Privacy: the picture is sent to Anthropic's API with your own key and is not
 // stored by the app.
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso, getSetting } from './db.js';
+import { db, iso, getSetting, ledgerMark, stillSame, replacedAnswer, realDate } from './db.js';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage } from './ai.js';
+import { noteUsage, aiSource, limitMessage, aiCategories, claude } from './ai.js';
 import { makeCategorizer } from './simplefin.js';
 import { WAITING_DAYS } from './waiting.js';
+import { sayError } from './i18n.js';
 
 // The made-up receipt of a look around. Keep it in step with the drawn one in the page (`sampleReceipt` in
 // src/pages/Transactions.tsx): the same shop, items and total.
@@ -85,14 +86,15 @@ export function tidy(description, date, today) {
     const pad = (n) => String(n).padStart(2, '0');
     for (const year of [y, y - 1]) {
       const d = `${year}-${pad(m[1])}-${pad(m[2])}`;
-      if (!Number.isNaN(Date.parse(d)) && d <= today) return { merchant, date: d };
+      if (realDate(d) && d <= today) return { merchant, date: d };
     }
   }
   return { merchant, date };
 }
 
 export async function readScreenshot(mediaType, data, categories = []) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+  const same = ledgerMark();
+  const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
   const source = aiSource();
   let response;
   try {
@@ -112,6 +114,7 @@ export async function readScreenshot(mediaType, data, categories = []) {
   } catch (e) {
     throw readableError(e);
   }
+  stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
   noteUsage('scan', response, source, 'a picture of a receipt or a bank screen, and the names of your categories');
   if (response.stop_reason === 'refusal') throw new Error('Claude declined to read that picture.');
   if (response.stop_reason === 'max_tokens') throw new Error('There was too much in that picture to read in one go. Try a screenshot with fewer rows.');
@@ -137,9 +140,10 @@ export function installScan(app) {
       await new Promise((r) => setTimeout(r, 3200));
       found = SAMPLE_RECEIPT(iso(new Date()));
     } else try {
-      found = await readScreenshot(m[1], m[2], spending.map((c) => c.name));
+      found = await readScreenshot(m[1], m[2], aiCategories('expense').map((c) => c.name));   // private categories are never named to the AI
     } catch (e) {
-      return res.status(502).json({ error: e.message });
+      if (replacedAnswer(res, e)) return;
+      return res.status(502).json({ error: sayError(req, e) });
     }
     const today = iso(new Date());
     const categorize = makeCategorizer();
@@ -157,7 +161,8 @@ export function installScan(app) {
     const items = [];
     for (const t of found.slice(0, 60)) {
       const amount = round(Math.abs(Number(t.amount)));
-      let date = /^\d{4}-\d{2}-\d{2}$/.test(t.date) && !Number.isNaN(Date.parse(t.date)) ? t.date : today;
+      // A day that is on the calendar: Date.parse takes February 30 for March 2.
+      let date = realDate(t.date) ? t.date : today;
       if (date > today) date = today;
       const tidied = tidy(t.description, date, today);
       const merchant = tidied.merchant.slice(0, 120);

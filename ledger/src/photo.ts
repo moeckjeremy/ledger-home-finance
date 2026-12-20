@@ -9,6 +9,7 @@
 // (localStorage `ledger-photo`). From them: light or dark text, a veil over the picture so words on
 // it stay readable, the tint of the glass cards, and an accent color taken from the picture.
 
+import { t } from './i18n';
 export type PhotoMeta = {
   /** Average brightness of the picture, 0 (black) to 1 (white). */
   lum: number;
@@ -131,7 +132,7 @@ export async function removePhoto() {
 export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
   const from = URL.createObjectURL(file);
   try {
-    const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That file could not be opened as a picture.')); i.src = from; });
+    const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(t('That file could not be opened as a picture.'))); i.src = from; });
     // No larger than the screen needs: a phone gets a smaller copy than a big monitor.
     const most = clamp(Math.max(screen.width, screen.height) * Math.min(devicePixelRatio || 1, 2), 1400, 2560);
     const scale = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight));
@@ -140,7 +141,7 @@ export async function choosePhoto(file: Blob): Promise<PhotoMeta> {
     canvas.width = w; canvas.height = h;
     canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.86));
-    if (!blob) throw new Error('That picture could not be prepared.');
+    if (!blob) throw new Error(t('That picture could not be prepared.'));
 
     // Measured from a tiny copy: brightness, color top and bottom, and the most vivid hue.
     const N = 24, small = document.createElement('canvas');

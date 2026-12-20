@@ -1,4 +1,4 @@
-// Demo mode (2026-11-27, the owner's go-ahead for a public demo with made-up figures).
+// Demo mode: a public demo with made-up figures.
 // A copy started with LEDGER_DEMO=1 is meant to be opened by strangers with no sign-in, so it is locked
 // down here, in one place, rather than by trusting each feature to behave:
 //
@@ -107,7 +107,9 @@ export function installDemo(app) {
     else if (++s[1] > PER_ADDRESS) return res.status(429).json({ error: 'The demo is busy with requests from your address. Try again in a few minutes.' });
     if (seen.size > 5000) for (const [k, v] of seen) if (now - v[0] > WINDOW) seen.delete(k);
 
-    const p = req.path.replace(/\/+$/, '');
+    // Lower case, as the routes themselves are matched: "/api/Errors" reaches the same route as "/api/errors", so it must
+    // meet the same lists.
+    const p = req.path.replace(/\/+$/, '').toLowerCase();
     const reading = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
     if (reading) return NO_READ.some((r) => r.test(p)) ? res.status(403).json({ error: 'That is switched off in the demo.' }) : next();
     if (!ALLOWED.some((r) => r.test(p))) return res.status(403).json({ error: 'That is switched off in the demo. Install your own copy of Ledger to use it.' });

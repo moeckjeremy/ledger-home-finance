@@ -19,14 +19,12 @@
 //   settings  gig_pay_by, gig_ics, gig_ics_match, gig_rate_kind ('hour' | 'session'), gig_rate,
 //             gig_paid ('same' | 'weekly:0-6' | 'monthly:1-28'), gig_ics_at, gig_ics_error
 //   tables    gig_sessions (uid, start, minutes, summary), gig_jobs (name, amount, date, done)
-import dns from 'node:dns/promises';
-import net from 'node:net';
-import http from 'node:http';
-import https from 'node:https';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, realDate, getSetting, setSetting, ledgerMark, stillSame } from './db.js';
+import { guardedRequest } from './safefetch.js';
 import { gig, extraGigs, gigCategoryFor } from './gig.js';
 import { haOffered, haCalendars, haCalendarEvents } from './haai.js';
 import { cents, whole } from './money.js';
+import { say, fail, sayError } from './i18n.js';
 // In the household's currency (2026-12-08; it was a hand-written "$"): whole amounts without cents, as before.
 const amt = (n) => (Number.isInteger(Number(n)) ? whole(n) : cents(n));
 
@@ -48,7 +46,7 @@ if (getSetting('gig_pay_by') !== '' && !db.prepare('SELECT 1 FROM gig_pay WHERE 
 
 const DAY = 86400000;
 const round = (n) => Math.round(n * 100) / 100;
-const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00`));
+const isDate = (d) => realDate(d);   // a day the calendar has (db.js)
 const addDays = (d, n) => iso(new Date(new Date(`${d}T12:00:00`).getTime() + n * DAY));
 
 // ---- Reading a calendar ------------------------------------------------------
@@ -140,81 +138,34 @@ export function eventsIn(ics, from, to) {
   return out.filter((o) => o.replaces != null || !moved.has(`${o.base}|${o.ms}`)).map(({ uid, ms, minutes, summary }) => ({ uid, start: new Date(ms).toISOString(), minutes, summary }));
 }
 
-// Fetching an address the household supplies. Where Ledger runs decides what it may reach:
-//   - a copy someone else hosts (a setup code): https only, and never an address inside a private network,
-//     or a household could aim "its calendar" at a machine in the host's own house;
-//   - the Home Assistant add-on: the household's own network is fine (a calendar server at home is the
-//     point), but never Home Assistant's inner network or the add-on itself;
-//   - anywhere else (your own Docker or computer): anything.
-// The check is made on the address actually connected to, at the moment of connecting, and again for every
-// redirect, so neither a redirect nor a name that changes its answer between the check and the fetch gets
-// round it (a security review, 2026-11-24). No sign-in of any kind is sent: this code has no way to
-// reach the Supervisor's token.
-const HOSTED = () => !!process.env.LEDGER_SETUP_CODE;
-const ADDON = () => process.env.LEDGER_INGRESS === '1';
-// An IPv4 address, however it is written: plainly, or wrapped inside an IPv6 one (after ::ffff:), in either
-// the dotted form or the hexadecimal one.
-function v4(ip) {
-  const t = String(ip).replace(/^\[|\]$/g, '');
-  const m = /^(?:::ffff:)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/i.exec(t);
-  if (m) return m.slice(1).map(Number);
-  const h = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(t);
-  if (!h) return null;
-  const hi = parseInt(h[1], 16), lo = parseInt(h[2], 16);
-  return [hi >> 8, hi & 255, lo >> 8, lo & 255];
-}
-function refused(ip) {
-  const a = v4(ip), six = String(ip).toLowerCase();
-  const inner = a ? (a[0] === 172 && a[1] === 30 && (a[2] === 32 || a[2] === 33)) || a[0] === 127 || a[0] === 0 : six === '::1' || six === '::';
-  if (ADDON() && inner) return true;
-  if (!HOSTED()) return false;
-  if (a) return a[0] === 10 || a[0] === 127 || a[0] === 0 || (a[0] === 169 && a[1] === 254) || (a[0] === 192 && a[1] === 168) || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127)
-    || (a[0] === 198 && (a[1] === 18 || a[1] === 19)) || (a[0] === 192 && a[1] === 0 && a[2] === 0) || a[0] >= 224;
-  // (64:ff9b::/96 carries an IPv4 address inside it, which could be a private one.)
-  return six === '::1' || six === '::' || /^f[cd]/.test(six) || /^fe[89ab]/.test(six) || /^64:ff9b:/.test(six);
-}
+// Fetching an address the household supplies goes through server/safefetch.js, under its rules: on a copy someone
+// else hosts, https on port 443 and never an address inside a private network; in the Home Assistant app, the
+// household's own network but never Home Assistant's inner network, its names or this app's own port; on the
+// household's own machine, anything. The address connected to is checked as the connection is made, and again for
+// every redirect. No sign-in of any kind is sent.
 const NOT_ALLOWED = "That address isn't one Ledger can read from here. Use the calendar's own iCal address on the internet.";
 
 /** The text at an address, fetched under the rules above. At most 8 MB, 25 seconds, five redirects. */
 export async function fetchText(start) {   // exported for tests/safefetch.test.mjs
   let url = start;
   for (let hop = 0; hop < 6; hop++) {
-    if (HOSTED() && url.protocol !== 'https:') throw new Error('Use an address that starts with https://.');
-    if (HOSTED() && url.port && url.port !== '443') throw new Error(NOT_ALLOWED);
-    if (ADDON() && /^(supervisor|hassio|homeassistant|localhost)$/i.test(url.hostname)) throw new Error(NOT_ALLOWED);
-    const here = url;
-    const res = await new Promise((resolve, reject) => {
-      const lib = here.protocol === 'https:' ? https : http;
-      // Every address the name resolves to is looked at as the connection is made.
-      const lookup = (host, opts, cb) => dns.lookup(host, { ...opts, all: true }).then((list) => {
-        const bad = list.find((x) => refused(x.address));
-        if (bad || !list.length) return cb(Object.assign(new Error(NOT_ALLOWED), { refused: true }));
-        return opts.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
-      }, cb);
-      if (net.isIP(here.hostname.replace(/^\[|\]$/g, '')) && refused(here.hostname.replace(/^\[|\]$/g, ''))) return reject(Object.assign(new Error(NOT_ALLOWED), { refused: true }));
-      const req = lib.get(here, { lookup, timeout: 25000, headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': 'Ledger calendar reader' } }, (r) => {
-        if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) { r.resume(); return resolve({ redirect: r.headers.location }); }
-        if (r.statusCode !== 200) { r.resume(); return resolve({ status: r.statusCode }); }
-        // Refused here, not through req.destroy(error), which could leave the error unheard and stop the server
-        // (see server/safefetch.js; 2026-12-06).
-        const chunks = []; let size = 0, over = false;
-        r.on('data', (c) => {
-          if (over) return;
-          size += c.length;
-          if (size <= 8_000_000) return void chunks.push(c);
-          over = true; reject(new Error('That calendar is too large to read.')); req.destroy();
-        });
-        r.on('end', () => { if (!over) resolve({ text: Buffer.concat(chunks).toString('utf8') }); });
-        r.on('error', reject);
-      });
-      req.on('timeout', () => req.destroy(new Error('The calendar took too long to answer.')));
-      req.on('error', reject);
-    }).catch((e) => { throw e.refused || /too large|too long/.test(e.message) ? e : new Error("Ledger couldn't reach that calendar address."); });
-    if (res.text != null) return res.text;
-    if (res.status) throw new Error(`The calendar answered with an error (${res.status}). Check the address is the private iCal one, and that it still works.`);
-    let next; try { next = new URL(res.redirect, here); } catch { throw new Error("Ledger couldn't follow where that calendar address led."); }
-    if (!['http:', 'https:'].includes(next.protocol)) throw new Error(NOT_ALLOWED);
-    url = next;
+    let res;
+    try {
+      res = await guardedRequest(url, { most: 8_000_000, timeout: 25000, headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': 'Ledger calendar reader' } });
+    } catch (e) {
+      if (e.refused) throw new Error(/https:\/\//.test(e.message) ? e.message : NOT_ALLOWED);
+      if (e.tooLarge) throw new Error('That calendar is too large to read.');
+      if (e.timedOut) throw new Error('The calendar took too long to answer.');
+      throw new Error("Ledger couldn't reach that calendar address.");
+    }
+    if (res.location) {
+      let next; try { next = new URL(res.location, url); } catch { throw new Error("Ledger couldn't follow where that calendar address led."); }
+      if (!['http:', 'https:'].includes(next.protocol)) throw new Error(NOT_ALLOWED);
+      url = next;
+      continue;
+    }
+    if (res.status !== 200) throw fail('The calendar answered with an error ({status}). Check the address is the private iCal one, and that it still works.', { status: res.status });
+    return res.body.toString('utf8');
   }
   throw new Error('That calendar address redirected too many times.');
 }
@@ -255,12 +206,15 @@ export const gigsWithOwnPay = () => new Set(gigs().filter((g) => gigPayMode(g.id
 
 // ---- Reading the sessions ------------------------------------------------------
 
-/** Reads a gig's calendar: its own iCal address, or one of Home Assistant's calendars. Sessions already in the past are kept as they were. */
-export async function syncSessions(id = 0) {
-  const c = cfg(id), now = Date.now();
+/** Reads a gig's calendar: its own iCal address, or one of Home Assistant's calendars. Sessions already in the past are kept as they were.
+ *  `typed` is a calendar being chosen, tried before it is saved. What is read is written only into the Ledger this began
+ *  in (server/db.js, ledgerMark). */
+export async function syncSessions(id = 0, typed = null, same = ledgerMark()) {
+  const c = { ...cfg(id), ...(typed || {}) }, now = Date.now();
   let all;
   if (c.cal === 'ha') {
     const found = await haCalendarEvents(c.haEntity, new Date(now - 45 * DAY), new Date(now + 120 * DAY));
+    stillSame(same);
     all = found.filter((e) => e.start?.dateTime && e.end?.dateTime).map((e) => {
       const ms = Date.parse(e.start.dateTime), minutes = Math.round((Date.parse(e.end.dateTime) - ms) / 60000);
       return { uid: `${ms}|${String(e.summary || '').slice(0, 60)}`, start: new Date(ms).toISOString(), minutes, summary: String(e.summary || '').slice(0, 120) };
@@ -269,6 +223,7 @@ export async function syncSessions(id = 0) {
     const url = cleanUrl(c.ics);
     if (!url) throw new Error("Paste your calendar's iCal address first.");
     const text = await fetchText(url);
+    stillSame(same);
     if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("That address didn't give a calendar. It should be the iCal address, which usually ends in .ics.");
     all = eventsIn(text, now - 45 * DAY, now + 120 * DAY);
   }
@@ -434,10 +389,13 @@ function asksFor(g) {
 // ---- What the page shows -----------------------------------------------------------
 
 async function view() {
+  const same = ledgerMark();
   const today = iso(new Date());
   const list = gigs();
   // Home Assistant is only asked for its calendars once there is a gig that could use one.
   const ha = haOffered() && list.some((g) => !g.vipkid && gigPayMode(g.id) === 'sessions') ? await haCalendars().catch(() => []) : [];
+  // The gigs listed above, and the jobs settled below, are this Ledger's only while it is still the one here.
+  stillSame(same);
   const out = list.map((g) => {
     const c = cfg(g.id), mode = gigPayMode(g.id);
     if (mode === 'jobs') settleJobs(g);
@@ -475,13 +433,13 @@ export function installGigPay(app) {
     const id = Number(req.body?.gig ?? 0);
     const g = gigs().find((x) => x.id === id);
     if (!g) { res.status(400).json({ error: gigs().length ? "That side gig isn't here any more." : 'Switch the side gig on first.' }); return null; }
-    if (g.vipkid) { res.status(400).json({ error: `${g.name} is forecast from its class calendar.` }); return null; }
+    if (g.vipkid) { res.status(400).json({ error: say(req, '{name} is forecast from its class calendar.', { name: g.name }) }); return null; }
     return g;
   };
 
   app.put('/api/gig/pay', async (req, res) => {
     const g = which(req, res); if (!g) return;
-    const b = req.body || {}, id = g.id, was = cfg(id);
+    const b = req.body || {}, id = g.id, same = ledgerMark();
     const number = (v) => (v === '' || v == null ? 0 : Number(String(v).replace(/,/g, '')));
     if (b.mode !== undefined) { if (!MODES.includes(b.mode)) return res.status(400).json({ error: 'Choose how this work pays.' }); save(id, { mode: b.mode }); }
     if (b.rough !== undefined) { const n = number(b.rough); if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return res.status(400).json({ error: 'Enter the rough amount as a number.' }); save(id, { rough: n }); }
@@ -499,19 +457,23 @@ export function installGigPay(app) {
     else if (b.calendar !== undefined) {
       const url = cleanUrl(b.calendar);
       if (!url) return res.status(400).json({ error: "That doesn't look like a calendar address. It should start with https:// or webcal:// and usually ends in .ics." });
-      save(id, { cal: 'ics', ics: url.href, haEntity: '' });
-      try { await syncSessions(id); } catch (e) { save(id, { cal: was.cal, ics: was.ics, haEntity: was.haEntity }); return res.status(400).json({ error: e.message }); }
+      // A calendar is read before it is kept: one that can't be read is never saved, so there is nothing to put back.
+      const typed = { cal: 'ics', ics: url.href, haEntity: '' };
+      try { await syncSessions(id, typed, same); } catch (e) { stillSame(same); return res.status(400).json({ error: sayError(req, e) }); }
+      save(id, typed);
     } else if (b.haCalendar !== undefined) {
       if (!haOffered()) return res.status(400).json({ error: "This copy of Ledger isn't running inside Home Assistant." });
-      save(id, { cal: 'ha', haEntity: String(b.haCalendar), ics: '' });
-      try { await syncSessions(id); } catch (e) { save(id, { cal: was.cal, ics: was.ics, haEntity: was.haEntity }); return res.status(400).json({ error: e.message }); }
-    } else if (b.match !== undefined && cfg(id).cal) { try { await syncSessions(id); } catch (e) { save(id, { calError: e.message }); } }
+      const typed = { cal: 'ha', haEntity: String(b.haCalendar), ics: '' };
+      try { await syncSessions(id, typed, same); } catch (e) { stillSame(same); return res.status(400).json({ error: sayError(req, e) }); }
+      save(id, typed);
+    } else if (b.match !== undefined && cfg(id).cal) { try { await syncSessions(id, null, same); } catch (e) { stillSame(same); save(id, { calError: e.message }); } }
     res.json(await view());
   });
 
   app.post('/api/gig/pay/sync', async (req, res) => {
     const g = which(req, res); if (!g) return;
-    try { await syncSessions(g.id); res.json(await view()); } catch (e) { save(g.id, { calError: e.message }); res.status(400).json({ error: e.message }); }
+    const same = ledgerMark();
+    try { await syncSessions(g.id, null, same); res.json(await view()); } catch (e) { stillSame(same); save(g.id, { calError: e.message }); res.status(400).json({ error: sayError(req, e) }); }
   });
 
   app.post('/api/gig/jobs', async (req, res) => {
@@ -551,10 +513,13 @@ export function installGigPay(app) {
 
   // Calendars are read again every three hours while they are in use. A failed reading keeps what was read before.
   setInterval(async () => {
+    const same = ledgerMark();
     for (const g of gigs()) {
+      // The list was read from the Ledger this began in; once another is here, the rest is left for its own turn.
+      if (!same()) return;
       const c = cfg(g.id);
       if (gigPayMode(g.id) !== 'sessions' || !c.cal || Date.now() - (c.calAt || 0) < 3 * 3600 * 1000) continue;
-      try { await syncSessions(g.id); } catch (e) { save(g.id, { calError: e.message, calAt: Date.now() }); }
+      try { await syncSessions(g.id, null, same); } catch (e) { if (same()) save(g.id, { calError: e.message, calAt: Date.now() }); }
     }
   }, 10 * 60000).unref?.();
 }

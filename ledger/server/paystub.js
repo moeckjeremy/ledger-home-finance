@@ -17,11 +17,12 @@
 // adds the last stub of each. `payCoverage()` turns that list into the month-by-month picture on the Taxes
 // page: which months are on a stub, which are estimated from the last one, and which have nothing entered.
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { TAX_YEAR, statusOf } from './tax.js';
 import { apiKey, model, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage } from './ai.js';
+import { noteUsage, aiSource, limitMessage, claude } from './ai.js';
 import { isGigPay } from './gig.js';
+import { say, sayError } from './i18n.js';
 
 const money = (description) => ({ type: 'number', description: `${description}. Dollars, always positive. Use -1 if the stub doesn't show it.` });
 const TOOL = {
@@ -51,7 +52,8 @@ const TOOL = {
 const SYSTEM = `You read a pay stub (a photo, screenshot or PDF) and record its figures for a household tax estimate. Record only what is printed. Federal income tax withheld is the line usually labeled Federal Income Tax, Fed Withholding or FIT; it does not include Social Security (OASDI) or Medicare. Pre-tax deductions are amounts taken out before federal income tax: retirement contributions (401(k), 403(b), teacher retirement), medical, dental and vision premiums, HSA and FSA. Leave out after-tax deductions such as Roth contributions, garnishments and union dues unless the stub marks them as pre-tax. If the stub shows federal taxable wages, you can check your pre-tax total against gross pay less taxable wages, and mention any gap in "unsure". Never guess a figure the stub doesn't show: use -1. Do not record or repeat Social Security numbers, bank account numbers or home addresses.`;
 
 async function readStub(mediaType, data) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+  const same = ledgerMark();
+  const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
   const source = aiSource();
   const file = mediaType === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: mediaType, data } }
@@ -65,6 +67,7 @@ async function readStub(mediaType, data) {
   } catch (e) {
     throw readableError(e);
   }
+  stillSame(same);   // recorded only in the Ledger it was asked for (server/db.js, ledgerMark)
   noteUsage('paystub', response, source, 'a pay stub you uploaded');
   if (response.stop_reason === 'refusal') throw new Error('Claude declined to read that file.');
   const call = response.content.find((b) => b.type === 'tool_use' && b.name === TOOL.name);
@@ -110,6 +113,9 @@ export function firstMonth(payDate, frequency, grossYtd, grossThis) {
 }
 
 const stubsAll = () => { try { const v = JSON.parse(getSetting('pay_stubs') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+/** A kept stub from the tax year (one with no pay date is taken as this year's). An older year's stub stays kept, and
+ *  shown as from another year, but never adds to this year's wages, withholding or pre-tax pay. */
+const ofTaxYear = (s) => !s.pay_date || Number(s.pay_date.slice(0, 4)) === TAX_YEAR;
 /** One stub as sent by the form, cleaned; null when the form sent no parts (an older page). */
 function cleanStub(who, b) {
   const p = b?.parts;
@@ -127,7 +133,7 @@ const skipsAll = () => { try { const v = JSON.parse(getSetting('pay_skips') || '
 const yearOf = (s, k) => r2(s[k].ytd + s[k].this * s.left);
 /** Writes one person's yearly figures from their kept stubs, and the household's withholding once everyone has one. */
 function totalUp(who, all, clear = true) {
-  const mine = all.filter((s) => s.who === who);
+  const mine = all.filter((s) => s.who === who && ofTaxYear(s));
   const joint = ['joint', 'separate'].includes(statusOf(getSetting('filing_status', 'joint')));
   if (mine.length) {
     const sum = (k) => r2(mine.reduce((a, s) => a + yearOf(s, k), 0));
@@ -184,7 +190,7 @@ export function payCoverage(now = new Date()) {
       else if (live.some((j) => j.left > 0 && m > j.to)) months.push('est');
       else months.push('none');
     }
-    const total = r2(jobs.reduce((a, j) => a + j.year, 0));
+    const total = r2(live.reduce((a, j) => a + j.year, 0));
     // The day of the month by which this person has usually been paid at least once: the newest stub's
     // day, or the earlier of the two for someone paid more than once a month. The 15th with no stub to go on.
     const newest = live.reduce((a, j) => (!a || j.pay_date > a.pay_date ? j : a), null);
@@ -271,7 +277,7 @@ function changedPay(since) {
  */
 export function withheldSoFar() {
   const joint = ['joint', 'separate'].includes(statusOf(getSetting('filing_status', 'joint')));
-  const all = stubsAll().filter((s) => !s.pay_date || Number(s.pay_date.slice(0, 4)) === TAX_YEAR);
+  const all = stubsAll().filter(ofTaxYear);
   const sum = (k, part) => r2(all.reduce((a, s) => a + (part === 'ytd' ? s[k].ytd : s[k].this * s.left), 0));
   const out = { federal: sum('federal', 'ytd'), state: sum('state', 'ytd'), federalToCome: sum('federal', 'come'), stateToCome: sum('state', 'come'), asOf: all.reduce((a, s) => (s.pay_date > a ? s.pay_date : a), ''), split: false };
   const everyone = (joint ? ['you', 'spouse'] : ['you']).every((who) => all.some((s) => s.who === who) || !(Number(getSetting(who === 'you' ? 'your_salary' : 'spouse_salary')) > 0));
@@ -361,7 +367,8 @@ export function installPaystub(app) {
         firstMonth: firstMonth(r.pay_date, r.frequency, r.gross_ytd, r.gross_this),
       });
     } catch (e) {
-      res.status(502).json({ error: e.message });
+      if (replacedAnswer(res, e)) return;
+      res.status(502).json({ error: sayError(req, e) });
     }
   });
 
@@ -379,7 +386,7 @@ export function installPaystub(app) {
       const replaces = String(req.body?.replaces || '');
       // An older stub from the same job adds nothing: the newer one's year to date already holds it.
       const older = stubsAll().find((s) => s.who === who && s.id === replaces && s.pay_date && rec.pay_date && rec.pay_date < s.pay_date);
-      if (older) return res.status(400).json({ error: `The stub already kept for ${older.employer || 'that job'} is newer (${older.pay_date}), and its year to date already includes this one. Nothing more is needed for that month.` });
+      if (older) return res.status(400).json({ error: older.employer ? say(req, 'The stub already kept for {employer} is newer ({date}), and its year to date already includes this one. Nothing more is needed for that month.', { employer: older.employer, date: older.pay_date }) : say(req, 'The stub already kept for that job is newer ({date}), and its year to date already includes this one. Nothing more is needed for that month.', { date: older.pay_date }) });
       const kept = stubsAll().filter((s) => !(s.who === who && (replaces === 'all' || s.id === replaces)));
       kept.push(rec);
       // A month marked "nothing was paid" that a stub now covers is no longer that.

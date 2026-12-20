@@ -7,7 +7,7 @@
 import { cents as moneyCents, whole } from './money.js';
 import { gig } from './gig.js';
 import nodemailer from 'nodemailer';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { periodOf } from './period.js';
 import { outlook } from './cashflow.js';
 import { stubReminderText } from './paystub.js';
@@ -44,7 +44,7 @@ export function weeklyFigures({ summaryFor }) {
 
   // Bills that come out of checking before the next paycheck.
   const bills = o.events
-    .filter((e) => e.kind !== 'pay' && !e.onCard && (!pay || e.date < pay.date))
+    .filter((e) => e.kind !== 'pay' && e.amount < 0 && !e.onCard && (!pay || e.date < pay.date))
     .map((e) => ({ name: e.name, date: e.date, amount: -e.amount, estimate: !!e.estimate, pending: !!e.alreadyOut }));
   const billsTotal = round(bills.filter((b) => !b.pending).reduce((a, b) => a + b.amount, 0));
   // Anything else the forecast counts before payday (side-gig pay, once tax savings is funded).
@@ -102,8 +102,9 @@ const mark = () => {
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="background:#0e0f13;border:1px solid ${C.line};border-radius:8px;"><tr><td width="32" height="32" align="center" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${bar(9)}${bar(12)}${ell}</tr></table></td></tr></table>`;
 };
 
-export function subjectFor(f) {
-  return f.payday ? `Ledger: ${dollars(f.left)} left before ${f.payday.weekday}'s paycheck` : `Ledger: ${dollars(f.now)} in checking`;
+// No figure in the subject: it shows on a lock screen and in a shared inbox before the email is opened.
+export function subjectFor() {
+  return 'Your Ledger summary';
 }
 
 /** The email as a web page. */
@@ -283,7 +284,8 @@ function stubNote() {
   return Number.isFinite(last) && Date.now() - last < STUB_EVERY_DAYS * 86400000 ? '' : text;
 }
 
-async function send(deps, to, scheduled = false) {
+/** What it notes after sending goes only into the Ledger it was sent from (server/db.js, ledgerMark). */
+async function send(deps, to, scheduled = false, same = ledgerMark()) {
   const f = weeklyFigures(deps);
   // A test email shows the reminder too, when there is one, without using up the month.
   f.stub = scheduled ? stubNote() : reminderText();
@@ -293,6 +295,7 @@ async function send(deps, to, scheduled = false) {
   } catch (e) {
     throw new Error(readable(e));
   }
+  stillSame(same);
   if (scheduled && f.stub) setSetting('stub_mail_last', new Date().toISOString());
 }
 
@@ -378,7 +381,8 @@ export function installMail(app, deps) {
   // A test goes only to the sending address, so nobody else gets practice runs.
   app.post('/api/mail/test', async (_req, res) => {
     if (!getSetting('mail_user') || !getSetting('mail_password')) return res.status(400).json({ error: 'Save the Gmail address and app password first.' });
-    try { await send(deps, getSetting('mail_user')); setSetting('mail_error', ''); res.json({ ...state(), sentTo: getSetting('mail_user') }); } catch (e) { res.status(502).json({ error: e.message }); }
+    const same = ledgerMark();
+    try { await send(deps, getSetting('mail_user'), false, same); setSetting('mail_error', ''); res.json({ ...state(), sentTo: getSetting('mail_user') }); } catch (e) { if (!replacedAnswer(res, e)) res.status(502).json({ error: e.message }); }
   });
 
   // Checked every five minutes; three tries a day if Gmail is unreachable.
@@ -389,11 +393,12 @@ export function installMail(app, deps) {
     if (triedOn !== today) { triedOn = today; tries = 0; }
     if (tries >= 3) return;
     tries++;
+    const same = ledgerMark();
     try {
-      await send(deps, recipients(), true);
+      await send(deps, recipients(), true, same);
       setSetting('mail_last', today); setSetting('mail_sent_at', String(Date.now())); setSetting('mail_error', '');
     } catch (e) {
-      setSetting('mail_error', e.message);
+      if (same()) setSetting('mail_error', e.message);
     }
   };
   setInterval(tick, 5 * 60000).unref();

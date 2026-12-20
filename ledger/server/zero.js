@@ -21,6 +21,7 @@
 // recap, summary email and over-budget alert all follow without changes of their own.
 import { db, iso, getSetting, setSetting } from './db.js';
 import { periodOf, periodBounds } from './period.js';
+import { say } from './i18n.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS zero_assign (
   month TEXT NOT NULL, category_id INTEGER NOT NULL, amount REAL NOT NULL DEFAULT 0, PRIMARY KEY (month, category_id))`);
@@ -125,7 +126,7 @@ export function installZero(app) {
     if (!ids.has(a) || !ids.has(b) || a === b) return res.status(400).json({ error: 'Choose two different categories.' });
     if (!(amount > 0)) return res.status(400).json({ error: 'Enter how much to move.' });
     const z = zeroFor(month);
-    if (z.cats[a].available < amount - 0.005) return res.status(400).json({ error: `${z.cats[a].name} only has ${z.cats[a].available.toFixed(2)} to give.` });
+    if (z.cats[a].available < amount - 0.005) return res.status(400).json({ error: say(req, '{name} only has {amount} to give.', { name: z.cats[a].name, amount: z.cats[a].available.toFixed(2) }) });
     // The giving category's assignment this month may go below zero: it is handing back money it carried in.
     db.exec('BEGIN');
     try {

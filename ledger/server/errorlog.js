@@ -7,13 +7,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db } from './db.js';
+import { db, LedgerReplaced, replacedAnswer } from './db.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS error_log (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, where_ TEXT NOT NULL, message TEXT NOT NULL, version TEXT NOT NULL DEFAULT '')`);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const version = process.env.LEDGER_RELEASE || ['version', '../version'].map((f) => { try { return fs.readFileSync(path.join(root, f), 'utf8').trim(); } catch { return ''; } }).find(Boolean)
+export const version = process.env.LEDGER_RELEASE || ['version', '../version'].map((f) => { try { return fs.readFileSync(path.join(root, f), 'utf8').trim(); } catch { return ''; } }).find(Boolean)
   || (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || ''; } catch { return ''; } })();
 
 /**
@@ -63,6 +63,14 @@ export function installErrorLog(app) {
 export function errorHandler(err, req, res, _next) {
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'That was too large to send.' });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: "That request couldn't be read." });
+  // Work that found another Ledger in place part-way stopped on purpose (server/db.js, ledgerMark): not a fault.
+  if (err instanceof LedgerReplaced) return res.headersSent ? undefined : replacedAnswer(res, err);
+  // A change whose note couldn't be written (server/localmark.js) was refused before it was made: said plainly, and not
+  // logged, since writing the log is a change refused the same way.
+  if (err?.name === 'NotNoted') return res.headersSent ? undefined : res.status(503).json({ error: err.message });
+  // The phone's engine refused the change and says what to do (try again, or close Ledger and open it again when what
+  // was saved is uncertain): its own words, never the general error; not logged, since the log is refused the same way.
+  if (err?.code === 'LEDGER_JOURNAL') return res.headersSent ? undefined : res.status(503).json({ error: err.message });
   noteError('server', `${req.method} ${req.path}`, err);
   console.error('Ledger error:', req.method, req.path, scrub(err?.message));
   if (res.headersSent) return;
@@ -71,5 +79,9 @@ export function errorHandler(err, req, res, _next) {
 export function installErrorHandler(app) {
   app.use(errorHandler);
   process.on('uncaughtException', (e) => { noteError('server', 'process', e); console.error(e); process.exit(1); });
-  process.on('unhandledRejection', (e) => { noteError('server', 'process', e); console.error(e); process.exit(1); });
+  process.on('unhandledRejection', (e) => {
+    // Background work that found another Ledger in place stopped on purpose, having written nothing.
+    if (e instanceof LedgerReplaced) return;
+    noteError('server', 'process', e); console.error(e); process.exit(1);
+  });
 }

@@ -14,9 +14,10 @@
 //   3. The report: one gig or all, one year, as a PDF (totals by kind first, then each purchase, the miles, the
 //      receipt pictures at most two a page) or a spreadsheet file. Made when asked, never sent anywhere by itself.
 //
-// It records and points; it never decides what counts. Wording: marketing's, 2026-12-07.
+// It records and points; it never decides what counts.
+import { csvCell } from './csv.js';
 import PDFDocument from 'pdfkit';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, ledgerMark, stillSame, replacedAnswer } from './db.js';
 import { gig, extraGigs } from './gig.js';
 import { cents } from './money.js';
 import './receipts.js';
@@ -24,7 +25,7 @@ import './receipts.js';
 export const KINDS = [['equipment', 'Equipment'], ['meals', 'Meals'], ['supplies', 'Supplies'], ['fees', 'Fees and dues'], ['other', 'Other']];
 const KIND = Object.fromEntries(KINDS);
 const round = (n) => Math.round(n * 100) / 100;
-const csv = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csv = csvCell;
 // "Dec 4, 2026", spelled out by hand: the phone's engine has no Intl to format dates with.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const nice = (d) => { const [y, m, day] = String(d).split('-').map(Number); return MONTHS[m - 1] ? `${MONTHS[m - 1]} ${day}, ${y}` : String(d); };
@@ -59,7 +60,12 @@ export function gigCosts(year) {
   const rate = milesInEstimate() ? mileRate(year) : null;
   const out = new Map(gigList().map((g) => [g.id, 0]));
   for (const c of claims(year)) out.set(c.gig, round((out.get(c.gig) || 0) + c.claim));
-  if (rate) for (const m of miles(year)) out.set(m.gig, round((out.get(m.gig) || 0) + m.miles * rate));
+  // The year's miles times the rate, rounded once, as the report does: rounding each trip drifts by cents.
+  if (rate) {
+    const total = new Map();
+    for (const m of miles(year)) total.set(m.gig, (total.get(m.gig) || 0) + m.miles);
+    for (const [g, n] of total) out.set(g, round((out.get(g) || 0) + round(round(n) * rate)));
+  }
   return out;
 }
 
@@ -229,11 +235,13 @@ export function installGigReport(app) {
       res.setHeader('Content-Disposition', `attachment; filename="${name}.csv"`);
       return res.send(spreadsheet(y));
     }
+    const same = ledgerMark();
     try {
       const buf = await pdf(y);
+      stillSame(same);   // never a report made partly from a Ledger brought in while it was made
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`);
       res.send(buf);
-    } catch (e) { res.status(500).json({ error: `The report could not be made: ${e.message}` }); }
+    } catch (e) { if (!replacedAnswer(res, e)) res.status(500).json({ error: `The report could not be made: ${e.message}` }); }
   });
 }

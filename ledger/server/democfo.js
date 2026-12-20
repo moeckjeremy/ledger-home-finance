@@ -17,7 +17,8 @@ import { demoMode } from './demo.js';
 
 const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
 const months = (m) => (m == null ? 'not within sight' : m < 12 ? `${m} month${m === 1 ? '' : 's'}` : `${Math.floor(m / 12)} year${m >= 24 ? 's' : ''}${m % 12 ? ` and ${m % 12} month${m % 12 === 1 ? '' : 's'}` : ''}`);
-const monthFromNow = (m) => { const d = new Date(); d.setMonth(d.getMonth() + m); return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); };
+// From the 1st, so a 31st never spills into the month after the one meant.
+const monthFromNow = (m) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + m); return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); };
 
 const MONEY = [
   ['month', 'How am I doing this month?', ({ summaryFor }) => {
@@ -42,7 +43,7 @@ const MONEY = [
       `Checking has ${cents(o.balance)} now. What Ledger expects to come out next:`,
       bills.map((e) => `- **${e.name}**: ${cents(-e.amount)} on ${day(e.date)}`).join('\n'),
       o.lowest ? `After those, the lowest point in the next five weeks is ${cents(o.lowest.balance)}, on ${day(o.lowest.date)}.` : '',
-      'That is the "bank balance outlook" on the Dashboard. Each row there has "Change" for a bill that will be a different amount or date this time.',
+      'That is the Ledger forecast on the Dashboard. Choose a bill there to change its amount or date for this time.',
     ].filter(Boolean).join('\n\n');
   }],
   ['debt', 'Which debt should I pay off first?', ({ debtPlan }) => {
@@ -68,7 +69,7 @@ const APP = [
   ['out', 'I get paid back for work expenses. How do I keep them out of my budget?', () => 'Two ways, depending on how you pay for them:\n\n- **A category that doesn\'t count.** On the Budgets page, choose "Organize" beside a category and then "Leave it out of the budget". Purchases filed there count in no budget or total, and when the reimbursement arrives you file it in the same category. The page shows what went out and what came back.\n- **A whole card or account.** If the work expenses are all on one card, choose "Leave out of the budget" on that account on the Accounts page. Its balance still shows, and its spending stops counting.'],
   ['bank', 'How does my bank\'s activity get into Ledger?', () => 'Three ways, and you can mix them:\n\n- **A bank connection.** Settings, "SimpleFIN Sync" links your banks through SimpleFIN, a separate paid service. Transactions then arrive by themselves, usually about a day behind.\n- **A file.** Settings, "Import a file" takes your bank\'s CSV export, or reads a PDF statement.\n- **By hand.** The "+" button adds a purchase, a deposit or a transfer, and can read a receipt from your phone\'s camera.\n\nA purchase you type on a connected account waits for the bank\'s own entry and is never counted twice.'],
   ['order', 'Can I put my categories in my own order, or group them?', () => 'Yes, both on the Budgets page. The arrows beside a category (the "⋯" on a phone) move it up or down, and every category menu in Ledger follows the same order.\n\n"Organize" beside a category moves it between flexible spending and fixed bills, or into a group you name yourself, such as Giving or Kids. It can also merge two categories, keeping the history, or hide one you no longer use.'],
-  ['more', 'What can Ledger do that I might not have found yet?', () => 'A few that people tend to miss:\n\n- **The bank balance outlook** on the Dashboard walks your checking balance forward through every bill and paycheck, so you see the lowest point before it arrives.\n- **Splitting a purchase** across categories, for a shop where groceries and clothes are on one receipt.\n- **Savings goals** that follow an account\'s balance and say how much to put away each month.\n- **Checking a statement** against an account, to find a missing or doubled entry.\n- **A tax estimate** for United States households, with pay stubs tracked month by month.\n- **Your own look**: holiday scenes, colorways, or a photo of your own behind the app.\n\nThe About page has the full guide, with a search box.'],
+  ['more', 'What can Ledger do that I might not have found yet?', () => 'A few that people tend to miss:\n\n- **The Ledger forecast** on the Dashboard walks your checking balance forward through every bill and paycheck, so you see the lowest point before it arrives.\n- **Splitting a purchase** across categories, for a shop where groceries and clothes are on one receipt.\n- **Savings goals** that follow an account\'s balance and say how much to put away each month.\n- **Checking a statement** against an account, to find a missing or doubled entry.\n- **A tax estimate** for United States households, with pay stubs tracked month by month.\n- **Your own look**: holiday scenes, colorways, or a photo of your own behind the app.\n\nThe About page has the full guide, with a search box.'],
 ];
 
 export function installDemoCfo(app, deps) {

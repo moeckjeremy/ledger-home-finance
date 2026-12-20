@@ -10,7 +10,7 @@ const SECRET = 'test-secret-test-secret-test-secret-42';
 const today = () => new Date().toISOString().slice(0, 10);
 
 test('changes made here survive taking in another device\'s copy that lacks them', async (t) => {
-  const L = await startLedger({ LEDGER_LOCAL_SECRET: SECRET });
+  const L = await startLedger({ LEDGER_LOCAL_SECRET: SECRET, LEDGER_REPLAY_NEXT: '1' });
   t.after(() => L.stop());
   const cats = (await L.call('GET', '/api/categories')).body;
   const expense = (Array.isArray(cats) ? cats : cats.categories).find((c) => c.kind === 'expense');
@@ -30,22 +30,24 @@ test('changes made here survive taking in another device\'s copy that lacks them
   assert.equal(JSON.stringify(gone.body).includes('Made on this device'), false, 'gone before the replay');
   const r = await L.call('POST', '/api/local/replay', { since: 0 });
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.body.failed, 0, JSON.stringify(r.body));
+  // The purchase is made again by itself; a category is held and listed to enter again (server/replayroutes.js, REPLAY).
+  assert.deepEqual([r.body.done, r.body.failed], [1, 1], JSON.stringify(r.body));
+  assert.ok(r.body.what.some((w) => w.includes('Made here too')), JSON.stringify(r.body));
   const back = await L.call('GET', `/api/transactions?q=${encodeURIComponent('Made on this device')}`);
   assert.ok(JSON.stringify(back.body).includes('Made on this device'), 'the purchase was made again');
   const cats2 = (await L.call('GET', '/api/categories')).body;
-  assert.ok((Array.isArray(cats2) ? cats2 : cats2.categories).some((c) => c.name === 'Made here too'), 'the category was made again');
+  assert.ok(!(Array.isArray(cats2) ? cats2 : cats2.categories).some((c) => c.name === 'Made here too'), 'the category is listed, not made');
 });
 
 test('the replay routes refuse anyone without the app\'s secret', async (t) => {
-  const L = await startLedger({ LEDGER_LOCAL_SECRET: SECRET });
+  const L = await startLedger({ LEDGER_LOCAL_SECRET: SECRET, LEDGER_REPLAY_NEXT: '1' });
   t.after(() => L.stop());
   const r = await fetch(`${L.url}/api/local/replay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(r.status, 401);
 });
 
 test('the data\'s shape marker is set at start-up and answered with the data version', async (t) => {
-  const L = await startLedger({ LEDGER_LOCAL_SECRET: SECRET, NODE_ENV: 'production' });
+  const L = await startLedger({ LEDGER_LOCAL_SECRET: SECRET, LEDGER_REPLAY_NEXT: '1', NODE_ENV: 'production' });
   t.after(() => L.stop());
   const v = await L.call('GET', '/version.json');
   if (v.status !== 200) return t.skip('version.json needs a built copy (npm run build)');

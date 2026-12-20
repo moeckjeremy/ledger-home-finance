@@ -21,11 +21,13 @@
 // (server/haai.js, haPublish): it can write these six entities and no others.
 //
 //   settings   ha_sensors (a JSON list of the ids switched on), alert_low (shared with the email alerts)
-import { getSetting, setSetting, iso } from './db.js';
+import { getSetting, setSetting, iso, ledgerMark } from './db.js';
 import { periodOf } from './period.js';
 import { findAlerts } from './alerts.js';
 import { outlook } from './cashflow.js';
 import { haOffered, haPublish } from './haai.js';
+import { currency } from './money.js';
+import { say } from './i18n.js';
 
 const SENSORS = [
   { id: 'bill_due_tomorrow', entity: 'binary_sensor.ledger_bill_due_tomorrow', name: 'A bill is due tomorrow', hint: 'On the day before a bill comes out of checking. Says yes or no, and how many.', icon: 'mdi:calendar-alert' },
@@ -33,7 +35,7 @@ const SENSORS = [
   { id: 'budget_over', entity: 'binary_sensor.ledger_budget_over', name: 'A budget is over', hint: 'On when a category has gone over its budget this month. Says yes or no, and how many.', icon: 'mdi:chart-box-outline' },
   // unit and extra are what Home Assistant needs to graph a number and keep statistics for it.
   { id: 'days_to_payday', entity: 'sensor.ledger_days_to_payday', name: 'Days until payday', hint: 'A number of days.', icon: 'mdi:calendar-clock', unit: 'd', extra: { device_class: 'duration', state_class: 'measurement' } },
-  { id: 'left_before_payday', entity: 'sensor.ledger_left_before_payday', name: 'Left before payday', hint: 'What checking is forecast to hold just before the next payday.', icon: 'mdi:cash', unit: 'USD', extra: { state_class: 'measurement' }, figure: true },
+  { id: 'left_before_payday', entity: 'sensor.ledger_left_before_payday', name: 'Left before payday', hint: 'What checking is forecast to hold just before the next payday.', icon: 'mdi:cash', unit: 'currency', extra: { state_class: 'measurement' }, figure: true },
   { id: 'budget_used', entity: 'sensor.ledger_budget_used', name: 'Budget used this month', hint: 'Spending so far as a share of the month\'s budgets.', icon: 'mdi:percent', unit: '%', extra: { state_class: 'measurement' }, figure: true },
 ];
 const BY_ID = new Map(SENSORS.map((s) => [s.id, s]));
@@ -60,7 +62,7 @@ function values() {
     checking_low: { state: has ? (alerts.some((a) => a.key.startsWith('low:')) ? 'on' : 'off') : 'unknown', attributes: {}, needs: account },
     budget_over: { state: over ? 'on' : 'off', attributes: { categories: over }, needs: '' },
     days_to_payday: { state: has && o.nextPayday ? o.daysToPayday : 'unknown', attributes: {}, needs: payday },
-    left_before_payday: { state: has ? Math.round((o.nextPayday ? o.beforePayday : o.lowest.balance) * 100) / 100 : 'unknown', attributes: {}, needs: account },
+    left_before_payday: { state: has ? Math.round((o.nextPayday ? o.beforePayday : o.lowest.balance) * 100) / 100 : 'unknown', attributes: has ? { through: o.horizon } : {}, needs: account },
     budget_used: { state: s && s.budget > 0 ? Math.round((s.spent / s.budget) * 100) : 'unknown', attributes: {}, needs: s && s.budget > 0 ? '' : 'a budget' },
   };
 }
@@ -70,11 +72,17 @@ export async function publishSensors() {
   if (!haOffered()) return;
   const on = chosen();
   if (!on.length) return;
+  const same = ledgerMark();
   const now = values();
   for (const id of on) {
+    // The figures were worked out from the Ledger this began in: none of them goes to Home Assistant once another
+    // is here (server/db.js, ledgerMark). Its own turn writes its own.
+    if (!same()) return;
     const s = BY_ID.get(id), v = now[id];
     try {
-      await haPublish(s.entity, String(v.state), { friendly_name: `Ledger: ${s.name}`, icon: s.icon, ...(s.unit && v.state !== 'unknown' ? { unit_of_measurement: s.unit, ...(s.extra || {}) } : {}), ...v.attributes });
+      // A money sensor carries the household's own currency, so Home Assistant never reads euros as dollars.
+      const unit = s.unit === 'currency' ? currency() : s.unit;
+      await haPublish(s.entity, String(v.state), { friendly_name: `Ledger: ${s.name}`, icon: s.icon, ...(unit && v.state !== 'unknown' ? { unit_of_measurement: unit, ...(s.extra || {}) } : {}), ...v.attributes });
       last[id] = { state: v.state, needs: v.state === 'unknown' ? v.needs : '', at: Date.now(), error: '' };
     } catch (e) { last[id] = { ...(last[id] || {}), error: String(e?.message || 'It could not be written.').slice(0, 200) }; }
   }
@@ -87,14 +95,14 @@ async function retire(id) {
   try { await haPublish(s.entity, 'unavailable', { friendly_name: `Ledger: ${s.name}`, icon: s.icon }); } catch { /* it goes at Home Assistant's next restart anyway */ }
 }
 
-const view = () => {
+const view = (req) => {
   const on = new Set(chosen());
-  return { offered: haOffered(), low: low(), sensors: SENSORS.map((s) => ({ id: s.id, entity: s.entity, name: s.name, hint: s.hint, figure: !!s.figure, on: on.has(s.id), state: on.has(s.id) ? last[s.id]?.state ?? null : null, needs: on.has(s.id) ? last[s.id]?.needs || '' : '', error: on.has(s.id) ? last[s.id]?.error || '' : '' })) };
+  return { offered: haOffered(), low: low(), sensors: SENSORS.map((s) => ({ id: s.id, entity: s.entity, name: say(req, s.name), hint: say(req, s.hint), figure: !!s.figure, on: on.has(s.id), state: on.has(s.id) ? last[s.id]?.state ?? null : null, needs: on.has(s.id) ? last[s.id]?.needs || '' : '', error: on.has(s.id) && last[s.id]?.error ? say(req, last[s.id].error) : '' })) };
 };
 
 export function installHaSensors(app, sources) {
   summary = sources?.summaryFor || null;
-  app.get('/api/ha/sensors', (_req, res) => res.json(view()));
+  app.get('/api/ha/sensors', (req, res) => res.json(view(req)));
   app.put('/api/ha/sensors', async (req, res) => {
     if (!haOffered()) return res.status(400).json({ error: "This copy of Ledger isn't running inside Home Assistant, so it has no Home Assistant to tell." });
     const b = req.body || {};
@@ -113,7 +121,7 @@ export function installHaSensors(app, sources) {
       if (!b.on && was) await retire(b.id);
     }
     await publishSensors();
-    res.json(view());
+    res.json(view(req));
   });
   if (haOffered()) {
     // Not unref'd: these timers are part of what the server is for. LEDGER_HA_SENSORS_EVERY (ms) is for tests.

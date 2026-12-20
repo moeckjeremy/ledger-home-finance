@@ -7,15 +7,16 @@
 // The Claude version sends the facts below (category totals, bills, debt and tax
 // figures, a few merchant names) to Anthropic's API. Nothing else leaves the app.
 import { whole, currency, currencyNote } from './money.js';
+import { say, fail } from './i18n.js';
 import Anthropic from '@anthropic-ai/sdk';
-import { db, iso, getSetting, setSetting } from './db.js';
+import { db, iso, getSetting, setSetting, ledgerMark, replacedAnswer, LedgerReplaced, stillSame, onNewLedger } from './db.js';
 import { periodOf, periodBounds, startDay, periodNote } from './period.js';
 import { outlook } from './cashflow.js';
 import { status as vipkidStatus } from './vipkid.js';
 import { gig } from './gig.js';
 import { viaPlain, plainVia, plainAsk, aiName } from './plainai.js';
 import { hideNames, mask, unmask } from './hidenames.js';
-import { activeKey, familyCopy, forcedModel, modelFor, noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
+import { activeKey, resumeAi, familyCopy, forcedModel, modelFor, noteUsage, aiSource, limitMessage, notPrivate, privateCats, billsForAI, privateList, claude } from './ai.js';
 
 const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'best writing, roughly 3 to 5 cents per recap' },
@@ -56,7 +57,8 @@ export function buildFacts(month, { summaryFor, debtPlan, taxEstimate }) {
     SELECT t.merchant, -t.amount amount, t.date, c.name category FROM transactions t JOIN categories c ON c.id = t.category_id
     WHERE c.kind = 'expense' AND t.amount < 0 AND t.date >= ? AND t.date < ?${notPrivate()} ORDER BY t.amount LIMIT 5`).all(start, end);
   // Categories the household keeps away from Claude: their names, purchases and bills are left out; the month's totals still include them.
-  const hidden = new Set(privateCats());
+  // Bills as an AI may see them (server/ai.js billsForAI): no private ones, found ones worked out from open purchases only.
+  const hidden = new Set(privateCats()), aiUpcoming = billsForAI(s.upcoming);
   const other = reviewCount(start, end);
   const facts = {
     today, month: s.month, month_name: monthName(s.month), is_current_month: s.isCurrent,
@@ -69,7 +71,7 @@ export function buildFacts(month, { summaryFor, debtPlan, taxEstimate }) {
     income_so_far: s.income,
     last_month: s.cashflow.at(-2) ? { income: s.cashflow.at(-2).income, spending: s.cashflow.at(-2).spending } : null,
     categories: s.categories.filter((c) => !hidden.has(c.id) && (c.spent > 0 || c.budget > 0)).map((c) => ({ name: c.name, spent: c.spent, budget: c.budget, fixed_bill: !!c.fixed })),
-    bills_due_next_10_days: s.isCurrent ? s.upcoming.filter((u) => !hidden.has(u.category_id) && u.next <= horizon).map((u) => ({ name: u.name, amount: u.amount, date: u.next, exact: u.known === true || !u.variable })) : [],
+    bills_due_next_10_days: s.isCurrent ? aiUpcoming.filter((u) => u.next <= horizon).map((u) => ({ name: u.name, amount: u.amount, date: u.next, exact: u.known === true || !u.variable })) : [],
     largest_purchases_this_month: largest.map((t) => ({ merchant: t.merchant, amount: Math.round(t.amount * 100) / 100, date: t.date, category: t.category })),
     uncategorized: { count: other.n, total: Math.round(other.total) },
   };
@@ -90,13 +92,13 @@ export function buildFacts(month, { summaryFor, debtPlan, taxEstimate }) {
     };
     // Changes and pressure points that totals alone don't show.
     const monthlyCost = (u) => u.monthly ?? (u.month ? u.amount / 12 : u.amount);
-    facts.price_changes = s.upcoming.filter((u) => u.previous && !hidden.has(u.category_id)).map((u) => ({ name: u.name, was: u.previous, now: u.amount }));
+    facts.price_changes = aiUpcoming.filter((u) => u.previous).map((u) => ({ name: u.name, was: u.previous, now: u.amount }));
     facts.recurring_bills_vs_budget = s.categories.filter((c) => c.fixed && c.budget > 0 && !hidden.has(c.id)).map((c) => {
-      const bills = s.upcoming.filter((u) => u.category === c.name);
+      const bills = aiUpcoming.filter((u) => u.category === c.name);
       return { category: c.name, recurring_per_month: Math.round(bills.reduce((a, u) => a + monthlyCost(u), 0)), budget: c.budget, bills: bills.length };
     }).filter((c) => c.bills > 0);
     const soon = iso(new Date(Date.now() + 45 * 86400000));
-    facts.yearly_renewals_next_45_days = s.upcoming.filter((u) => u.month && u.next <= soon && !hidden.has(u.category_id)).map((u) => ({ name: u.name, amount: u.amount, date: u.next }));
+    facts.yearly_renewals_next_45_days = aiUpcoming.filter((u) => u.month && u.next <= soon).map((u) => ({ name: u.name, amount: u.amount, date: u.next }));
     const o = outlook();
     facts.checking_account = {
       balance_today: o.balance, next_payday: o.nextPayday?.date ?? null, balance_before_next_payday_after_bills: o.beforePayday,
@@ -169,7 +171,7 @@ function writeFromRules(f) {
   return paras.join('\n\n') + (bullets.length ? `\n\n${bullets.map((b) => `- ${b}`).join('\n')}` : '');
 }
 
-const SYSTEM = () => `You write the short recap at the top of a household budgeting app's dashboard. ${gig().on ? `The household also earns self-employment income from a side gig they call ${gig().name}, with no tax withheld; in the figures, "vipkid_tax" is the tax on that income and "vipkid_class_goal", when present, is its monthly goal. ` : ''}They are working through their debts smallest balance first.
+const SYSTEM = () => `You write the short recap at the top of a household budgeting app's dashboard. ${gig().on ? `The household also earns self-employment income from a side gig they call ${mask(gig().name)}, with no tax withheld; in the figures, "vipkid_tax" is the tax on that income and "vipkid_class_goal", when present, is its monthly goal. ` : ''}They are working through their debts smallest balance first.
 
 You'll be given today's figures as JSON. Besides spending against the budget, they include the checking balance and where it's headed before the next payday, price changes on recurring bills, how much of each bill category's budget recurring charges already take, yearly renewals coming up, and, where there is one, progress toward a monthly side-gig goal. Write what someone opening the app would most want to know right now: how the month is going against the budget, what stands out, and what's coming up. Lead with the overall position. Pick the two or three things that matter most today; you don't need to mention everything in the data. Be plain and direct, in the second person, like a clear-headed friend who has looked at the numbers. Use the actual dollar figures, rounded to whole dollars.
 
@@ -183,15 +185,15 @@ export function readableError(e) {
   if (e instanceof Anthropic.PermissionDeniedError) return new Error("This API key isn't allowed to use that model. Try another model on the Settings page.");
   if (e instanceof Anthropic.NotFoundError) return new Error("That model isn't available to this API key. Try another model on the Settings page.");
   if (e instanceof Anthropic.RateLimitError) return new Error('Anthropic is rate-limiting requests right now. Try again in a few minutes.');
-  if (e instanceof Anthropic.BadRequestError) return new Error(`Anthropic rejected the request: ${e.message}`);
+  if (e instanceof Anthropic.BadRequestError) return fail('Anthropic rejected the request: {why}', { why: e.message });
   if (e instanceof Anthropic.APIConnectionError) return new Error("Couldn't reach Anthropic. Check your internet connection, then try again.");
-  if (e instanceof Anthropic.APIError) return new Error(`Anthropic returned an error (${e.status}). Try again later.`);
+  if (e instanceof Anthropic.APIError) return fail('Anthropic returned an error ({status}). Try again later.', { status: e.status });
   return e;
 }
 
 /** The Claude-written recap. Throws a readable Error if it can't be produced. */
-async function writeWithClaude(facts) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+async function writeWithClaude(facts, same = ledgerMark()) {
+  const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
   const id = model('recap');
   const source = aiSource();
   const params = {
@@ -208,24 +210,28 @@ async function writeWithClaude(facts) {
     const response = id === 'claude-haiku-5-5'
       ? await client.messages.create(params)
       : await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+    stillSame(same);
     noteUsage('recap', response, source, "this month's totals by category, bills due soon, the five largest purchases, and your debt and checking figures");
     if (response.stop_reason === 'refusal') throw new Error('Claude declined to write the recap.');
     const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
     if (!text) throw new Error('Claude returned an empty recap.');
     return { text: unmask(text), model: response.model };
   } catch (e) {
-    throw readableError(e);
+    throw e instanceof LedgerReplaced ? e : readableError(e);
   }
 }
 
 const inFlight = new Map();
+// A recap being written belongs to the Ledger it was started for; one brought in afterwards starts its own.
+onNewLedger(() => inFlight.clear());
 async function recap(month, deps, force) {
+  const same = ledgerMark();
   const facts = buildFacts(month, deps);
   // Home Assistant's AI or another the household chose (server/plainai.js); otherwise Claude by key; otherwise fixed sentences.
   const useHa = viaPlain();
   const useClaude = !useHa && apiKey() !== '';
   // The leading number changes whenever the recap's ingredients do, so old cached text isn't reused.
-  const key = `2|${facts.month}|${facts.is_current_month ? facts.today : 'final'}|${useHa ? `${plainVia()}:${getSetting('ai_other_model')}` : useClaude ? model() : 'rules'}${currency() === 'USD' ? '' : `|${currency()}`}${startDay() === 1 ? '' : `|d${startDay()}`}${hideNames() ? '|hidden' : ''}`;   // a recap written in another currency is not reused (dollar households keep their cached one)
+  const key = `2|${facts.month}|${facts.is_current_month ? facts.today : 'final'}|${useHa ? `${plainVia()}:${getSetting('ai_other_model')}` : useClaude ? model() : 'rules'}${currency() === 'USD' ? '' : `|${currency()}`}${startDay() === 1 ? '' : `|d${startDay()}`}${hideNames() ? '|hidden' : ''}${privateList() ? `|p${privateList()}` : ''}`;   // a recap written in another currency is not reused (dollar households keep their cached one)
   let cache = {};
   try { cache = JSON.parse(getSetting('recap_cache', '{}')); } catch { /* start fresh */ }
   if (!force && cache[key]) return cache[key];
@@ -237,25 +243,32 @@ async function recap(month, deps, force) {
         const text = await plainAsk('the dashboard recap', `${SYSTEM()}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}\n\nToday's figures:\n${mask(JSON.stringify(facts, null, 1))}`, 'recap', "this month's totals by category, bills due soon, the five largest purchases, and your debt and checking figures");
         result = { text: unmask(text), source: plainVia(), by: aiName(), at: Date.now() };
       } catch (e) {
+        if (e instanceof LedgerReplaced) throw e;
         // Kept without the service's own words (2026-12-08, the security review): some repeat part of a key, and
         // this cache is shown on the dashboard and goes into backups. Settings' check still shows them.
         result = { text: writeFromRules(facts), source: 'automatic', error: String(e.message).replace(/ It said: ".*$/s, ''), at: Date.now() };
       }
     } else if (useClaude) {
       try {
-        const written = await writeWithClaude(facts);
+        const written = await writeWithClaude(facts, same);
         result = { text: written.text, source: 'claude', model: written.model, at: Date.now() };
       } catch (e) {
+        if (e instanceof LedgerReplaced) throw e;
         result = { text: writeFromRules(facts), source: 'automatic', error: e.message, at: Date.now() };
       }
     } else {
       result = { text: writeFromRules(facts), source: 'automatic', at: Date.now() };
     }
+    // Written only into the Ledger it was worked out for, and onto what that Ledger keeps now (read again: the copy
+    // read before the wait may be older).
+    stillSame(same);
+    let now = {};
+    try { now = JSON.parse(getSetting('recap_cache', '{}')); } catch { /* start fresh */ }
     // Keep only the most recent few recaps.
-    const kept = Object.fromEntries(Object.entries({ ...cache, [key]: result }).sort((a, b) => b[1].at - a[1].at).slice(0, 8));
+    const kept = Object.fromEntries(Object.entries({ ...now, [key]: result }).sort((a, b) => b[1].at - a[1].at).slice(0, 8));
     setSetting('recap_cache', JSON.stringify(kept));
     return result;
-  })().finally(() => inFlight.delete(key));
+  })().finally(() => { if (inFlight.get(key) === job) inFlight.delete(key); });   // never the entry of a Ledger brought in meanwhile
   inFlight.set(key, job);
   return job;
 }
@@ -263,39 +276,43 @@ async function recap(month, deps, force) {
 export function installRecap(app, deps) {
   const settings = () => ({ viaHa: viaPlain(), via: plainVia(), aiName: aiName(), hasKey: apiKey() !== '', model: model(), models: MODELS, limitNote: limitMessage(), modelFixed: familyCopy() });
   // The review count is read fresh each time, so it drops as you categorize.
-  const reply = async (req, force) => ({ ...(await recap(req.query.month, deps, force)), hasKey: apiKey() !== '' || viaPlain(), review: reviewFor(req.query.month) });
+  // The recap's own text is kept as written; only a fixed sentence saying why it wasn't written by the AI is put in the asker's language.
+  const reply = async (req, force) => ({ ...(await recap(req.query.month, deps, force).then((r) => (r.error ? { ...r, error: say(req, r.error) } : r))), hasKey: apiKey() !== '' || viaPlain(), review: reviewFor(req.query.month) });
   app.get('/api/recap', async (req, res) => res.json(await reply(req, false)));
   app.post('/api/recap/refresh', async (req, res) => res.json(await reply(req, true)));
   app.get('/api/recap/settings', (_req, res) => res.json(settings()));
   // Tries a key with the smallest possible question before it is saved, so a mistyped key or an account
   // with no credit is found now and not the first time the CFO is asked something.
-  const tryKey = async (k) => {
+  const tryKey = async (k, same, req) => {
     try {
-      await new Anthropic({ apiKey: k, timeout: 20_000, maxRetries: 0 }).messages.create({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: 'Hi' }] });
+      await claude(same, { apiKey: k, timeout: 20_000, maxRetries: 0 }).messages.create({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: 'Hi' }] });
       return '';
     } catch (e) {
+      if (e instanceof LedgerReplaced) return '';   // not the key's fault: the route answers that the Ledger changed
       const said = String(e?.error?.error?.message || e?.message || '');
       if (e?.status === 401) return "Anthropic didn't accept that key. Copy it again from the page where you made it; it is only shown once, so you may need to make a new one.";
       if (/credit balance/i.test(said)) return 'The key is right, but the account has no credit yet. On Anthropic\'s site open Billing, add a card and buy credit ($5 is the least), then press this again.';
       if (e?.status === 403) return "Anthropic refused that key (it may be switched off or limited). Make a new one and try again.";
       if (e?.status === 429 || e?.status >= 500) return '';   // busy, not wrong: let it through
-      if (e?.status) return `Anthropic answered with a problem (${e.status}). ${said}`.trim();
+      if (e?.status) return say(req, 'Anthropic answered with a problem ({status}). {said}', { status: e.status, said }).trim();
       return "Couldn't reach Anthropic to check the key. Try again in a minute.";
     }
   };
   app.post('/api/recap/settings', async (req, res) => {
     const { key, model: chosen } = req.body || {};
-    if (key !== undefined) {
-      const k = String(key).trim();
+    const k = key === undefined ? undefined : String(key).trim();
+    if (k !== undefined) {
       if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) return res.status(400).json({ error: "That doesn't look like an Anthropic API key. They start with sk-ant-." });
       if (k.startsWith('sk-ant-admin')) return res.status(400).json({ error: 'That is an admin key. Create a regular API key instead.' });
-      if (req.body.check) { const problem = await tryKey(k); if (problem) return res.status(400).json({ error: problem }); }
-      setSetting('anthropic_api_key', k);
     }
-    if (chosen !== undefined) {
-      if (!MODELS.some((m) => m.id === chosen)) return res.status(400).json({ error: 'Choose one of the listed models.' });
-      setSetting('recap_model', chosen);
-    }
+    if (chosen !== undefined && !MODELS.some((m) => m.id === chosen)) return res.status(400).json({ error: 'Choose one of the listed models.' });
+    // The key is checked before anything is saved, and saved only if this is still the Ledger it was typed for: one
+    // brought in meanwhile never gets it, nor has its pause (server/ai.js, aiPaused) ended by it.
+    const same = ledgerMark();
+    if (k !== undefined && req.body.check) { const problem = await tryKey(k, same, req); if (problem) return res.status(400).json({ error: problem }); }
+    if (!same()) return replacedAnswer(res, new LedgerReplaced());
+    if (k !== undefined) { setSetting('anthropic_api_key', k); resumeAi(); }
+    if (chosen !== undefined) setSetting('recap_model', chosen);
     res.json(settings());
   });
   app.delete('/api/recap/key', (_req, res) => {

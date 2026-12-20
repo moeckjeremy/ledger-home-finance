@@ -7,6 +7,7 @@
 // add a purchase: it can't read anything or sign in. Only a hash of each key is
 // kept, so a key is shown once, when it is made.
 import { cents } from './money.js';
+import { wrongKeys } from './wrongkeys.js';
 import crypto from 'node:crypto';
 import { db, getSetting, setSetting } from './db.js';
 import { makeCategorizer } from './simplefin.js';
@@ -119,7 +120,26 @@ function accountFor(card, fallbackId) {
   return { account: db.prepare('SELECT id, name, type, manual FROM accounts WHERE id = ?').get(fallbackId), tied: [] };
 }
 
-let wrong = [];
+/**
+ * Whether the bank connection updates the account a Wallet card's name points to: true when every account the name
+ * fits is one the bank sends, false when none is (each is kept by hand, so nothing will bring the purchase in), null
+ * when the name fits none or a mix. Matched the way a tap is (accountFor), without the key's own account, which the
+ * page asking does not know.
+ */
+export function cardFromBank(card) {
+  const theirs = new Set(words(card));
+  if (!theirs.size) return null;
+  let top = [], score = 0;
+  for (const a of db.prepare("SELECT id, name, bank_name, institution, sfin_id FROM accounts WHERE type IN ('credit', 'checking', 'savings')").all()) {
+    const s = new Set(words(`${a.name} ${a.bank_name || ''} ${a.institution}`).filter((w) => theirs.has(w))).size;
+    if (s > score) { score = s; top = [a]; } else if (s && s === score) top.push(a);
+  }
+  if (!top.length) return null;
+  const fed = top.filter((a) => a.sfin_id != null).length;
+  return fed === top.length ? true : fed === 0 ? false : null;
+}
+
+const wrong = wrongKeys();
 // Every report a phone sends is noted with what became of it (added 2026-11-18, after a
 // purchase never showed up and nothing on the server could say whether the phone had even tried).
 // A wrong key's report keeps no merchant or amount. The last 200 are kept.
@@ -139,11 +159,12 @@ function noteTap(outcome, { phone = null, merchant = null, amount = null, detail
 /** The address a phone posts to. Registered before the sign-in gate: the key is the only way in. */
 export function installTapEndpoint(app) {
   app.post('/api/tap', (req, res) => {
-    wrong = wrong.filter((t) => t > Date.now() - 15 * 60000);
-    if (wrong.length >= 10) return res.status(429).json({ error: 'Too many wrong keys. Try again in 15 minutes.' });
+    // Wrong keys are counted by the address they came from (server/wrongkeys.js).
+    const where = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '').slice(0, 60);
+    if (wrong.waits(where)) return res.status(429).json({ error: 'Too many wrong keys. Try again in 15 minutes.' });
     const b = req.body || {};
     const key = db.prepare('SELECT * FROM tap_keys WHERE hash = ?').get(hashOf(b.key || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')));
-    if (!key) { wrong.push(Date.now()); noteTap('wrong key'); return res.status(401).json({ error: "That key isn't recognized." }); }
+    if (!key) { wrong.note(where); noteTap('wrong key'); return res.status(401).json({ error: "That key isn't recognized." }); }
     const amount = round(toAmount(b.amount));
     const merchant = String(b.merchant || b.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!merchant) { noteTap('nothing to record', { phone: key.name, detail: 'The phone sent no merchant name.' }); return res.status(400).json({ error: 'No merchant was sent.' }); }
@@ -230,6 +251,8 @@ export function installTap(app) {
     startedAt: STARTED,
   });
   app.get('/api/taps', (_req, res) => res.json(list()));
+  // A waiting tap's card, asked by name: does the bank connection update its account? (cardFromBank)
+  app.get('/api/taps/card-bank', (req, res) => res.json({ bank: cardFromBank(String(req.query.card || '').slice(0, 120)) }));
   app.post('/api/taps', (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: "Give the phone a name, such as Sam's iPhone." });

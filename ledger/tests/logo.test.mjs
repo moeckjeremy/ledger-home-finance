@@ -1,5 +1,5 @@
-// The logo is drawn in several places that must stay one drawing (CLAUDE.md: a logo change goes to every place
-// together). On 2026-12-09 the designer's final logo replaced the first one; this checks the web copies agree with
+// The logo is drawn in several places that must stay one drawing, so a logo change goes to every place
+// together. The final logo replaced a first one; this checks the web copies agree with
 // `Logo` in src/App.tsx: the same strokes, the same box, the bar color #4a93ea, and no leftover of the old drawing.
 // The apps' copy (Wordmark.swift) lives in the other repository and is checked there by eye.
 import { test } from 'node:test';

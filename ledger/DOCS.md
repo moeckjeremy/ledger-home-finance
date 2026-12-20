@@ -19,7 +19,8 @@ or don't install Ledger there.
 
 ## Getting your money in
 
-- **By hand.** Add accounts and type purchases. Nothing leaves your machine.
+- **By hand.** Add accounts and type purchases. Nothing about your money leaves your machine. Shop logos do
+  reach out, and can be switched off in Settings.
 - **Bank connection (optional).** Ledger reads balances and transactions through SimpleFIN Bridge, a
   separate paid service (about $15 a year, paid to them). Figures run about a day behind.
 - **Files.** A CSV export from your bank, or a PDF or photo of a statement.
@@ -30,7 +31,7 @@ Ledger works without any AI. If you want the extras, Settings, "AI and logos" of
 
 - **The AI in your Home Assistant.** If you have an AI set up under Home Assistant's Settings, Devices &
   services (Anthropic, OpenAI, Google, Ollama and others provide an "AI Task"), Ledger can use it: no second
-  key, and with a model on your own machine nothing leaves the house. This gives the basics: the dashboard
+  key, and with a model on your own machine, the AI's requests stay in the house. This gives the basics: the dashboard
   recap, category suggestions, and a CFO that answers from your month's figures. Only Claude has been tried
   with it; other models may read less well.
 - **An Anthropic key of your own.** Ledger talks to Claude directly, which is what it was built around and
@@ -55,7 +56,7 @@ Off until you switch them on, one at a time, in Ledger's Settings under "Home As
 | `binary_sensor.ledger_checking_low` | on when checking is forecast below the amount you set |
 | `binary_sensor.ledger_budget_over` | on when a category is over budget this month (attribute `categories`) |
 | `sensor.ledger_days_to_payday` | a number of days |
-| `sensor.ledger_left_before_payday` | a dollar figure (unit USD) |
+| `sensor.ledger_left_before_payday` | an amount in the household's currency (USD unless another is chosen in Settings; Home Assistant asks once about its statistics if the currency is changed) |
 | `sensor.ledger_budget_used` | a percentage |
 
 The first three say yes or no, with no names or amounts. The last two put a number from your finances

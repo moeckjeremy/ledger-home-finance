@@ -105,8 +105,8 @@ export function goTo(go: Go) {
     } catch { /* private window: the sections are still asked to open below */ }
   }
   const here = location.hash.slice(1).split('/')[0] || 'dashboard';
-  // Going to a page puts the CFO's panel away. Until 2026-12-06 its "Set up AI" button opened Settings underneath the
-  // panel, which stayed in front, and a tester reported that nothing happened.
+  // Going to a page puts the CFO's panel away; otherwise its "Set up AI" button would open Settings underneath the
+  // panel, which would stay in front, and nothing would seem to happen.
   if (go.page && go.open !== 'cfo') dispatchEvent(new Event('ledger-cfo-close'));
   if (go.page && here !== go.page) setPage(`#${go.page}`);
   if (go.open === 'cfo') dispatchEvent(new Event('ledger-cfo'));
@@ -148,7 +148,7 @@ export function goTo(go: Go) {
 // Investments instead of the card (iPhone simulator, 2026-12-12). For two and a half seconds, until the person touches,
 // scrolls or types, the control is put back where it landed whenever the page grows. Elsewhere the browser already
 // keeps it there, and nothing moves.
-// One hold at a time (the main builder, 2026-12-12): a second jump within the 2.5 s, a page change (setPage fires
+// One hold at a time: a second jump within the 2.5 s, a page change (setPage fires
 // hashchange) or the tour moving ends the one before, or it would drag the page back to the first control.
 let endHold: () => void = () => {};
 export function stopHold() { endHold(); }
@@ -157,10 +157,13 @@ function holdInView(el: Element) {
   if (typeof ResizeObserver !== 'function') return;
   // scrollIntoView above is instant: no rule anywhere sets scroll-behavior (checked 2026-12-12), so this is where it landed.
   const at = el.getBoundingClientRect().top;
+  // The page is put back by where the control sits in the whole page, never by how far it moved: WebKit can report
+  // twice before a scroll takes effect, and two "move it back by this much" in a row sent a jump from Settings'
+  // search to the very bottom of the page (iPhone simulator, 2026-12-14). A position asked for twice is the same.
   const ro = new ResizeObserver(() => {
     if (!el.isConnected) return stop();
-    const moved = el.getBoundingClientRect().top - at;
-    if (Math.abs(moved) > 2) scrollBy(0, moved);
+    const r = el.getBoundingClientRect();
+    if (Math.abs(r.top - at) > 2) scrollTo(0, r.top + scrollY - at);
   });
   const STOPS = ['touchstart', 'wheel', 'keydown', 'mousedown', 'hashchange'];
   const timer = setTimeout(() => stop(), 2500);

@@ -1,9 +1,83 @@
 # Changelog
 
+## 0.2.14
+
+- Added, in beta: Ledger in Spanish and French. Each device follows its own language, or choose one in Settings, Language. Emails and PDFs stay in English.
+- Added: share money with someone you don't file taxes with. On Accounts, under net worth, choose Add a person, then mark each account as yours, theirs or shared.
+- Fixed: an open page now shows new figures, such as a bank update, when you come back to it or within a couple of minutes while it's on screen.
+- Added: small motions. A check draws beside “Added”, a paid bill on Recurring shows a check, buttons fade between words (Copy, Copied), and on a computer or iPad a row's ⋯ menu grows from its button. They stay still if the device is set to reduce motion.
+- Fixed: on a phone, the message after you add a purchase no longer runs off the right edge.
+- Added: the larger Home Screen widget now shows the bills still due before payday, under what's in checking.
+- Fixed: on a phone, “Show me” for card credits now lands on the card itself; its ⋯ menu has Card credits.
+- The Dashboard's forecast card is now called the Ledger forecast everywhere in Ledger.
+- Fixed: the net worth chart on Accounts has evenly spaced marks with zero among them, and a negative amount on a chart puts its minus sign before the currency symbol.
+- Added: a tap-to-pay purchase waiting for its amount can now be left for your bank to add, on a card your bank connection updates.
+- Fixed: before a free trial starts or after it ends, you can still download your whole Ledger, disconnect, remove saved keys and passwords, and switch off email, AI and logo lookups.
+- The password reset command now also removes the first sign-in's passkeys, in case one is on a lost device. Other people's passkeys stay.
+- Security: closed a way another web page could make changes in Ledger.
+- Fixed: wrong tap-to-pay keys sent from one place no longer hold up tap to pay on every phone.
+- Fixed: a change listed for you to enter again now shows what you'd entered, like a goal's target and date or the category you chose.
+- One Ledger on several devices: when a device catches up with your others, what you changed on it before then is listed for you to check and enter again, not carried over. Removals aren't applied either.
+- The first time a device catches up after this update, anything it hadn't sent yet under the earlier version is listed to make again, not carried over. Opening Ledger online on each device before updating avoids this.
+- A Ledger brought in from a file that used another AI now pauses AI until you choose, instead of switching to Claude on this Ledger's key. Settings shows "AI is paused" and lets you choose what's next.
+- A Ledger brought in from another Ledger's file no longer changes where this Ledger's alerts and summary email go.
+- Fixed: a Ledger moved into the iPhone, iPad or Mac app could start reading your bank on the server again after an older backup was brought in there. Now only "Use it here again" does that.
+- Fixed: a bank update, lookup or scheduled email still running when you brought in a Ledger or pressed Undo could act on the Ledger now in place. It now stops and does nothing.
+- Fixed: switching shop logos off now stops a search already running; unfinished shops wait until logos are on again.
+- Fixed: bringing in a backup of this same Ledger no longer erases a key or password you typed after the backup was made.
+- Fixed: Ledger no longer removes your own files in its data folder that share a name pattern with its own.
+- Fixed: "Restore from a Backup File…" in Settings, Backups, opened nothing. It opens the file picker again.
+- The class goal card now shows what you've earned so far this month: your verified classes plus the participation incentive they've earned.
+- Fixed: a change made just as your device closed Ledger could stay on that device and never reach your others. Every change is now noted the moment it's saved.
+- Fixed: with monthly pay, the forecast now reaches payday, so late-month bills count in "Left before payday". Regular transfers now say where they go: a card, a loan, savings or investments.
+- Fixed: card credits now count statement credits from your bank connection, not only ones you type in.
+- Fixed: a category or note you add to a pending purchase now stays when your bank posts it.
+- Fixed: when two of your devices change Ledger at once, a change Ledger can't match for certain is now held and shown to you, never put on the wrong item. Closing the app partway no longer loses a change or applies it twice.
+- Fixed: a server copy moved to the Ledger app no longer checks the bank on Check again or Sync now. Choose “Use it here again” first.
+- Fixed: Undo can no longer bring a removed item into a different Ledger you brought in meanwhile.
+- Fixed: bringing in a whole Ledger from an older version now updates it as it comes in. A file from a newer version is refused before anything changes, so update this Ledger first.
+- Fixed: a bill paid a few days early, like rent paid on the 25th for the 1st, is no longer counted again on its due day in the forecast.
+- Fixed: "Pay from 2 paychecks earlier, every time" could keep By paycheck from opening. A bill is never moved onto a paycheck you've already received.
+- Storage: Ledger now keeps an index of each purchase's category, so keeping categories private from the AI stays quick on a phone. As with any change to how data is stored, make a backup before updating.
+- Categories you keep private are now left out of everything Ledger writes for an AI, including category suggestions and icons, and so are shops with half or more of their purchases in them. A receipt photo is still sent as it is.
+- Fixed: the amounts in "Where the money went" could add up to a dollar off the total. Now they match.
+- Fixed: a bill due on the 29th, 30th or 31st now falls on the last day of shorter months, instead of skipping into the next month. Dates that don't exist, like February 30, can no longer be entered.
+- Fixed: bills in a category you keep private from the AI were still listed in the forecast the CFO reads. They're left out now, but still counted in its balances, so the CFO's figures match your forecast.
+- Fixed: a small deposit from your employer, like a reimbursement, no longer counts as your paycheck or lowers the paycheck the forecast expects. A paycheck split into two deposits still counts.
+- Fixed: a pay stub from an earlier year no longer adds to this year's wages on Taxes.
+- Fixed: a bill due on the 31st now counts in February's spending pace, and a bill estimated from its history keeps its month-end date.
+- Fixed: a purchase you typed in that the bank hasn't shown after 10 days no longer keeps a later bill out of the forecast.
+- Fixed: with another currency, the dashboard's net worth change could show the wrong number in some languages. Amounts now round the same way everywhere.
+- Fixed: a goal with a little left to save no longer shows 100%.
+- Fixed: the debt chart now runs all the way to the payoff date.
+- Fixed: shop names and notes now open as plain text in a spreadsheet, and Ledger's own export brings back in unchanged.
+- Fixed: after an overdrawn month, the statement check now starts below zero, where the last statement ended.
+- Home Assistant: the forecast sensor now uses your household's currency, not always US dollars.
+- Fixed: a purchase or deposit you type in for a later date no longer changes today's checking balance. The forecast counts it on that day.
+- Fixed: one charge now pays only one bill in the forecast, and a bill you moved to a later day stays due until that day.
+- Fixed: changing one week's amount on a weekly bill now changes only that week.
+- Fixed: with two or more checking accounts, a pending charge on one no longer hides a purchase you typed in on another.
+- Fixed: when a bill and your paycheck land on the same day, the forecast now takes the bill out first, and the dashboard says when that day alone makes things tight.
+- Fixed: a purchase you typed in now matches the bank's only when it's clearly the same one, and keeps the name you gave it. A dinner that cost the same as a bill is no longer taken for that bill.
+- Fixed: card credits no longer count a transfer as a credit used, and a budget spent to the exact cent no longer shows as over.
+- Security: tightened how Ledger fetches from your bank, calendars and logo services, what it sends back, and what a Ledger brought in from a file can switch on. A Ledger brought in now arrives with AI, email, calendars and logos off, and says which. Delete everything now removes every file. In the apps, changes waiting to sync no longer hold passwords or keys.
+- Home Assistant: Ledger's page now opens only inside Home Assistant, never embedded in another site.
+- Passkeys now sign in only the person who added them. Each person sees their own, and the first sign-in can see and remove any. On a Ledger shared with others, older passkeys are removed: add yours again in Settings.
+- A Ledger brought in from another Ledger's file no longer brings its saved keys and passwords. This Ledger keeps its own.
+- With shop logos switched off, Ledger no longer asks the AI to find logos either.
+- The summary email's subject no longer shows a figure, so nothing shows on a lock screen or in a shared inbox.
+- Docker: setup now shows the two things on from the start, shop logos and the daily update check, each with its switch.
+- If you sign in to Ledger with a password or passkey (Docker or Home Assistant), each device signs in once more after this update, for your security.
+- Fixed: a paycheck set to "Average of recent deposits" now counts as payday, so "Left before payday" runs up to it.
+- Fixed: an account named "Rewards Checking" is now read as a checking account, not a card.
+- Fixed: a statement could be imported into a home, a vehicle or an insurance policy. Those hold a value, not purchases, so they no longer take one.
+- Fixed: two rounding slips: purchase and deposit amounts under half a cent were saved as $0.00, and side gig mileage in the tax estimate could differ from the expense report by a cent.
+- Fixed: on the 29th to the 31st, the debt page's "since six months ago" could compare against the wrong month.
+- Security: tightened what Ledger shows and accepts before you sign in.
+- The password reset command for a self-hosted copy now gives you a new password to sign in with instead of removing it, so Ledger is never left without one.
+
 ## 0.2.13
 
-- Published again with tidier notes in the code. A few local shop and utility names were taken out of how a bank's purchases are first sorted, so those start in Other until you choose a category.
-- Older versions can no longer be downloaded. A Ledger that is already running keeps working; to install again, use 0.2.13 or later.
 - Card credits and Recurring: "That wasn't it" no longer carries over to a new purchase after the old one is removed.
 - One main button on each step: the setup guide's budgets and AI steps, and zero-based budgets.
 - The CFO's look-around and debt graphs show an outline while they load, instead of a blank space.

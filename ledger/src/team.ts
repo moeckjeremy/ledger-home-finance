@@ -9,6 +9,7 @@
 // page, and on a computer it stands at the foot of the side menu with nothing behind it. The last few teams
 // are remembered, so a fan of more than one can switch with a tap.
 
+import { t } from './i18n';
 export type TeamMeta = {
   name: string;
   /** The team's main color and, when it has one, a second color, as #rrggbb. */
@@ -33,11 +34,11 @@ export type TeamMeta = {
 // one, and those typefaces are licensed), so these are styles to choose from, each made of faces that
 // computers and phones already have, with fallbacks. Nothing is downloaded.
 export const TEAM_FONTS: { id: string; label: string; css: Record<string, string> }[] = [
-  { id: 'block', label: 'Block (most teams)', css: { fontFamily: "'DIN Condensed', 'Avenir Next Condensed', Impact, Haettenschweiler, 'Franklin Gothic Demi Cond', 'Arial Narrow', sans-serif", fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.09em', fontSize: '34px' } },
-  { id: 'slab', label: 'Collegiate slab', css: { fontFamily: "Rockwell, 'Rockwell Nova', 'Roboto Slab', 'American Typewriter', Georgia, serif", fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: '27px' } },
-  { id: 'classic', label: 'Classic serif', css: { fontFamily: "'Trajan Pro', Cinzel, 'Big Caslon', Baskerville, 'Palatino Linotype', 'Book Antiqua', Georgia, serif", fontWeight: '500', textTransform: 'uppercase', letterSpacing: '0.14em', fontSize: '26px' } },
-  { id: 'modern', label: 'Modern', css: { fontFamily: "'Avenir Next', Futura, 'Century Gothic', 'Segoe UI', sans-serif", fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.16em', fontSize: '24px' } },
-  { id: 'script', label: 'Script', css: { fontFamily: "'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive", fontWeight: '700', textTransform: 'none', letterSpacing: '0.01em', fontSize: '36px' } },
+  { id: 'block', label: t('Block (most teams)'), css: { fontFamily: "'DIN Condensed', 'Avenir Next Condensed', Impact, Haettenschweiler, 'Franklin Gothic Demi Cond', 'Arial Narrow', sans-serif", fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.09em', fontSize: '34px' } },
+  { id: 'slab', label: t('Collegiate slab'), css: { fontFamily: "Rockwell, 'Rockwell Nova', 'Roboto Slab', 'American Typewriter', Georgia, serif", fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: '27px' } },
+  { id: 'classic', label: t('Classic serif'), css: { fontFamily: "'Trajan Pro', Cinzel, 'Big Caslon', Baskerville, 'Palatino Linotype', 'Book Antiqua', Georgia, serif", fontWeight: '500', textTransform: 'uppercase', letterSpacing: '0.14em', fontSize: '26px' } },
+  { id: 'modern', label: t('Modern'), css: { fontFamily: "'Avenir Next', Futura, 'Century Gothic', 'Segoe UI', sans-serif", fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.16em', fontSize: '24px' } },
+  { id: 'script', label: t('Script'), css: { fontFamily: "'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive", fontWeight: '700', textTransform: 'none', letterSpacing: '0.01em', fontSize: '36px' } },
 ];
 
 // LOGO is the logo for a dark page (the version a team draws for dark backgrounds, when it has one) and
@@ -190,7 +191,7 @@ export function teamTone(m: TeamMeta, light: boolean) {
   };
 }
 
-const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That file could not be opened as a picture.')); i.src = src; });
+const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(t('That file could not be opened as a picture.'))); i.src = src; });
 
 /**
  * Readies one logo: shrinks it, clears a plain or shaded box from behind it, trims the empty edges, and
@@ -336,7 +337,7 @@ async function prepare(file: Blob, most = 512): Promise<{ url: string; team: str
       const k = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4), q = buckets.get(k) || { n: 0, r: 0, g: 0, b: 0 };
       q.n++; q.r += r; q.g += g; q.b += b; buckets.set(k, q); vivid++;
     }
-    if (x1 < 0) throw new Error('That picture is empty once its background is removed. Try another.');
+    if (x1 < 0) throw new Error(t('That picture is empty once its background is removed. Try another.'));
     const ranked = [...buckets.values()].sort((a, b) => b.n - a.n).map((q) => ({ n: q.n, hex: toHex(q.r / q.n, q.g / q.n, q.b / q.n) }));
     // A logo with no color to speak of (black, white, gray) gets a quiet slate.
     const team = ranked[0] && vivid > w * h * 0.004 ? ranked[0].hex : boxColor && hueOf(boxColor) !== null ? boxColor : '#2b3340';
@@ -370,7 +371,7 @@ export async function chooseTeamLogo(file: Blob, name: string, known?: { team?: 
   const ownSecond = known?.second && HEX.test(known.second) && hueOf(known.second) !== null ? known.second : '';
   const was = readTeam();
   const meta: TeamMeta = { name: name.slice(0, 120), team: ownTeam || main.team, second: ownTeam ? ownSecond : main.second, wash: was?.wash ?? 22, shape: was?.shape ?? 'color', corner: was?.corner ?? true, swap: false, solo: false, banner: was?.banner ?? true, font: was?.font || 'block' };
-  if (!put(LOGO, main.url)) throw new Error("This browser wouldn't keep the logo (its storage is full or switched off).");
+  if (!put(LOGO, main.url)) throw new Error(t("This browser wouldn't keep the logo (its storage is full or switched off)."));
   put(LOGO_LIGHT, light && light !== main.url ? light : ''); put(SOFT_FOR, '');
   // If the browser has no room for the second mark, the team simply has one.
   if (!put(LOGO2, two)) put(LOGO2, '');
@@ -417,7 +418,7 @@ function softCopy(logo: HTMLImageElement, m: TeamMeta, light: boolean): string {
 
 /** Adds, replaces or (with null) takes away the second logo of the team in use: a picture the person chose. */
 export async function setSecondLogo(file: Blob | null): Promise<void> {
-  if (file) { const p = await prepare(file, 420); if (!put(LOGO2, p.url)) throw new Error("This browser wouldn't keep the second logo (its storage is full or switched off)."); }
+  if (file) { const p = await prepare(file, 420); if (!put(LOGO2, p.url)) throw new Error(t("This browser wouldn't keep the second logo (its storage is full or switched off).")); }
   else put(LOGO2, '');
   put(LOGO2_LIGHT, ''); put(SOFT_FOR, '');
   const m = readTeam();

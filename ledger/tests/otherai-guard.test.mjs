@@ -1,4 +1,4 @@
-// The main builder's review of 0.2.11 (2026-12-09), two checks on an AI at an address of the household's own
+// 0.2.11 (2026-12-09): two checks on an AI at an address of the household's own
 // (server/otherai.js):
 //   - in the Home Assistant app it goes under the calendar and team-website readers' rules (server/safefetch.js): never
 //     the Supervisor, its network, Home Assistant, this machine, or this Ledger's own port, checked as the connection is

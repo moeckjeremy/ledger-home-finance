@@ -5,6 +5,7 @@
 // someone signed in. A purchase waiting for the bank keeps its row when the bank's entry takes it
 // over, so the picture stays attached. Removing the purchase removes the picture.
 import { db } from './db.js';
+import { serveKept, scrubKept } from './filetypes.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS receipts (transaction_id INTEGER PRIMARY KEY, image BLOB NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL)');
 
@@ -12,6 +13,8 @@ db.exec('CREATE TABLE IF NOT EXISTS receipts (transaction_id INTEGER PRIMARY KEY
 export const dropReceipt = (id) => db.prepare('DELETE FROM receipts WHERE transaction_id = ?').run(Number(id));
 
 export function installReceipts(app) {
+  scrubKept(db);
+  for (const e of ['ledger-data-reopened', 'ledger-data-replaced']) process.on(e, () => scrubKept(db));
   app.post('/api/transactions/:id/receipt', (req, res) => {
     let t = db.prepare('SELECT id, split_of FROM transactions WHERE id = ?').get(Number(req.params.id));
     if (!t) return res.status(404).json({ error: 'That transaction is no longer there.' });
@@ -28,7 +31,7 @@ export function installReceipts(app) {
     const t = db.prepare('SELECT id, split_of FROM transactions WHERE id = ?').get(Number(req.params.id));
     const r = t && db.prepare('SELECT image, type FROM receipts WHERE transaction_id = ?').get(t.split_of || t.id);
     if (!r) return res.status(404).json({ error: 'No receipt is kept for that purchase.' });
-    res.setHeader('Content-Type', r.type);
+    serveKept(res, r.type);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.send(Buffer.from(r.image));
   });

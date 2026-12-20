@@ -1,13 +1,17 @@
-// Undo after Remove (2026-11-23, the owner's go-ahead on a gap found in the pre-beta check).
+// Undo after Remove.
 // A route that removes something hands the rows it removed to keepForUndo() first and sends the token
 // back; the page shows "Removed … Undo" for a few seconds, and POST /api/undo puts the rows back.
 // Kept in memory only: ten minutes, the last eight removals, gone on a restart. Nothing here can bring
 // back something the bank reported, because those are never removed in the first place.
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import { db, ledgerNow, onNewLedger } from './db.js';
+import { say } from './i18n.js';
 
 const KEEP_MS = 10 * 60 * 1000;
-const kept = new Map();   // token -> { at, label, rows: [{ table, row }] }
+const kept = new Map();   // token -> { at, label, rows: [{ table, row }], ledger }
+// What was removed belongs to the Ledger it was removed from: once another is brought in, erased or taken in from
+// another device, nothing here may be put into it.
+onNewLedger(() => kept.clear());
 
 const tidy = () => {
   const cutoff = Date.now() - KEEP_MS;
@@ -25,12 +29,12 @@ export function keepForUndo(label, rows, more = {}) {
   tidy();
   const token = crypto.randomBytes(12).toString('hex');
   // A "That wasn't it" mark remembers which purchase it was about (its day, amount and shop), so Undo never puts it onto
-  // another row that has since been given the same number (the main builder, 2026-12-12).
+  // another row that has since been given the same number.
   for (const r of rows) {
     const tx = r?.row && MARK_TX[r.table] && db.prepare('SELECT date, amount, merchant FROM transactions WHERE id = ?').get(r.row[MARK_TX[r.table]]);
     if (tx) r.tx = { ...tx };
   }
-  kept.set(token, { at: Date.now(), label: String(label || '').slice(0, 80), rows: rows.filter((r) => r && r.row), after: more.after || [], then: more.then || null });
+  kept.set(token, { at: Date.now(), label: String(label || '').slice(0, 80), rows: rows.filter((r) => r && r.row), after: more.after || [], then: more.then || null, ledger: ledgerNow() });
   return token;
 }
 
@@ -102,8 +106,8 @@ export function installUndo(app) {
     tidy();
     const token = String(req.body?.token || '');
     const entry = kept.get(token);
-    if (!entry) return res.status(400).json({ error: "That can no longer be undone. Undo is offered for ten minutes after something is removed." });
-    try { putBack(entry); } catch (e) { return res.status(500).json({ error: `It couldn't be put back: ${e.message}` }); }
+    if (!entry || entry.ledger !== ledgerNow()) return res.status(400).json({ error: "That can no longer be undone. Undo is offered for ten minutes after something is removed." });
+    try { putBack(entry); } catch (e) { return res.status(500).json({ error: say(req, "It couldn't be put back: {why}", { why: say(req, e.message) }) }); }
     kept.delete(token);
     res.json({ ok: true, label: entry.label });
   });

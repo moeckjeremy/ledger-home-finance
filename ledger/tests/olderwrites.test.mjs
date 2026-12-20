@@ -1,4 +1,4 @@
-// A device still on 0.2.10 can keep writing to a Ledger that 0.2.11 has opened (the main builder's review, 2026-12-09).
+// A device still on 0.2.10 can keep writing to a Ledger that 0.2.11 has opened.
 // 0.2.11 adds tables (paycheck_moves, paycheck_aside, gig_miles, bill_unpaired) and nullable columns (gig_id, cost_kind)
 // without raising server/data-version, so shared devices on 0.2.10 keep syncing. This runs the real 0.2.10 code from git
 // on a file today's code has upgraded, makes its everyday writes (a typed purchase, a split, a claim, an edit), and checks

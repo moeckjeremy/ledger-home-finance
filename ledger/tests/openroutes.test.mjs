@@ -1,6 +1,6 @@
 // The routes open without a sign-in, and the Home Assistant app's one door into Home Assistant. Each test fails if
-// what they hand out, or what they can reach, quietly grows (CLAUDE.md: never widen glance() or /api/glance/alerts
-// without a deliberate decision; never add a Supervisor call or widen SENSOR_PATH without one).
+// what they hand out, or what they can reach, quietly grows: glance() and /api/glance/alerts are
+// never widened, a Supervisor call never added and SENSOR_PATH never widened, without a deliberate decision.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // An amount in any form a sentence could carry it: $12, 12.34, 1,234, or the word for a currency figure.
 const AMOUNT = /[$€£¥]|\b\d{1,3}(,\d{3})+\b|\b\d+\.\d{2}\b/;
 
-test('the widget\'s key opens three figures and nothing more; the alerts carry names and dates, never amounts', async () => {
+test('the widget\'s key opens three figures and their day, and nothing more; the alerts carry names and dates, never amounts', async () => {
   const ledger = await startLedger();
   try {
     const made = await ledger.call('POST', '/api/glance/keys', { name: 'Test phone' });
@@ -26,7 +26,7 @@ test('the widget\'s key opens three figures and nothing more; the alerts carry n
     }
 
     const g = await (await get('/api/glance')).json();
-    assert.deepEqual(Object.keys(g).sort(), ['amount', 'asOf', 'at', 'checking', 'currency', 'note', 'title'].sort(), 'the widget\'s answer is exactly these');
+    assert.deepEqual(Object.keys(g).sort(), ['amount', 'asOf', 'at', 'bills', 'checking', 'currency', 'note', 'title'].sort(), 'the widget\'s answer is exactly these');
     for (const k of ['title', 'note']) assert.ok(!AMOUNT.test(g[k]), `glance ${k} carries no amount: ${g[k]}`);
 
     const a = await (await get('/api/glance/alerts')).json();

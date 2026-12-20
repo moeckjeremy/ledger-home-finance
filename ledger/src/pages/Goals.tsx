@@ -5,11 +5,12 @@ import { useEffect, useState } from 'react';
 import { api, forgetLoaded, money, useData } from '../lib';
 import { celebrate, once } from '../celebrate';
 import { MoneyInput, sure, offerUndo, Empty, DragList, GripDots } from '../ui';
+import { t, locale } from '../i18n';
 
 const ICONS = ['🎯', '🧾', '🛟', '🏖️', '✈️', '🚗', '🏠', '🎓', '🎁', '💍', '🐶', '🛠️', '👶', '🎄', '💻'];
 type Form = { name: string; icon: string; target: string; target_date: string; account_id: string; saved: string; follow: string };
 const BLANK: Form = { name: '', icon: '🎯', target: '', target_date: '', account_id: '', saved: '', follow: '' };
-const monthYear = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+const monthYear = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 
 /** One goal's bar and the line under it. */
 function GoalRow({ g, children, row }: { g: any; children?: React.ReactNode; row?: React.HTMLAttributes<HTMLDivElement> & Record<string, any> }) {
@@ -19,18 +20,18 @@ function GoalRow({ g, children, row }: { g: any; children?: React.ReactNode; row
     <div {...row} className={`goal ${row?.className || ''}`}>
       <div className="goal-head">
         <span className="goal-name"><span className="emoji">{g.icon}</span> {g.name}</span>
-        <span className="num">{money(g.saved)} <span className="sub">of {money(g.target)}</span></span>
+        <span className="num">{money(g.saved)} <span className="sub">{t('of {target}', { target: money(g.target) })}</span></span>
       </div>
-      <div className="track tall" role="img" aria-label={`${g.pct}% of the way to ${g.name}`}><div className={`fill ${g.done ? 'done' : ''}`} style={{ width: `${g.pct}%` }} /></div>
+      <div className="track tall" role="img" aria-label={t('{n}% of the way to {name}', { n: g.pct, name: g.name })}><div className={`fill ${g.done ? 'done' : ''}`} style={{ width: `${g.pct}%` }} /></div>
       <div className="goal-foot">
         <small>
-          {g.follow === 'tax' && g.target <= 0 ? (g.basis === 'none' ? 'Nothing to set aside yet: the Taxes page has no tax owed to go on. Enter your tax withheld there, or switch on a side gig.' : 'Nothing is owed right now.')
-            : g.done ? 'Reached. Well done.'
-            : g.past ? `${money(g.left)} to go. The date you set, ${monthYear(g.target_date)}, has passed.`
-              : g.perMonth ? `${money(g.left)} to go: about ${money(g.perMonth)} a month to get there by ${monthYear(g.target_date)}.`
-                : `${money(g.left)} to go.`}
-          {g.account ? ` Counted from ${g.account.name}.` : g.linkGone ? ' The account it was linked to is gone; choose another.' : ''}
-          {g.follow === 'tax' && g.target > 0 ? (g.basis === 'filing' ? ' The amount is what the Taxes page says you will owe at filing, and moves with it.' : ' The amount is the tax built up on your side-gig income so far, and grows as you earn.') : ''}
+          {g.follow === 'tax' && g.target <= 0 ? (g.basis === 'none' ? t('Nothing to set aside yet: the Taxes page has no tax owed to go on. Enter your tax withheld there, or switch on a side gig.') : t('Nothing is owed right now.'))
+            : g.done ? t('Reached. Well done.')
+            : g.past ? t('{left} to go. The date you set, {date}, has passed.', { left: money(g.left), date: monthYear(g.target_date) })
+              : g.perMonth ? t('{left} to go: about {perMonth} a month to get there by {date}.', { left: money(g.left), perMonth: money(g.perMonth), date: monthYear(g.target_date) })
+                : t('{left} to go.', { left: money(g.left) })}
+          {g.account ? ' ' + t('Counted from {name}.', { name: g.account.name }) : g.linkGone ? ' ' + t('The account it was linked to is gone; choose another.') : ''}
+          {g.follow === 'tax' && g.target > 0 ? ' ' + (g.basis === 'filing' ? t('The amount is what the Taxes page says you will owe at filing, and moves with it.') : t('The amount is the tax built up on your side-gig income so far, and grows as you earn.')) : ''}
         </small>
         {children}
       </div>
@@ -44,7 +45,7 @@ export function GoalsMini() {
   if (!data || !data.goals.length) return null;
   return (
     <section className="card">
-      <div className="card-head"><h2>Savings goals</h2><a href="#accounts" onClick={jump(GO.goals)}>Manage</a></div>
+      <div className="card-head"><h2>{t('Savings goals')}</h2><a href="#accounts" onClick={jump(GO.goals)}>{t('Manage')}</a></div>
       {data.goals.map((g: any) => <GoalRow key={g.id} g={g} />)}
     </section>
   );
@@ -73,41 +74,42 @@ export function GoalsCard() {
     } catch (e: any) { setErr(e.message); }
   };
   const move = async (g: any, dir: 'up' | 'down') => { try { await api(`/api/goals/${g.id}/move`, { method: 'POST', body: { dir } }); forgetLoaded(); reload(); } catch { /* stays where it was */ } };
-  const remove = async (g: any) => { const r = await api(`/api/goals/${g.id}`, { method: 'DELETE' }); forgetLoaded(); reload(); offerUndo(`The goal "${g.name}" was removed.`, r.undo); };
+  const remove = async (g: any) => { const r = await api(`/api/goals/${g.id}`, { method: 'DELETE' }); forgetLoaded(); reload(); offerUndo(t('The goal "{name}" was removed.', { name: g.name }), r.undo); };
   return (
     <section className="card" data-go="goals">
-      <div className="card-head"><h2>Savings goals</h2></div>
-      {data.goals.length === 0 && editing == null && <Empty icon="🐷">Name something you're saving for and see how close you are.</Empty>}
-      {data.goals.length > 1 && <p className="sub" style={{ margin: '0 0 6px' }}>Goals that share an account are filled from the top, so the order decides which one is filled first. Drag a goal by its dots to move it.</p>}
+      <div className="card-head"><h2>{t('Savings goals')}</h2></div>
+      {data.goals.length === 0 && editing == null && <Empty icon="🐷">{t("Name something you're saving for and see how close you are.")}</Empty>}
+      {data.goals.length > 1 && <p className="sub" style={{ margin: '0 0 6px' }}>{t('Goals that share an account are filled from the top, so the order decides which one is filled first. Drag a goal by its dots to move it.')}</p>}
       <DragList ids={data.goals.map((g: any) => g.id)} onDrop={async (_n, id, by) => { try { for (let k = 0; k < Math.abs(by); k++) await api(`/api/goals/${id}/move`, { method: 'POST', body: { dir: by < 0 ? 'up' : 'down' } }); } catch { /* stays where it was */ } forgetLoaded(); reload(); }}>{(drag) => data.goals.map((g: any) => (
         <GoalRow key={g.id} g={g} row={{ 'data-drag': g.id, style: drag.style(g.id), className: drag.held === g.id ? 'held' : '' }}>
-          <span className="goal-actions">{data.goals.length > 1 && <button {...drag.grip(g.id, g.name)}><GripDots /></button>}<button className="link" onClick={() => start(g)}>Change</button><button className="link" onClick={() => remove(g)}>Remove</button></span>
+          <span className="goal-actions">{data.goals.length > 1 && <button {...drag.grip(g.id, g.name)}><GripDots /></button>}<button className="link" onClick={() => start(g)}>{t('Change')}</button><button className="link" onClick={() => remove(g)}>{t('Remove')}</button></span>
         </GoalRow>
       ))}</DragList>
-      {editing == null ? <div className="add-actions" style={{ marginTop: 12 }}><button className="primary" onClick={() => start()}>Add a goal</button></div> : (
+      {/* With no goals yet it stays quiet: Accounts keeps one main button, and the empty line above already says what a goal is. */}
+      {editing == null ? <div className="add-actions" style={{ marginTop: 12 }}><button className={data.goals.length ? 'primary' : undefined} onClick={() => start()}>{t('Add a goal')}</button></div> : (
         <form onSubmit={save} noValidate className="add-grid" style={{ marginTop: 14 }}>
-          <label>What you're saving for<input type="text" value={f.name} maxLength={60} placeholder="Emergency fund" onChange={set('name')} /></label>
-          <label>Icon<select value={f.icon} onChange={set('icon')}>{[...new Set([f.icon, ...ICONS])].map((i) => <option key={i} value={i}>{i}</option>)}</select></label>
-          <label>How much
-            <select value={f.follow} onChange={(e) => { const follow = e.target.value; setF({ ...f, follow, ...(follow === 'tax' && !f.name ? { name: 'Tax bill', icon: '🧾' } : {}) }); setErr(''); }}>
-              <option value="">An amount I choose</option>
-              <option value="tax">What I'll owe in tax (worked out for me)</option>
+          <label>{t("What you're saving for")}<input type="text" value={f.name} maxLength={60} placeholder={t('Emergency fund')} onChange={set('name')} /></label>
+          <label>{t('Icon')}<select value={f.icon} onChange={set('icon')}>{[...new Set([f.icon, ...ICONS])].map((i) => <option key={i} value={i}>{i}</option>)}</select></label>
+          <label>{t('How much')}
+            <select value={f.follow} onChange={(e) => { const follow = e.target.value; setF({ ...f, follow, ...(follow === 'tax' && !f.name ? { name: t('Tax bill'), icon: '🧾' } : {}) }); setErr(''); }}>
+              <option value="">{t('An amount I choose')}</option>
+              <option value="tax">{t("What I'll owe in tax (worked out for me)")}</option>
             </select>
-            {f.follow === 'tax' && <small>{data.tax?.target > 0 ? `Right now that is ${money(data.tax.target)}. ` : ''}The amount comes from the Taxes page and changes as your income and tax withheld do, so you never retype it.</small>}
+            {f.follow === 'tax' && <small>{data.tax?.target > 0 ? t('Right now that is {amount}.', { amount: money(data.tax.target) }) + ' ' : ''}{t('The amount comes from the Taxes page and changes as your income and tax withheld do, so you never retype it.')}</small>}
           </label>
-          {f.follow !== 'tax' && <label>Amount to save<MoneyInput value={f.target} placeholder="3,000" onChange={(v) => { setF({ ...f, target: v }); setErr(''); }} /></label>}
-          <label>By when (optional)<input type="date" value={f.target_date} onChange={set('target_date')} /></label>
-          <label>Where the money is kept
+          {f.follow !== 'tax' && <label>{t('Amount to save')}<MoneyInput value={f.target} placeholder="3,000" onChange={(v) => { setF({ ...f, target: v }); setErr(''); }} /></label>}
+          <label>{t('By when (optional)')}<input type="date" value={f.target_date} onChange={set('target_date')} /></label>
+          <label>{t('Where the money is kept')}
             <select value={f.account_id} onChange={set('account_id')}>
-              <option value="">I'll keep track myself</option>
+              <option value="">{t("I'll keep track myself")}</option>
               {data.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-            <small>{f.account_id ? "What's in that account counts toward the goal. If more than one goal uses the same account, the first goal you made is filled first." : 'Type what you have saved, and update it as you go.'}</small>
+            <small>{f.account_id ? t("What's in that account counts toward the goal. If more than one goal uses the same account, the first goal you made is filled first.") : t('Type what you have saved, and update it as you go.')}</small>
           </label>
-          {!f.account_id && <label>Saved so far<MoneyInput value={f.saved} placeholder="0" onChange={(v) => { setF({ ...f, saved: v }); setErr(''); }} /></label>}
+          {!f.account_id && <label>{t('Saved so far')}<MoneyInput value={f.saved} placeholder="0" onChange={(v) => { setF({ ...f, saved: v }); setErr(''); }} /></label>}
           <div style={{ alignSelf: 'end' }} className="add-actions">
-            <button type="submit" className="primary">{editing === 'new' ? 'Add goal' : 'Save'}</button>
-            <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+            <button type="submit" className="primary">{editing === 'new' ? t('Add goal') : t('Save')}</button>
+            <button type="button" onClick={() => setEditing(null)}>{t('Cancel')}</button>
           </div>
         </form>
       )}

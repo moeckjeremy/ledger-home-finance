@@ -17,7 +17,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS passkeys (
   id TEXT PRIMARY KEY, public_key BLOB NOT NULL, counter INTEGER NOT NULL DEFAULT 0, transports TEXT NOT NULL DEFAULT '[]',
   name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, last_used INTEGER)`);
 
-const USER_ID = new TextEncoder().encode('ledger-household');
+// The first sign-in keeps the handle its passkeys were made with; each other person has their own, so two people's
+// passkeys on one shared device are kept apart rather than one replacing the other.
+const userId = (person) => new TextEncoder().encode(person ? `ledger-person-${person}` : 'ledger-household');
 
 /** The addresses passkeys have been added on, as [{ origin, rpId }]. */
 function places() {
@@ -81,21 +83,36 @@ export function installPasskeyLogin(app, { startSession, tooManyFailures, noteFa
     } catch {
       return fail();
     }
-    startSession(res, req);
+    // The passkey signs in the person who added it. One whose person has since been removed is removed too.
+    const person = Number(row.person || 0);
+    if (person && !db.prepare('SELECT 1 FROM people WHERE id = ?').get(person)) {
+      db.prepare('DELETE FROM passkeys WHERE id = ?').run(row.id);
+      return fail();
+    }
+    startSession(res, req, person);
     res.json({ ok: true });
   });
 }
 
 /** Adding, listing and removing passkeys. These sit behind the sign-in gate. */
-export function installPasskeys(app) {
-  const list = () => db.prepare('SELECT id, name, created_at, last_used FROM passkeys ORDER BY created_at').all();
-  app.get('/api/passkeys', (_req, res) => res.json({ passkeys: list(), origins: places().map((p) => p.origin) }));
+export function installPasskeys(app, { sessionOf }) {
+  // Each person sees and removes their own passkeys. The first sign-in sees everyone's, with whose each is, so a lost
+  // phone's can be removed whoever it belonged to.
+  const me = (req) => Number(sessionOf(req)?.person || 0);
+  const list = (req) => {
+    const who = me(req);
+    const rows = db.prepare(`SELECT k.id, k.name, k.created_at, k.last_used, k.person, COALESCE(p.name, '') owner FROM passkeys k
+      LEFT JOIN people p ON p.id = k.person WHERE ? = 0 OR k.person = ? ORDER BY k.created_at`).all(who, who);
+    return rows.map((r) => ({ ...r, mine: r.person === who }));
+  };
+  const reset = () => getSetting('passkeys_reset') === '1';
+  app.get('/api/passkeys', (req, res) => res.json({ passkeys: list(req), origins: places().map((p) => p.origin), firstName: getSetting('first_name'), reset: reset() }));
 
   app.post('/api/passkeys/options', async (req, res) => {
     const here = place(req.body?.origin);
     if (!here) return res.status(400).json({ error: 'Passkeys only work on a secure address that starts with https and uses a name, not numbers.' });
     const options = await generateRegistrationOptions({
-      rpName: 'Ledger', rpID: here.rpId, userID: USER_ID, userName: 'Ledger', userDisplayName: 'Ledger',
+      rpName: 'Ledger', rpID: here.rpId, userID: userId(me(req)), userName: 'Ledger', userDisplayName: 'Ledger',
       attestationType: 'none',
       // A passkey the device can offer by itself, and only after checking it's you.
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
@@ -119,15 +136,21 @@ export function installPasskeys(app) {
       return res.status(400).json({ error: "The passkey couldn't be added. Try again." });
     }
     const name = String(req.body?.name || '').trim().slice(0, 60) || 'Passkey';
-    db.prepare('INSERT OR REPLACE INTO passkeys (id, public_key, counter, transports, name, created_at) VALUES (?,?,?,?,?,?)')
-      .run(info.credential.id, Buffer.from(info.credential.publicKey), info.credential.counter, JSON.stringify(info.credential.transports || []), name, Date.now());
+    // A passkey already here under that id stays whose it was: adding never takes over someone else's.
+    const had = db.prepare('SELECT person FROM passkeys WHERE id = ?').get(info.credential.id);
+    if (had && Number(had.person) !== me(req)) return res.status(400).json({ error: "The passkey couldn't be added. Try again." });
+    db.prepare('INSERT OR REPLACE INTO passkeys (id, public_key, counter, transports, name, created_at, person) VALUES (?,?,?,?,?,?,?)')
+      .run(info.credential.id, Buffer.from(info.credential.publicKey), info.credential.counter, JSON.stringify(info.credential.transports || []), name, Date.now(), me(req));
+    if (reset()) setSetting('passkeys_reset', '');
     const all = places();
     if (!all.some((p) => p.origin === issued.here.origin)) setSetting('passkey_origins', JSON.stringify([...all, issued.here]));
-    res.json({ passkeys: list() });
+    res.json({ passkeys: list(req) });
   });
 
   app.delete('/api/passkeys/:id', (req, res) => {
+    const row = db.prepare('SELECT person FROM passkeys WHERE id = ?').get(String(req.params.id));
+    if (row && me(req) !== 0 && Number(row.person) !== me(req)) return res.status(403).json({ error: 'Only the first sign-in can remove someone else\'s passkey.' });
     db.prepare('DELETE FROM passkeys WHERE id = ?').run(String(req.params.id));
-    res.json({ passkeys: list() });
+    res.json({ passkeys: list(req) });
   });
 }

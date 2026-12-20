@@ -123,7 +123,7 @@ export function installStatementRemind(app) {
     // Typing a month again replaces what is there for it (a statement within NEAR_DAYS), so a typo is fixed by retyping.
     const near = db.prepare('SELECT date FROM debt_history WHERE account_id = ? AND extra = 0').all(acc.id).map((r) => r.date)
       // Only the one statement for the same month: the nearest point within NEAR_DAYS whose month is the typed one,
-      // so a date typed a week off never swallows the neighbouring month's statement (the main builder, 2026-12-05).
+      // so a date typed a week off never swallows the neighbouring month's statement.
       .filter((x) => x.slice(0, 7) === date.slice(0, 7) && Math.abs(between(day(x), when)) <= NEAR_DAYS)
       .sort((a, b) => Math.abs(between(day(a), when)) - Math.abs(between(day(b), when)))
       .slice(0, 1);

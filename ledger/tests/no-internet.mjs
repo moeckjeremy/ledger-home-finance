@@ -1,6 +1,6 @@
 // Loaded into a test's Ledger with `node --import ./tests/no-internet.mjs` (startLedger's opts.args): every connection
 // that would leave this computer is refused before it starts, and noted on stderr as "no-internet: <host>", so a
-// test that walks every route can never reach a real site (CLAUDE.md: the kept tests never use the internet) and
+// test that walks every route can never reach a real site (the kept tests never use the internet) and
 // can say what tried to. fetch, http, https and tls all open their connections through net.Socket#connect.
 import net from 'node:net';
 

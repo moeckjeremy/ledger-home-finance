@@ -1,5 +1,4 @@
-// Checking a stretch of an account against the bank's statement (added 2026-11-19, the owner's choice from the
-// comparison with other budget apps, which call this reconciling).
+// Checking a stretch of an account against the bank's statement (what other budget apps call reconciling).
 //
 // A statement prints four things this needs: the day it starts, the day it ends, and the balance at each
 // end. Whatever the balance moved by between them is what the transactions in between must add up to. Ledger

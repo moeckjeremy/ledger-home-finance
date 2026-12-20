@@ -1,6 +1,7 @@
 // First, so a view-only copy is made ready before anything else in the server is set up (server/viewonly.js).
+import { translateErrors, say, sayError } from './i18n.js';
 import { installViewOnly } from './viewonly.js';
-import { installLocalMark, installLocalReplay } from './localmark.js';
+import { installLocalMark, installLocalReplay, resumeReplay, withAddSavepoint } from './localmark.js';
 // One process serves both the API and the app, on one port.
 import { CURRENCIES, currency, validCurrency, validLocale } from './money.js';
 import { installGigPay } from './gigpay.js';
@@ -12,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { db, iso, getSetting, setSetting, tzGiven, validZone, once } from './db.js';
+import { db, iso, realDate, getSetting, setSetting, tzGiven, validZone, once, ledgerMark, stillSame } from './db.js';
 import { WAITING_DAYS } from './waiting.js';
 import { estimateTax, TAX_YEAR } from './tax.js';
 import { stateChosen, stateList, stateOf, STATES } from './states.js';
@@ -27,6 +28,7 @@ import { installCfo } from './cfo.js';
 import { installMail } from './mail.js';
 import { installTap, installTapEndpoint, setStart, refreshBalances } from './tap.js';
 import { installGlance, installGlanceEndpoint } from './glance.js';
+import { installOrigin } from './origin.js';
 import { nameLoanPayments } from './loans.js';
 import { applyNames, installNames } from './names.js';
 import { installScan } from './scan.js';
@@ -41,7 +43,7 @@ import { installRules } from './rules.js';
 import { installWholeLedger } from './wholeledger.js';
 import { sealAll } from './secrets.js';
 import { installErrorLog, installErrorHandler, noteError } from './errorlog.js';
-import { runMigrations, notItTrigger } from './migrations.js';
+import { runMigrations, notItTrigger, keepIndexes, stepsOnTakeIn } from './migrations.js';
 import { installMadeUp } from './madeup.js';
 import { installTaxPack } from './taxpack.js';
 import { installReceipts, dropReceipt } from './receipts.js';
@@ -91,6 +93,8 @@ import { installLogos } from './logos.js';
 // Numbered database changes from now on (server/migrations.js), after every module's own start-up steps.
 runMigrations();
 notItTrigger();   // "That wasn't it" marks go with a removed transaction (change 5; made at every start)
+keepIndexes();    // a transaction's category, for keeping categories private from the AI (change 6; made at every start)
+stepsOnTakeIn();  // the same when the phone's engine takes in another device's Ledger while it runs
 sealAll();
 import { installLogoFinder } from './logofinder.js';
 const { startAutoSync } = simplefin;
@@ -124,14 +128,18 @@ if (LOCAL_SECRET) {
 installLocalMark(app);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  // As a Home Assistant add-on the pages are shown inside Home Assistant's own frame, so framing is allowed there and nowhere else.
+  // As a Home Assistant add-on the pages are shown inside Home Assistant's own frame, which is served from the same
+  // address as the page (Home Assistant passes it through), so a frame from that one address is allowed and no other.
   const framed = process.env.LEDGER_INGRESS === '1';
-  if (!framed) res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', framed ? 'SAMEORIGIN' : 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; ${framed ? '' : "frame-ancestors 'none'; "}base-uri 'self'; form-action 'self'`);
+  // Sent however the copy was started: a copy run without NODE_ENV set is no less in need of it.
+  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; ${framed ? "frame-ancestors 'self'; " : "frame-ancestors 'none'; "}base-uri 'self'; form-action 'self'`);
   next();
 });
+installOrigin(app);
 app.use(express.json({ limit: '8mb' }));
+app.use(translateErrors);
 installLocalReplay(app, PORT);   // a Ledger kept in an app: its unsent changes can be made again on a newer copy (server/localmark.js)
 // A public demo's limits come before every route (server/demo.js). Does nothing on any other copy.
 installDemo(app);
@@ -460,12 +468,14 @@ app.post('/api/transactions/restore', (req, res) => {
 
 // Add a transaction by hand, such as a cash purchase. The amount arrives as a
 // positive number; the category decides whether it counts as spending or income.
-app.post('/api/transactions', (req, res) => {
+app.post('/api/transactions', withAddSavepoint((req, res) => {
   const { date, merchant, amount, category_id, account_id, notes } = req.body || {};
   const name = String(merchant || '').trim().slice(0, 120);
-  const amt = Number(amount);
+  // Rounded to cents once, before any check, so what is checked is what is kept: 0.004 is nothing, and half a
+  // cent is a cent whichever way the money went.
+  const amt = round(Number(amount));
   const cat = db.prepare('SELECT kind FROM categories WHERE id = ?').get(Number(category_id));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: 'Choose a date.' });
+  if (!realDate(date)) return res.status(400).json({ error: 'Choose a date.' });
   if (!name) return res.status(400).json({ error: 'Enter where the money went.' });
   if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Enter an amount above 0.' });
   if (!cat) return res.status(400).json({ error: 'Choose a category.' });
@@ -480,7 +490,7 @@ app.post('/api/transactions', (req, res) => {
   if (waiting && !req.body.force) {
     const dup = db.prepare(`SELECT merchant, date FROM transactions WHERE account_id = ? AND manual = 0 AND abs(amount - ?) < 0.005
       AND date >= date(?, '-1 day') AND date <= date(?, '+${WAITING_DAYS} days') ORDER BY date LIMIT 1`).get(Number(account_id), signed, date, date);
-    if (dup) return res.status(409).json({ error: `The bank already lists a charge for this amount: ${dup.merchant} on ${dup.date}. Nothing was added.`, duplicate: true });
+    if (dup) return res.status(409).json({ error: say(req, 'The bank already lists a charge for this amount: {shop} on {date}. Nothing was added.', { shop: dup.merchant, date: dup.date }), duplicate: true });
   }
   const rule = cat.kind === 'expense' && signed < 0 ? db.prepare('SELECT pct, kind, gig_id FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1').get(name) : null;
   const r = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting, deduct_pct, deduct_kind, gig_id) VALUES (?,?,?,?,?,?,1,?,?,?,?)')
@@ -491,16 +501,16 @@ app.post('/api/transactions', (req, res) => {
   // forecast doesn't count, 2026-12-02).
   if (getSetting('add_account_last') !== String(account_id)) setSetting('add_account_last', String(account_id));
   res.json({ id: Number(r.lastInsertRowid), waiting: !!waiting, budget: budgetAfter(Number(r.lastInsertRowid)) });
-});
+}));
 
-/** What the confirmation after + Add says about the budget (the designer's UX audit, 2026-12-12; marketing's words):
+/** What the confirmation after + Add says about the budget:
  *  for spending this budget month in a category with a budget, what that category has left (negative: over), worked out
  *  by summaryFor, the same figures as the Budgets page. `other` marks a purchase filed in Other. Otherwise null: money
  *  in, a transfer or a category left out of the budget, an account left out (its trigger has made the row a transfer),
  *  a date in an earlier budget month, or a category with no budget. */
 function budgetAfter(id) {
   // The purchase is already saved: a failure here must never turn the add into an error, or the person taps Add again
-  // and has it twice (the main builder, 2026-12-12). It goes to the error log and the confirmation says less.
+  // and has it twice. It goes to the error log and the confirmation says less.
   try { return budgetLeft(id); } catch (e) { noteError('server', 'POST /api/transactions (budget left)', e); return null; }
 }
 
@@ -525,7 +535,7 @@ app.post('/api/transfers', (req, res) => {
   if (!from || !to) return res.status(400).json({ error: 'Choose both accounts.' });
   if (from.id === to.id) return res.status(400).json({ error: 'Choose two different accounts.' });
   if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Enter an amount above 0.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: 'Choose a date.' });
+  if (!realDate(date)) return res.status(400).json({ error: 'Choose a date.' });
   const cat = db.prepare("SELECT id FROM categories WHERE kind = 'transfer' ORDER BY (name = 'Transfer') DESC, id LIMIT 1").get();
   if (!cat) return res.status(400).json({ error: 'There is no transfer category to file this under.' });
   const ins = db.prepare('INSERT INTO transactions (account_id, date, merchant, amount, category_id, notes, manual, waiting) VALUES (?,?,?,?,?,?,1,?)');
@@ -645,31 +655,46 @@ function moveEntry(t, to) {
 }
 
 app.patch('/api/transactions/:id', (req, res) => {
-  if (req.body?.notes !== undefined) db.prepare('UPDATE transactions SET notes = ? WHERE id = ?').run(String(req.body.notes ?? '').slice(0, 500), Number(req.params.id));
+  // Everything asked for is checked before anything is written: an edit that is turned down changes nothing, not
+  // just the part after the field that was refused.
+  const b = req.body || {}, id = Number(req.params.id);
+  const manualOnly = (t, error) => {
+    if (!t || !t.manual) return error;
+    if (t.split_of || db.prepare('SELECT 1 FROM transactions WHERE split_of = ?').get(t.id)) return 'Undo the split first, then change it.';
+    return null;
+  };
   // Correcting something you typed in: its name, amount or date. Only entries added by hand, and not
   // ones that have been split (undo the split first), since the bank's own entries are the bank's record.
-  if (req.body?.merchant !== undefined || req.body?.amount !== undefined || req.body?.date !== undefined) {
-    const t = db.prepare('SELECT * FROM transactions WHERE id = ?').get(Number(req.params.id));
-    if (!t || !t.manual) return res.status(400).json({ error: 'Only transactions you added by hand can be changed. The bank decides the rest.' });
-    if (t.split_of || db.prepare('SELECT 1 FROM transactions WHERE split_of = ?').get(t.id)) return res.status(400).json({ error: 'Undo the split first, then change it.' });
-    const name = req.body.merchant !== undefined ? String(req.body.merchant).trim().slice(0, 120) : t.merchant;
-    const amt = req.body.amount !== undefined ? Number(req.body.amount) : Math.abs(t.amount);
-    const date = req.body.date !== undefined ? String(req.body.date) : t.date;
+  let fields = null;
+  if (b.merchant !== undefined || b.amount !== undefined || b.date !== undefined) {
+    const t = db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+    const no = manualOnly(t, 'Only transactions you added by hand can be changed. The bank decides the rest.');
+    if (no) return res.status(400).json({ error: no });
+    const name = b.merchant !== undefined ? String(b.merchant).trim().slice(0, 120) : t.merchant;
+    const amt = b.amount !== undefined ? round(Number(b.amount)) : Math.abs(t.amount);
+    const date = b.date !== undefined ? String(b.date) : t.date;
     if (!name) return res.status(400).json({ error: 'Enter a name.' });
     if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Enter an amount above 0.' });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: 'Choose a date.' });
-    db.prepare('UPDATE transactions SET merchant = ?, amount = ?, date = ? WHERE id = ?').run(name, round(t.amount < 0 ? -amt : amt), date, t.id);
+    if (!realDate(date)) return res.status(400).json({ error: 'Choose a date.' });
+    fields = { name, amount: round(t.amount < 0 ? -amt : amt), date };
   }
   // Another account: a typed purchase put on the wrong card (2026-12-05: Edit must be able to change
   // which account paid). It then behaves as if it had been typed there in the first place.
-  if (req.body?.account_id !== undefined) {
-    const t = db.prepare('SELECT * FROM transactions WHERE id = ?').get(Number(req.params.id));
-    if (!t || !t.manual) return res.status(400).json({ error: 'Only purchases you added yourself can be moved. Your bank decides where its own entries go.' });
-    if (t.split_of || db.prepare('SELECT 1 FROM transactions WHERE split_of = ?').get(t.id)) return res.status(400).json({ error: 'Undo the split first, then change it.' });
-    const kind = (id) => db.prepare('SELECT kind FROM categories WHERE id = ?').get(id)?.kind;
+  let to = null;
+  if (b.account_id !== undefined) {
+    const t = db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+    const no = manualOnly(t, 'Only purchases you added yourself can be moved. Your bank decides where its own entries go.');
+    if (no) return res.status(400).json({ error: no });
+    const kind = (cid) => db.prepare('SELECT kind FROM categories WHERE id = ?').get(cid)?.kind;
     if (t.pair != null || (kind(t.category_id) === 'transfer' && (t.acct_out == null || kind(t.acct_out) === 'transfer'))) return res.status(400).json({ error: "A transfer can't be moved to another account. Remove it and record it again." });
-    const to = db.prepare('SELECT * FROM accounts WHERE id = ?').get(Number(req.body.account_id));
+    to = db.prepare('SELECT * FROM accounts WHERE id = ?').get(Number(b.account_id));
     if (!to || NOT_PAID_FROM.includes(to.type)) return res.status(400).json({ error: "A purchase can't be recorded on that account. Choose the one it was paid from." });
+  }
+  if (b.notes !== undefined) db.prepare('UPDATE transactions SET notes = ? WHERE id = ?').run(String(b.notes ?? '').slice(0, 500), id);
+  if (fields) db.prepare('UPDATE transactions SET merchant = ?, amount = ?, date = ? WHERE id = ?').run(fields.name, fields.amount, fields.date, id);
+  if (to) {
+    // Read again: the move works from the amount and date as they are now.
+    const t = db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
     if (to.id !== t.account_id) {
       db.exec('BEGIN');
       try { moveEntry(t, to); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -692,12 +717,12 @@ app.post('/api/categories', (req, res) => {
   if (!name) return res.status(400).json({ error: 'Enter a name for the category.' });
   if (!Number.isFinite(budget) || budget < 0) return res.status(400).json({ error: 'Enter a budget of 0 or more.' });
   const twin = db.prepare('SELECT hidden FROM categories WHERE lower(name) = lower(?)').get(name);
-  if (twin) return res.status(400).json({ error: twin.hidden ? `You already have a category called ${name}, hidden. Show it again at the foot of the Budgets page.` : `You already have a category called ${name}.` });
+  if (twin) return res.status(400).json({ error: say(req, twin.hidden ? 'You already have a category called {name}, hidden. Show it again at the foot of the Budgets page.' : 'You already have a category called {name}.', { name }) });
   const count = db.prepare('SELECT COUNT(*) n FROM categories').get().n;
   // New categories sit just above "Other" in lists.
   const other = db.prepare("SELECT sort FROM categories WHERE COALESCE(key, name) = 'Other'").get()?.sort ?? 11;
   const id = Number(db.prepare("INSERT INTO categories (name, icon, color, kind, fixed, budget, sort) VALUES (?, ?, ?, 'expense', 0, ?, ?)")
-    .run(name, icon, CATEGORY_COLORS[count % CATEGORY_COLORS.length], budget, other - 0.5 + count * 0.001).lastInsertRowid);
+    .run(name, icon, CATEGORY_COLORS[count % CATEGORY_COLORS.length], round(budget), other - 0.5 + count * 0.001).lastInsertRowid);
   res.json({ id, name, icon });
 });
 
@@ -706,9 +731,9 @@ app.post('/api/categories', (req, res) => {
 app.delete('/api/categories/:id', (req, res) => {
   const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
   if (!cat) return res.status(404).json({ error: 'That category is no longer there.' });
-  if (['Other', 'Income', 'Transfer'].includes(cat.name) || cat.kind === 'transfer') return res.status(400).json({ error: `${cat.name} can't be removed: Ledger uses it for things that don't fit anywhere else.` });
-  if (extraGigs().some((x) => x.categoryId === cat.id)) return res.status(400).json({ error: `${cat.name} is a side gig's category. Remove that side gig in Settings first.` });
-  if (String(cat.id) === getSetting('vipkid_category_id') && gig().on) return res.status(400).json({ error: `${cat.name} is your side gig's category. Switch the side gig off in Settings first.` });
+  if (['Other', 'Income', 'Transfer'].includes(cat.name) || cat.kind === 'transfer') return res.status(400).json({ error: say(req, "{name} can't be removed: Ledger uses it for things that don't fit anywhere else.", { name: cat.name }) });
+  if (extraGigs().some((x) => x.categoryId === cat.id)) return res.status(400).json({ error: say(req, "{name} is a side gig's category. Remove that side gig in Settings first.", { name: cat.name }) });
+  if (String(cat.id) === getSetting('vipkid_category_id') && gig().on) return res.status(400).json({ error: say(req, "{name} is your side gig's category. Switch the side gig off in Settings first.", { name: cat.name }) });
   const home = db.prepare('SELECT id, name FROM categories WHERE COALESCE(key, name) = ?').get(cat.kind === 'income' ? 'Income' : 'Other');
   if (!home) return res.status(400).json({ error: 'There is nowhere to move its transactions to.' });
   let undoToken = '';
@@ -733,7 +758,7 @@ app.delete('/api/categories/:id', (req, res) => {
     res.json({ ok: true, moved, to: home.name, undo: undoToken, label: cat.name });
   } catch (e) {
     db.exec('ROLLBACK');
-    res.status(500).json({ error: `That category couldn't be removed: ${e.message}` });
+    res.status(500).json({ error: say(req, "That category couldn't be removed: {why}", { why: sayError(req, e) }) });
   }
 });
 
@@ -742,23 +767,22 @@ app.patch('/api/categories/:id', (req, res) => {
   if ((req.body?.icon !== undefined || req.body?.name !== undefined) && req.body?.budget === undefined) {
     const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(req.params.id));
     if (!cat) return res.status(404).json({ error: 'That category is gone.' });
+    // The icon is checked before the name is written, so an edit that is turned down changes nothing.
+    const icon = req.body.icon === undefined ? undefined : [...String(req.body.icon || '').trim()].slice(0, 4).join('');
+    if (icon === '') return res.status(400).json({ error: 'Choose an icon.' });
     if (req.body.name !== undefined) {
       const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
       if (!name) return res.status(400).json({ error: 'Enter a name for the category.' });
       if (name !== cat.name) {
         // The app itself files things under these three by name, and a side gig's category is named from Settings.
-        if (['Other', 'Income', 'Transfer', 'Deposit'].includes(cat.key || cat.name)) return res.status(400).json({ error: `${cat.name} can't be renamed: Ledger files things there itself.` });
-        if ((String(cat.id) === getSetting('vipkid_category_id') && gig().on) || extraGigs().some((x) => x.categoryId === cat.id)) return res.status(400).json({ error: `${cat.name} is a side gig's category. Rename the side gig in Settings and this follows.` });
-        if (db.prepare('SELECT 1 FROM categories WHERE lower(name) = lower(?) AND id != ?').get(name, cat.id)) return res.status(400).json({ error: `You already have a category called ${name}.` });
+        if (['Other', 'Income', 'Transfer', 'Deposit'].includes(cat.key || cat.name)) return res.status(400).json({ error: say(req, "{name} can't be renamed: Ledger files things there itself.", { name: cat.name }) });
+        if ((String(cat.id) === getSetting('vipkid_category_id') && gig().on) || extraGigs().some((x) => x.categoryId === cat.id)) return res.status(400).json({ error: say(req, "{name} is a side gig's category. Rename the side gig in Settings and this follows.", { name: cat.name }) });
+        if (db.prepare('SELECT 1 FROM categories WHERE lower(name) = lower(?) AND id != ?').get(name, cat.id)) return res.status(400).json({ error: say(req, 'You already have a category called {name}.', { name }) });
         // Its first name is kept as `key`, which is how automatic filing still finds a built-in category.
         db.prepare('UPDATE categories SET name = ?, key = COALESCE(key, ?) WHERE id = ?').run(name, cat.name, cat.id);
       }
     }
-    if (req.body.icon !== undefined) {
-      const icon = [...String(req.body.icon || '').trim()].slice(0, 4).join('');
-      if (!icon) return res.status(400).json({ error: 'Choose an icon.' });
-      db.prepare('UPDATE categories SET icon = ? WHERE id = ?').run(icon, cat.id);
-    }
+    if (icon !== undefined) db.prepare('UPDATE categories SET icon = ? WHERE id = ?').run(icon, cat.id);
     return res.json({ ok: true });
   }
   // Carry what's left into next month, or stop.
@@ -769,7 +793,7 @@ app.patch('/api/categories/:id', (req, res) => {
   const budget = Number(req.body?.budget);
   if (!Number.isFinite(budget) || budget < 0) return res.status(400).json({ error: 'Enter a budget of 0 or more' });
   settleBudgets();   // earlier months keep the budget they had
-  db.prepare('UPDATE categories SET budget = ? WHERE id = ?').run(budget, Number(req.params.id));
+  db.prepare('UPDATE categories SET budget = ? WHERE id = ?').run(round(budget), Number(req.params.id));
   res.json({ ok: true });
 });
 
@@ -1337,17 +1361,14 @@ app.patch('/api/accounts/:id', (req, res) => {
   const { apr, min_payment, balance, extra_monthly } = req.body || {};
   const bad = (v) => v !== undefined && (v === '' || !Number.isFinite(Number(v)) || Number(v) < 0);
   if (bad(apr) || bad(min_payment) || bad(balance) || (extra_monthly !== undefined && extra_monthly !== '' && bad(extra_monthly))) return res.status(400).json({ error: 'Enter a number of 0 or more.' });
+  // Every part is checked before any is written: an edit that is turned down changes nothing.
+  if (req.body?.paid_full !== undefined && acc.type !== 'credit') return res.status(400).json({ error: 'Only a credit card can be marked as paid in full each month.' });
+  const forgive = req.body?.forgive_count === undefined ? undefined : req.body.forgive_count === '' || req.body.forgive_count == null ? null : Math.round(Number(req.body.forgive_count));
+  if (forgive != null && !(forgive >= 0 && forgive <= 600)) return res.status(400).json({ error: 'Enter the number of qualifying payments, 0 or more.' });
   if (extra_monthly !== undefined) db.prepare('UPDATE accounts SET extra_monthly = ? WHERE id = ?').run(Number(extra_monthly) || 0, acc.id);
-  if (req.body?.paid_full !== undefined) {
-    if (acc.type !== 'credit') return res.status(400).json({ error: 'Only a credit card can be marked as paid in full each month.' });
-    db.prepare('UPDATE accounts SET paid_full = ? WHERE id = ?').run(req.body.paid_full ? 1 : 0, acc.id);
-  }
+  if (req.body?.paid_full !== undefined) db.prepare('UPDATE accounts SET paid_full = ? WHERE id = ?').run(req.body.paid_full ? 1 : 0, acc.id);
   if (req.body?.min_only !== undefined) db.prepare('UPDATE accounts SET min_only = ? WHERE id = ?').run(req.body.min_only ? 1 : 0, acc.id);
-  if (req.body?.forgive_count !== undefined) {
-    const n = req.body.forgive_count === '' || req.body.forgive_count == null ? null : Math.round(Number(req.body.forgive_count));
-    if (n != null && !(n >= 0 && n <= 600)) return res.status(400).json({ error: 'Enter the number of qualifying payments, 0 or more.' });
-    db.prepare('UPDATE accounts SET forgive_count = ?, forgive_at = ? WHERE id = ?').run(n, n == null ? null : iso(new Date()), acc.id);
-  }
+  if (forgive !== undefined) db.prepare('UPDATE accounts SET forgive_count = ?, forgive_at = ? WHERE id = ?').run(forgive, forgive == null ? null : iso(new Date()), acc.id);
   if (apr !== undefined) db.prepare('UPDATE accounts SET apr = ? WHERE id = ?').run(Number(apr), acc.id);
   if (min_payment !== undefined) db.prepare('UPDATE accounts SET min_payment = ? WHERE id = ?').run(Number(min_payment), acc.id);
   if (balance !== undefined && acc.manual) {
@@ -1405,7 +1426,7 @@ app.delete('/api/accounts/:id', (req, res) => {
     db.prepare('DELETE FROM card_credits WHERE account_id = ?').run(acc.id);
     db.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
     db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); return res.status(500).json({ error: `It couldn't be removed: ${e.message}` }); }
+  } catch (e) { db.exec('ROLLBACK'); return res.status(500).json({ error: say(req, "It couldn't be removed: {why}", { why: sayError(req, e) }) }); }
   res.json({ ok: true, undo: keepForUndo(acc.name, going), label: acc.name });
 });
 
@@ -1426,7 +1447,7 @@ applyNames();
 installNames(app, { getRecurrings });
 installMail(app, { summaryFor });
 installScan(app);
-installPasskeys(app);
+installPasskeys(app, { sessionOf });
 installCashflow(app);
 installVipkid(app);
 installGig(app);
@@ -1513,33 +1534,44 @@ app.get('/api/simplefin', (_req, res) => res.json({ ...simplefin.status(), passw
 app.post('/api/simplefin/connect', async (req, res) => {
   // Real bank data shouldn't sit on an app anyone on the Wi-Fi can open.
   if (!claimed() && openToNetwork()) return res.status(400).json({ error: 'Set a password first, since other devices on your network can open this app.' });
+  if (getSetting('moved_to_app')) return res.status(400).json({ error: simplefin.MOVED_NOTE, moved: true });
+  // Each write below, failures included, goes only into the Ledger this began in (server/db.js, ledgerMark); a
+  // replacement part-way is answered 409 by the error handler.
+  const same = ledgerMark();
   try {
-    await simplefin.connect(req.body?.token);
+    await simplefin.connect(req.body?.token, same);
   } catch (e) {
-    return res.status(400).json({ error: e.message });   // nothing was kept: the token box stays as it was
+    stillSame(same);
+    return res.status(400).json({ error: sayError(req, e) });   // nothing was kept: the token box stays as it was
   }
   // The token is traded and kept from here on. If the first reading fails (a bank still to sign in to at SimpleFIN,
-  // say), the failure is kept like any other update's, so setup and Settings can say so and offer another token
-  // (2026-12-06, a tester: a mistaken token "still locks it in" until setup is finished).
+  // say), the failure is kept like any other update's, so setup and Settings can say so and offer another token.
   try {
-    const result = await simplefin.sync('connect');
+    const result = await simplefin.sync('connect', same);
+    stillSame(same);
     setSetting('simplefin_last_error', '');
     res.json({ ok: true, result });
   } catch (e) {
+    stillSame(same);
     setSetting('simplefin_last_error', e.message);
-    res.status(400).json({ error: e.message, connected: true });
+    res.status(400).json({ error: sayError(req, e), connected: true });
   }
 });
-app.post('/api/simplefin/sync', async (_req, res) => {
+app.post('/api/simplefin/sync', async (req, res) => {
+  // Moved to the Ledger app: refused before anything is asked or noted as a failed update.
+  if (getSetting('moved_to_app')) return res.status(400).json({ error: simplefin.MOVED_NOTE, moved: true });
+  const same = ledgerMark();
   try {
-    const result = await simplefin.sync('hand');
+    const result = await simplefin.sync('hand', same);
+    stillSame(same);
     setSetting('simplefin_last_error', '');
     res.json({ ok: true, result });
   } catch (e) {
+    stillSame(same);
     // Today's allowance used up is not a failed update: the bank's figures are as good as they were.
-    if (e.limit) return res.status(429).json({ error: e.message });
+    if (e.limit) return res.status(429).json({ error: sayError(req, e), limit: true });
     setSetting('simplefin_last_error', e.message);
-    res.status(400).json({ error: e.message });
+    res.status(400).json({ error: sayError(req, e) });
   }
 });
 app.post('/api/simplefin/disconnect', (_req, res) => {
@@ -1553,7 +1585,7 @@ app.get('/api/import/accounts', (_req, res) => {
   res.json(db.prepare("SELECT id, name, institution, type, balance FROM accounts WHERE type NOT IN ('cash', 'insurance', 'property') ORDER BY name").all());
 });
 app.post('/api/import/preview', (req, res) => {
-  try { res.json(importer.preview(req.body?.csv, req.body?.flip)); } catch (e) { res.status(400).json({ error: e.message }); }
+  try { res.json(importer.preview(req.body?.csv, req.body?.flip)); } catch (e) { res.status(400).json({ error: sayError(req, e) }); }
 });
 app.post('/api/import', (req, res) => {
   try {
@@ -1562,13 +1594,13 @@ app.post('/api/import', (req, res) => {
     if (fresh) {
       const name = String(fresh.name || '').trim().slice(0, 80);
       if (!name) return res.status(400).json({ error: 'Enter a name for the new account.' });
-      if (!ACCOUNT_TYPES.includes(fresh.type)) return res.status(400).json({ error: 'Choose an account type.' });
+      if (!ACCOUNT_TYPES.includes(fresh.type) || fresh.type === 'property' || fresh.type === 'insurance') return res.status(400).json({ error: 'Choose an account type.' });
       importer.readFile(req.body?.csv, req.body?.flip); // fail before creating the account if the file is unreadable
       accountId = Number(db.prepare('INSERT INTO accounts (name, institution, type, balance, manual) VALUES (?,?,?,0,1)').run(name, 'Imported from a file', fresh.type).lastInsertRowid);
     }
     res.json(importer.importFile(req.body?.csv, req.body?.flip, accountId));
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    res.status(400).json({ error: sayError(req, e) });
   }
 });
 
@@ -1627,7 +1659,7 @@ if (process.env.NODE_ENV === 'production') {
 installErrorHandler(app);      // last: anything a route threw is noted, and answered plainly
 simplefin.upgradeCategories();
 startAutoSync();
-const server = app.listen(PORT, HOST, () => console.log(`Ledger is running at http://localhost:${PORT}`));
+const server = app.listen(PORT, HOST, () => { console.log(`Ledger is running at http://localhost:${PORT}`); resumeReplay(); });
 
 // Asked to stop (a deploy, a Home Assistant backup or update): finish up and leave cleanly. Node running as
 // the container's first process takes no notice of the request by default, so it was killed ten seconds

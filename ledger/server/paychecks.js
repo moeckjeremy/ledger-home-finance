@@ -17,10 +17,11 @@
 //   table paycheck_moves  (name, period: the due month 'YYYY-MM' or '*' for every time, back: 1 or 2)
 //   table paycheck_aside  (name, period): set-asides already made, so the offer isn't repeated
 import { db, iso, getSetting } from './db.js';
-import { outlook } from './cashflow.js';
+import { outlook, billPeriod } from './cashflow.js';
 import './zero.js';
 import { getRecurrings } from './recurring.js';
 import { periodOf } from './period.js';
+import { noteError } from './errorlog.js';
 
 // Its two tables are made by database change 1 (server/migrations.js).
 
@@ -42,7 +43,7 @@ export function paycheckPlan() {
   const pays = o.events.filter((e) => e.kind === 'pay' && !e.aside);
   const days = [...new Set(pays.map((p) => p.date))].sort();
   // A bill on a credit card is paid with the card's payment, which is in the list itself.
-  const bills = o.events.filter((e) => (e.kind === 'bill' || e.kind === 'card') && !e.onCard);
+  const bills = o.events.filter((e) => (e.kind === 'bill' || e.kind === 'card' || e.kind === 'transfer') && !e.onCard);
   const moves = new Map(db.prepare('SELECT name, period, back FROM paycheck_moves').all().map((r) => [`${r.name}|${r.period}`, r.back]));
   const asides = new Set(db.prepare('SELECT name, period FROM paycheck_aside').all().map((r) => `${r.name}|${r.period}`));
   const cats = new Map(getRecurrings().map((r) => [r.name, r.category_id]));
@@ -57,13 +58,17 @@ export function paycheckPlan() {
     })];
   const lastDay = shown ? days[shown] : days[0] || addDays(today, 21);
 
-  for (const b of bills) {
-    if (b.date >= lastDay) continue;
+  // One bill's stored move can never take the whole plan down (2026-12-12): if placing it fails, it
+  // goes on its own paycheck as if never moved, the error is noted, and the page can still offer "Put back".
+  const place = (b, plain) => {
     let natural = -1;
     for (let i = 0; i < shown; i++) if (days[i] <= b.date) natural = i;
-    const period = b.key.slice(0, 7);
+    const period = billPeriod(b.name, b.key);
     const once = moves.get(`${b.name}|${period}`), every = moves.get(`${b.name}|*`);
-    const back = natural < 0 ? 0 : once ?? every ?? 0;
+    // Never further back than the next paycheck (audit packet C): "2 earlier, every time" on an occurrence whose
+    // own paycheck is only the second one reached before today, so the card was missing and the whole plan answered 500
+    // until the move was undone, which the page could no longer offer. It is paid from as far back as it can go.
+    const back = natural < 0 || plain ? 0 : Math.min(once ?? every ?? 0, natural);
     const at = natural - back;   // -1: a paycheck already in, so it's paid from what's in checking now
     const card = cards[at + 1];
     const row = {
@@ -75,12 +80,20 @@ export function paycheckPlan() {
     const cat = cats.get(b.name);
     if (zeroOn && back && at >= 0 && cat) {
       const from = periodOf(days[at]), to = periodOf(b.date);
-      if (from < to && from >= zeroFrom) row.aside = { month: from, amount: row.amount, done: asides.has(`${b.name}|${period}`) };
+      if (from < to && from >= zeroFrom) row.aside = { month: from, amount: row.amount, done: asides.has(`${b.name}|${b.key.slice(0, 7)}`) };
     }
     card.bills.push(row);
+  };
+  for (const b of bills) {
+    if (b.date >= lastDay) continue;
+    try { place(b, false); } catch (e) {
+      noteError('server', '/api/paychecks', e);
+      place(b, true);
+    }
   }
   for (const c of cards) {
-    const out = round(c.bills.filter((b) => !(c.before && b.alreadyOut)).reduce((a, b) => a + b.amount, 0));
+    // A bill already on its way out has left checking: it stays listed, but no paycheck pays it again.
+    const out = round(c.bills.filter((b) => !b.alreadyOut).reduce((a, b) => a + b.amount, 0));
     Object.assign(c, { billsTotal: out, left: round(c.amount - out) });
   }
   // The "until the next paycheck" card is only worth a place when something is due before then.
@@ -94,7 +107,7 @@ export function installPaychecks(app) {
   app.put('/api/paychecks/move', (req, res) => {
     const name = String(req.body?.name || '').slice(0, 200), key = String(req.body?.key || ''), back = Number(req.body?.back), every = !!req.body?.every;
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(key) || ![0, 1, 2].includes(back)) return res.status(400).json({ error: 'That bill or paycheck could not be found.' });
-    const period = key.slice(0, 7);
+    const period = billPeriod(name, key);
     db.prepare('DELETE FROM paycheck_moves WHERE name = ? AND period = ?').run(name, period);
     if (back === 0) db.prepare("DELETE FROM paycheck_moves WHERE name = ? AND period = '*'").run(name);
     else db.prepare('INSERT INTO paycheck_moves (name, period, back) VALUES (?, ?, ?) ON CONFLICT(name, period) DO UPDATE SET back = excluded.back').run(name, every ? '*' : period, back);

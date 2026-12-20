@@ -15,15 +15,16 @@ import crypto from 'node:crypto';
 import { settleBudgets } from './rollover.js';
 import { howLedgerWorks } from './howto.js';
 import { hideNames, mask, unmask, unmaskInput } from './hidenames.js';
-import { db, getSetting, iso } from './db.js';
+import { db, getSetting, iso, ledgerMark, stillSame, onNewLedger, replacedAnswer } from './db.js';
 import { periodSql, periodNote } from './period.js';
 import { apiKey, model, buildFacts, readableError } from './recap.js';
-import { noteUsage, aiSource, limitMessage, notPrivate, privateCats } from './ai.js';
+import { noteUsage, aiSource, limitMessage, notPrivate, privateCats, billsForAI, onPrivateChange, privateMark, privateShops, shopShowable, claude } from './ai.js';
 import { viaPlain, plainVia, plainAsk, aiName, isClaude, sentToWords } from './plainai.js';
 import { outlook, checkingEstimate } from './cashflow.js';
 import { getRecurrings, nextDue, addBill } from './recurring.js';
 import { renameBill } from './names.js';
 import { cardCredits } from './cardcredits.js';
+import { say, langOf, sayError } from './i18n.js';
 
 const MAX_ROUNDS = 8;
 const MAX_TURNS = 30;
@@ -85,7 +86,7 @@ How the app's figures work (use this when explaining):
 - A refund or a reimbursement is money in filed under a spending category: it then counts against that spending. Filed under Income it would overstate income. If someone asks how to file one, that is the answer, and you can propose it with file_transaction (making the category in the same step if they want a new one).
 - Insurance policies are not counted in net worth. Health savings accounts are, and spending from them is kept out of the budget.`;
 
-// Looking a rule up (added 2026-11-18, agreed with the owner): the CFO may search and read the official
+// Looking a rule up: the CFO may search and read the official
 // tax and Social Security sites, and nowhere else, so its general explanations come from the current
 // published page and carry a link, not from memory. These are Anthropic's own server tools: Anthropic
 // runs the search and the fetch, and the results come back inside the same reply. Kept small on
@@ -103,7 +104,7 @@ export const lookupOn = () => !/^(0|off|no|false)$/i.test(String(process.env.LED
 // Added to the prompt when the household keeps some categories away from Claude (Settings, AI).
 const PRIVATE_NOTE = `
 
-Kept private: the household has chosen to keep one or more spending categories from you. Purchases, shops and bills in those categories are left out of everything the tools return, though month totals still include them. If a figure does not add up for that reason, or you are asked about something you cannot see, say plainly that some categories are kept private in Settings, and do not guess what they are.`;
+Kept private: the household has chosen to keep one or more spending categories from you. Purchases, shops and bills in those categories are left out of everything the tools return, and so is a shop filed mostly in them, though month totals still include them. Whenever any category is private, every result carries the same kept_private line; it says nothing about a particular question. If a figure does not add up for that reason, or you are asked about something you cannot see, say plainly that some categories are kept private in Settings, and do not guess what they are.`;
 
 const LOOKUP_SYSTEM = `
 
@@ -134,7 +135,7 @@ const TOOLS = [
   },
   {
     name: 'get_checking_forecast',
-    description: 'How the estimated checking balance is worked out right now (posted balance, the bank\'s pending total, waiting entries, transfers in) and every bill and paycheck expected through the next two paydays with the running balance after each. Use for any question about the forecast, "left before payday", or why the balance changed.',
+    description: 'How the estimated checking balance is worked out right now (posted balance, the bank\'s pending total, waiting entries, transfers in) and every bill, paycheck and regular transfer expected through the next two paydays (through the next payday, and at least three weeks, when the second is more than five weeks off; five weeks when there is no payday; forecast_through is the last day counted) with the running balance after each. goes_to on a regular transfer says where it goes (card, loan, savings, investment, other). Use for any question about the forecast, "left before payday", or why the balance changed.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -250,13 +251,18 @@ function searchTransactions(a) {
   if (a.status === 'waiting') where.push('t.waiting = 1');
   if (a.status === 'pending') where.push('t.pending = 1');
   if (a.status === 'posted') where.push('t.waiting = 0 AND t.pending = 0');
-  const from = `FROM transactions t JOIN accounts ac ON ac.id = t.account_id JOIN categories c ON c.id = t.category_id WHERE 1 = 1${notPrivate()}${where.length ? ` AND ${where.join(' AND ')}` : ''}`;
+  const kept = notPrivate();   // the category alone: a purchase in an open category is open, wherever else its shop is used
+  const base = `FROM transactions t JOIN accounts ac ON ac.id = t.account_id JOIN categories c ON c.id = t.category_id WHERE 1 = 1`;
+  const asked = where.length ? ` AND ${where.join(' AND ')}` : '';
+  const from = `${base}${kept}${asked}`;
   const totals = db.prepare(`SELECT COUNT(*) n, COALESCE(-SUM(CASE WHEN t.amount < 0 THEN t.amount END), 0) out, COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount END), 0) inn ${from}`).get(...args);
+
   const limit = Math.min(100, Math.max(1, Math.round(Number(a.limit)) || 30));
   const rows = db.prepare(`SELECT t.id, t.date, t.merchant, t.amount, ac.name account, c.name category, c.kind, t.notes, t.waiting, t.pending ${from}
     ORDER BY ${a.sort === 'amount' ? 'abs(t.amount) DESC' : 't.date DESC, t.id DESC'} LIMIT ?`).all(...args, limit);
   return {
     matched: totals.n, total_out: round(totals.out), total_in: round(totals.inn), returned: rows.length,
+    ...keptPrivate(),
     transactions: rows.map((r) => ({
       id: r.id, date: r.date, merchant: r.merchant, amount: r.amount, account: r.account, category: r.category, kind: r.kind,
       ...(r.notes ? { note: r.notes.slice(0, 160) } : {}), status: r.waiting ? 'waiting' : r.pending ? 'pending' : 'posted',
@@ -264,24 +270,48 @@ function searchTransactions(a) {
   };
 }
 
+// The same line on every result whenever any category is private, whether or not this question touched one (the main
+// builder's review): a line that came and went would tell the AI that private purchases match a shop or a word it tried.
+const KEPT_PRIVATE = 'Categories the household keeps private are left out of this.';
+const keptPrivate = () => (privateCats().length ? { kept_private: KEPT_PRIVATE } : {});
+
 function spendingBreakdown(a) {
   if (!DATE.test(a.from || '') || !DATE.test(a.to || '')) return { error: 'from and to must be dates like 2026-11-01.' };
   const key = a.by === 'merchant' ? 't.merchant' : a.by === 'month' ? periodSql('t.date') : 'c.name';
   const args = [a.from, a.to];
   let extra = '';
   if (a.category) { extra = ' AND lower(c.name) = ?'; args.push(String(a.category).toLowerCase()); }
-  const rows = db.prepare(`SELECT ${key} k, ROUND(-SUM(t.amount), 2) total, COUNT(*) n FROM transactions t JOIN categories c ON c.id = t.category_id
-    WHERE c.kind = 'expense' AND t.date >= ? AND t.date <= ?${extra}${notPrivate()} GROUP BY k ORDER BY ${a.by === 'month' ? 'k' : 'total DESC'}`).all(...args);
+  const kept = notPrivate();
+  const base = `FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.kind = 'expense' AND t.date >= ? AND t.date <= ?${extra}`;
+  const rows = db.prepare(`SELECT ${key} k, ROUND(-SUM(t.amount), 2) total, COUNT(*) n ${base}${kept} GROUP BY k ORDER BY ${a.by === 'month' ? 'k' : 'total DESC'}`).all(...args);
+
   return {
     from: a.from, to: a.to, total: round(rows.reduce((s, r) => s + r.total, 0)), groups: rows.length,
     rows: rows.slice(0, 50).map((r) => ({ [a.by]: r.k, total: r.total, transactions: r.n })),
     note: 'Refunds reduce a total. Waiting entries are included.',
+    ...keptPrivate(),
   };
 }
 
 function checkingForecast() {
   const { ids, accounts, ...e } = checkingEstimate();
   const o = outlook();
+  // Anything in a category kept private never reaches the AI by name, amount or day (a code review, 2026-12-12: the
+  // forecast had passed private bills on while get_bills left them out). Filtered on the category, whatever the kind,
+  // so a new kind of event with a category can't forget it (today only bills carry one; paydays, card payments and transfers have none).
+  // Their money stays in every balance, so the low point and the balance before payday agree with the household's own
+  // forecast page. That is a choice, not an oversight: balance_after still steps across a left-out bill, so the AI can
+  // work out that some amount left between two dates; what is private is the name, the category and the bill itself.
+  const hidden = new Set(privateCats());
+  // Bills as an AI may see them (server/ai.js billsForAI): one it may not see is left out by name too, and a found bill's
+  // amount is the one worked out from open purchases only.
+  const all = getRecurrings(), seen = new Map(billsForAI(all).map((r) => [r.name, r]));
+  const unseen = new Set(all.filter((r) => !seen.has(r.name)).map((r) => r.name));
+  // A purchase typed in for a later day is a shop's name: left out when it, any of its split parts, or its shop is private.
+  const shops = privateShops();
+  const kept = o.events.filter((x) => !hidden.has(x.category_id) && !(x.kind === 'bill' && unseen.has(x.name))
+      && !(x.part_cats || []).some((c) => hidden.has(c)) && !(x.kind === 'typed' && !shopShowable(x.name, shops)))
+    .map((x) => { const a = x.kind === 'bill' && seen.get(x.name); return a && a.source === 'found' && !x.estimate ? { ...x, amount: x.amount < 0 ? -Math.abs(a.amount) : Math.abs(a.amount) } : x; });
   return {
     today: o.today,
     estimate: {
@@ -290,11 +320,12 @@ function checkingForecast() {
       taken_off: e.held, which_was_larger: e.basis === 'bank' ? "the bank's pending" : 'what the household entered or brought in from a bank file', estimated_in_checking: e.estimate,
       bank_figures_as_of: e.bankAsOf ? new Date(e.bankAsOf).toString().slice(0, 21) : null,
     },
-    next_salary_payday: o.nextPayday, left_before_next_payday: o.beforePayday, lowest_point: o.lowest,
+    forecast_through: o.horizon, next_salary_payday: o.nextPayday, left_before_next_payday: o.beforePayday, lowest_point: o.lowest,
     typical_spending_per_day: o.typicalSpendPerDay, left_before_payday_after_typical_spending: o.afterTypicalSpending,
     tax_hold: o.taxHold,
-    events: o.events.map((x) => ({
-      date: x.date, name: x.name, amount: x.amount, kind: x.kind, ...(x.estimate ? { estimate: true } : {}), ...(x.onCard ? { on_card: true } : {}),
+    ...(privateCats().length ? { kept_private: `${KEPT_PRIVATE} Every balance here still includes them.` } : {}),
+    events: kept.map((x) => ({
+      date: x.date, name: x.name, amount: x.amount, kind: x.kind, ...(x.to ? { goes_to: x.to } : {}), ...(x.estimate ? { estimate: true } : {}), ...(x.onCard ? { on_card: true } : {}),
       ...(x.alreadyOut ? { already_out: true } : {}), ...(x.aside ? { aside: true } : {}), ...(x.note ? { note: x.note } : {}), balance_after: x.balance,
     })),
   };
@@ -319,7 +350,7 @@ function runTool(name, input, deps, convo) {
       // year's credits beside the fee. The CFO gives them; it never says which card to keep or cancel.
       let credits = [];
       try { credits = cardCredits(); } catch { /* none set up */ }
-      // By the card's id, not its name: two cards may share a name (the main builder, 2026-12-12). The id is not sent.
+      // By the card's id, not its name: two cards may share a name. The id is not sent.
       const creditsOf = (id) => credits.find((c) => c.account_id === id);
       return {
         net_worth: round(rows.filter((r) => r.type !== 'insurance').reduce((s, r) => s + r.balance, 0)),
@@ -330,8 +361,9 @@ function runTool(name, input, deps, convo) {
     case 'spending_breakdown': return spendingBreakdown(a);
     case 'get_bills': {
       const today = iso(new Date());
-      return getRecurrings().filter((r) => !privateCats().includes(r.category_id)).map((r) => ({ name: r.name, amount: round(r.amount), next_due: nextDue(r, today), ...(r.account_type === 'credit' ? { on_card: true } : {}), ...(r.month ? { yearly: true } : {}), ...(r.rhythm ? { how_often: r.rhythm } : {}), ...(r.variable ? { amount_varies: true } : {}) }))
+      const bills = billsForAI(getRecurrings()).map((r) => ({ name: r.name, amount: round(r.amount), next_due: nextDue(r, today), ...(r.account_type === 'credit' ? { on_card: true } : {}), ...(r.month ? { yearly: true } : {}), ...(r.rhythm ? { how_often: r.rhythm } : {}), ...(r.variable ? { amount_varies: true } : {}) }))
         .sort((x, y) => (x.next_due < y.next_due ? -1 : 1));
+      return privateCats().length ? { ...keptPrivate(), bills } : bills;
     }
     case 'get_debt_plan': return deps.debtPlan();
     case 'get_savings_goals': return deps.goals();
@@ -354,13 +386,18 @@ function runTool(name, input, deps, convo) {
 // budget, and a bill's name. Nothing here touches the settings table, sign-in, accounts or money.
 const dollars = moneyCents;
 function proposeChange(a, convo) {
-  const cat = (name) => db.prepare('SELECT id, name, kind FROM categories WHERE name = ? COLLATE NOCASE').get(String(name || '').trim());
+  // A category kept private is unknown to the AI here, as a source and as a destination, so a guessed name is never confirmed.
+  const hidden = new Set(privateCats());
+  const anyCat = (name) => db.prepare('SELECT id, name, kind FROM categories WHERE name = ? COLLATE NOCASE').get(String(name || '').trim());
+  const cat = (name) => { const c = anyCat(name); return c && !hidden.has(c.id) ? c : undefined; };
   let action;
   // A category to be made as part of the change: checked now, made only when the person confirms.
   const fresh = (name) => {
     const n = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     if (!n) return { error: 'Say what to call the new category.' };
-    if (cat(n)) return { error: `There is already a category called ${cat(n).name}.` };
+    const there = anyCat(n);
+    if (there && hidden.has(there.id)) return { error: 'That name can\'t be used. Choose another.' };
+    if (there) return { error: `There is already a category called ${there.name}.` };
     return { name: n, icon: String(a.icon || '').trim().slice(0, 8) };
   };
   if (a.kind === 'new_category') {
@@ -368,8 +405,8 @@ function proposeChange(a, convo) {
     if (made.error) return made;
     action = { kind: 'new_category', make: made, summary: `Make a new spending category called "${made.name}".` };
   } else if (a.kind === 'file_transaction') {
-    const t = db.prepare('SELECT t.id, t.merchant, t.amount, t.date, t.pending, t.split_of, c.name category FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.id = ?').get(Math.round(Number(a.transaction_id)));
-    if (!t) return { error: 'There is no transaction with that id. Look it up with search_transactions and use its id.' };
+    const t = db.prepare('SELECT t.id, t.merchant, t.amount, t.date, t.pending, t.split_of, t.category_id, c.name category FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.id = ?').get(Math.round(Number(a.transaction_id)));
+    if (!t || hidden.has(t.category_id)) return { error: 'There is no transaction with that id. Look it up with search_transactions and use its id.' };
     if (t.pending) return { error: "That one is still pending at the bank. It can be filed once it has posted." };
     let c = cat(a.category), make = null;
     if (!c) { if (!a.create_category) return { error: `There is no category called ${a.category}. Use an exact name, or set create_category to make it.` }; make = fresh(a.category); if (make.error) return make; }
@@ -383,8 +420,12 @@ function proposeChange(a, convo) {
     if (!c) { if (!a.create_category) return { error: `There is no category called ${a.category}. Use an exact category name, or set create_category to make it.` }; make = fresh(a.category); if (make.error) return make; c = { id: -1, name: make.name }; }
     const dated = DATE.test(a.from || '') || DATE.test(a.to || '');
     const range = [DATE.test(a.from || '') ? a.from : '0000-01-01', DATE.test(a.to || '') ? a.to : '9999-12-31'];
-    const n = db.prepare('SELECT COUNT(*) n FROM transactions WHERE merchant = ? COLLATE NOCASE AND date >= ? AND date <= ? AND category_id != ?').get(merchant, ...range, c.id).n;
-    if (!n && !a.remember) return { error: `No purchases from ${merchant} would change: they are already in ${c.name}, or the name doesn't match exactly.` };
+    // Purchases in a private category are neither counted for the AI nor moved by its proposal.
+    const n = db.prepare(`SELECT COUNT(*) n FROM transactions WHERE merchant = ? COLLATE NOCASE AND date >= ? AND date <= ? AND category_id != ?${notPrivate('category_id')}`).get(merchant, ...range, c.id).n;
+    // A rule that files this merchant in a private category is the household's own choice: the AI's proposal never
+    // overwrites it (its purchases would then land in the open), and answers as if nothing would change.
+    const ruled = db.prepare('SELECT category_id FROM rules WHERE merchant = ? COLLATE NOCASE').get(merchant);
+    if (!n || (ruled && hidden.has(ruled.category_id))) return { error: `No purchases from ${merchant} would change: they are already in ${c.name}, or the name doesn't match exactly.` };
     action = { kind: 'recategorize', merchant, category_id: make ? null : c.id, make, range, remember: !!a.remember,
       summary: `${make ? `Make a new category "${make.name}" and move` : 'Move'} ${n} transaction${n === 1 ? '' : 's'} from ${merchant} to ${c.name}${dated ? ` (${DATE.test(a.from || '') ? a.from : 'the start'} to ${DATE.test(a.to || '') ? a.to : 'today'})` : ''}${a.remember ? ', and file its future purchases there too' : ''}.` };
   } else if (a.kind === 'set_budget') {
@@ -395,7 +436,7 @@ function proposeChange(a, convo) {
     action = { kind: 'set_budget', category_id: c.id, amount: round(amount), summary: `Set the ${c.name} budget to ${dollars(amount)} a month (it is ${dollars(now)} now).` };
   } else if (a.kind === 'rename_bill') {
     const bill = String(a.bill || '').trim(), name = String(a.new_name || '').trim().slice(0, 60);
-    const found = getRecurrings().find((r) => r.name.toLowerCase() === bill.toLowerCase());
+    const found = getRecurrings().find((r) => r.name.toLowerCase() === bill.toLowerCase() && !hidden.has(r.category_id));
     if (!found) return { error: `There is no bill called ${bill}. Use the exact name from get_bills.` };
     if (!name) return { error: 'Say what to call it.' };
     action = { kind: 'rename_bill', bill: found.name, name, summary: `Rename the bill "${found.name}" to "${name}".` };
@@ -427,23 +468,23 @@ function makeCategory({ name, icon }) {
   return Number(db.prepare("INSERT INTO categories (name, icon, color, kind, fixed, budget, sort) VALUES (?, ?, ?, 'expense', 0, 0, ?)")
     .run(name, icon || '🏷️', NEW_COLORS[count % NEW_COLORS.length], other - 0.5 + count * 0.001).lastInsertRowid);
 }
-function carryOut(action) {
-  if (action.kind === 'new_category') { makeCategory(action.make); return `Done: "${action.make.name}" is made.`; }
+function carryOut(action, req) {
+  if (action.kind === 'new_category') { makeCategory(action.make); return say(req, 'Done: "{name}" is made.', { name: action.make.name }); }
   if (action.make) action.category_id = makeCategory(action.make);
   if (action.kind === 'file_transaction') {
     // Its parts, if it was split, stay where they are; something left out comes back in under the new category.
     const n = db.prepare('UPDATE transactions SET category_id = ?, left_out = NULL WHERE id = ? AND pending = 0').run(action.category_id, action.transaction_id).changes;
     if (!n) throw new Error("That transaction is no longer there to move.");
-    return `Done: it is filed${action.make ? ` under the new category "${action.make.name}"` : ''}.`;
+    return action.make ? say(req, 'Done: it is filed under the new category "{name}".', { name: action.make.name }) : say(req, 'Done: it is filed.');
   }
   if (action.kind === 'recategorize') {
-    const n = db.prepare('UPDATE transactions SET category_id = ? WHERE merchant = ? COLLATE NOCASE AND date >= ? AND date <= ? AND left_out IS NULL AND account_id NOT IN (SELECT id FROM accounts WHERE off_budget = 1)').run(action.category_id, action.merchant, ...action.range).changes;
+    const n = db.prepare(`UPDATE transactions SET category_id = ? WHERE merchant = ? COLLATE NOCASE AND date >= ? AND date <= ? AND left_out IS NULL AND account_id NOT IN (SELECT id FROM accounts WHERE off_budget = 1)${notPrivate('category_id')}`).run(action.category_id, action.merchant, ...action.range).changes;
     if (action.remember) db.prepare('INSERT INTO rules (merchant, category_id) VALUES (?, ?) ON CONFLICT(merchant) DO UPDATE SET category_id = excluded.category_id').run(action.merchant, action.category_id);
-    return `Done: ${n} transaction${n === 1 ? '' : 's'} moved.`;
+    return n === 1 ? say(req, 'Done: 1 transaction moved.') : say(req, 'Done: {n} transactions moved.', { n });
   }
-  if (action.kind === 'set_budget') { settleBudgets(); db.prepare('UPDATE categories SET budget = ? WHERE id = ?').run(action.amount, action.category_id); return 'Done: the budget is set.'; }
-  if (action.kind === 'rename_bill') { renameBill(action.bill, action.name); return 'Done: the bill is renamed.'; }
-  if (action.kind === 'add_bill') { const r = addBill(action.bill); if (r.error) throw new Error(r.error); return 'Done: the bill is added. It is on the Recurring page.'; }
+  if (action.kind === 'set_budget') { settleBudgets(); db.prepare('UPDATE categories SET budget = ? WHERE id = ?').run(action.amount, action.category_id); return say(req, 'Done: the budget is set.'); }
+  if (action.kind === 'rename_bill') { renameBill(action.bill, action.name); return say(req, 'Done: the bill is renamed.'); }
+  if (action.kind === 'add_bill') { const r = addBill(action.bill); if (r.error) throw new Error(r.error); return say(req, 'Done: the bill is added. It is on the Recurring page.'); }
   throw new Error('Unknown change.');
 }
 
@@ -453,6 +494,10 @@ const LABELS = {
 };
 
 const conversations = new Map();
+// Changing which categories are private ends every open conversation: its earlier answers and figures are never sent again.
+onPrivateChange(() => conversations.clear());
+// A conversation, and any change it proposed, belongs to the Ledger it was held with; another brought in starts fresh.
+onNewLedger(() => conversations.clear());
 function tidyUp() {
   const cutoff = Date.now() - KEEP_MS;
   for (const [id, c] of conversations) if (c.at < cutoff) conversations.delete(id);
@@ -462,7 +507,8 @@ function tidyUp() {
 const HIDDEN_NOTE = `\n\nThe household has chosen to hide names from you. People, employers, accounts and banks appear as plain labels ("Adult 1", "Employer 1", "Checking account 2", "Bank 1"). Use those labels exactly as written, in your answer and in anything you look up; Ledger puts the real names back before the household reads it. Do not remark on the labels or guess what they stand for.`;
 
 async function ask(convo, question, deps) {
-  const client = new Anthropic({ apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
+  const same = ledgerMark();
+  const client = claude(same, { apiKey: apiKey(), timeout: 120_000, maxRetries: 1 });
   const source = aiSource();
   // With "Hide names from the AI" on, the question and every figure go out with labels in place of the
   // household's names, and the answer has them put back (server/hidenames.js). The kept conversation holds labels.
@@ -481,7 +527,7 @@ async function ask(convo, question, deps) {
       const send = () => client.messages.create({
         model: model('cfo'),
         max_tokens: 8000,
-        system: `${SYSTEM}${SHOW_NOTE}\n\n${howLedgerWorks()}${web ? LOOKUP_SYSTEM : ''}${privateCats().length ? PRIVATE_NOTE : ''}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}${hideNames() ? HIDDEN_NOTE : ''}\n\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} (${iso(new Date())}).`,
+        system: `${SYSTEM}${SHOW_NOTE}\n\n${howLedgerWorks()}${web ? LOOKUP_SYSTEM : ''}${privateCats().length ? PRIVATE_NOTE : ''}${currencyNote() ? '\n\n' + currencyNote() : ''}${periodNote()}${hideNames() ? HIDDEN_NOTE : ''}\n\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} (${iso(new Date())}).${langLine(convo)}`,
         tools: web ? [...TOOLS, ...WEB_TOOLS] : TOOLS,
         messages,
       });
@@ -497,6 +543,8 @@ async function ask(convo, question, deps) {
     } catch (e) {
       throw readableError(e);
     }
+    // Nothing more is recorded, looked up or sent for a household that is no longer here.
+    stillSame(same);
     const lookups = (response.usage?.server_tool_use?.web_search_requests || 0) + (response.usage?.server_tool_use?.web_fetch_requests || 0);
     cost += noteUsage(lookups ? 'lookup' : 'cfo', response, source, looked.length ? `your question, and what it looked up to answer it: ${[...new Set(looked)].join(', ')}` : 'your question') || 0;
     // Which official pages were read or quoted.
@@ -537,6 +585,13 @@ async function ask(convo, question, deps) {
 // The CFO through Home Assistant's AI or another the household chose (server/plainai.js): one question, one bundle of figures, one answer. None of what
 // Claude's own service gives the full CFO is promised there (asking for figures step by step, looking up
 // official pages, proposing changes), so it gets the everyday figures up front and answers from those.
+// The person's own language, when their device is set to one Ledger speaks: one line, every rule above unchanged.
+const LANG_LINE = {
+  es: '\n\nAnswer in Spanish as written in Mexico, addressing the person as tú. Keep names, shop names and category names as they are.',
+  fr: '\n\nAnswer in French as written in Canada, addressing the person as vous. Keep names, shop names and category names as they are.',
+};
+const langLine = (convo) => (Object.hasOwn(LANG_LINE, convo.lang || '') ? LANG_LINE[convo.lang] : '');
+
 const PLAIN_SYSTEM = `You are the financial officer inside Ledger, a household's private personal finance app. The people asking are the household themselves. Answer their question from the figures given below and nothing else. If the figures don't cover what they ask, say so plainly and say which page of Ledger would show it. A question about how to do something in Ledger is answered from the list of how things are done, below.
 
 Amounts that are negative are money out. Give dollar figures as they are, without rounding away cents that matter. Be brief and plain: a few sentences, or a short list with "- " at the start of each line. No headings and no tables.
@@ -559,7 +614,7 @@ async function askPlain(convo, question, deps) {
   const earlier = convo.plain.slice(-4).map((t) => `They asked: ${t.q}\nYou answered: ${t.a}`).join('\n\n');
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const text = await plainAsk('a question about the household\'s money',
-    `${PLAIN_SYSTEM}\n\n${howLedgerWorks()}${privateCats().length ? PRIVATE_NOTE : ''}${periodNote()}\n\nToday is ${today}.\n\n${hideNames() ? HIDDEN_NOTE : ''}\n\nThe household's figures:\n${mask(capped(facts, 45000))}${earlier ? `\n\nEarlier in this conversation:\n${mask(earlier)}` : ''}\n\nTheir question: ${mask(question)}`,
+    `${PLAIN_SYSTEM}\n\n${howLedgerWorks()}${privateCats().length ? PRIVATE_NOTE : ''}${periodNote()}\n\nToday is ${today}.\n\n${hideNames() ? HIDDEN_NOTE : ''}\n\nThe household's figures:\n${mask(capped(facts, 45000))}${earlier ? `\n\nEarlier in this conversation:\n${mask(earlier)}` : ''}\n\nTheir question: ${mask(question)}${langLine(convo)}`,
     'cfo', "your question, with this month's totals, your accounts, bills, debts and savings goals");
   const shown = unmask(text);
   convo.plain.push({ q: question, a: shown });
@@ -570,42 +625,47 @@ async function askPlain(convo, question, deps) {
 export function installCfo(app, deps) {
   // `plain`: answered through Home Assistant's AI, without the look-ups and proposals. `claude`: whether the
   // CFO is Claude here, which decides its name (Claude Financial Officer, or Chief Financial Officer).
-  app.get('/api/cfo', (_req, res) => res.json({ ready: apiKey() !== '' || viaPlain(), limitNote: limitMessage(), plain: viaPlain(), via: plainVia(), claude: isClaude(), aiName: aiName(), to: sentToWords() }));
+  app.get('/api/cfo', (_req, res) => res.json({ ready: apiKey() !== '' || viaPlain(), limitNote: limitMessage(_req), plain: viaPlain(), via: plainVia(), claude: isClaude(), aiName: aiName(), to: sentToWords() }));
   app.post('/api/cfo/ask', async (req, res) => {
     const question = String(req.body?.question || '').trim().slice(0, 2000);
     if (!question) return res.status(400).json({ error: 'Type a question first.' });
-    if (!apiKey() && !viaPlain()) return res.status(400).json({ error: limitMessage() || 'The CFO needs AI switched on. Add an Anthropic key on the Settings page.' });
+    if (!apiKey() && !viaPlain()) return res.status(400).json({ error: limitMessage(req) || 'The CFO needs AI switched on. Add an Anthropic key on the Settings page.' });
     tidyUp();
     let id = String(req.body?.id || '');
+    const mark = privateMark();
     let convo = conversations.get(id);
-    if (!convo) { id = crypto.randomBytes(9).toString('base64url'); convo = { messages: [], turns: 0, at: Date.now(), busy: false }; conversations.set(id, convo); }
+    // Made under another private list, or before something was moved into it: never carried on (server/ai.js privateMark).
+    if (convo && convo.mark !== mark && !convo.busy) { conversations.delete(id); convo = undefined; }
+    if (!convo) { id = crypto.randomBytes(9).toString('base64url'); convo = { messages: [], turns: 0, at: Date.now(), busy: false, mark }; conversations.set(id, convo); }
     if (convo.busy) return res.status(409).json({ error: 'Still working on your last question.' });
     if (convo.turns >= MAX_TURNS) return res.status(400).json({ error: 'This conversation has got long. Start a new one to keep going.' });
     convo.busy = true;
     convo.at = Date.now();
+    convo.lang = langOf(req);
     try {
       res.json({ id, ...(await (viaPlain() ? askPlain(convo, question, deps) : ask(convo, question, deps))) });
     } catch (e) {
-      res.status(502).json({ id, error: e.message });
+      if (!replacedAnswer(res, e)) res.status(502).json({ id, error: sayError(req, e) });
     } finally {
       convo.busy = false;
     }
   });
   // Confirm or cancel a change the CFO proposed. Each proposal can be answered once.
   app.post('/api/cfo/act', (req, res) => {
-    const convo = conversations.get(String(req.body?.id || ''));
+    const found = conversations.get(String(req.body?.id || ''));
+    const convo = found && found.mark === privateMark() ? found : undefined;
     const action = convo?.pending?.get(String(req.body?.action || ''));
     if (!action) return res.status(404).json({ error: 'That suggestion has expired. Ask again and it will be offered afresh.' });
     convo.pending.delete(action.id);
     if (!req.body?.confirm) {
       convo.messages.push({ role: 'user', content: mask(`(The app reports: I canceled your proposed change, "${action.summary}" Nothing was changed.)`) }, { role: 'assistant', content: 'Understood, nothing was changed.' });
-      return res.json({ done: false, note: 'Canceled. Nothing was changed.' });
+      return res.json({ done: false, note: say(req, 'Canceled. Nothing was changed.') });
     }
     try {
-      const note = carryOut(action);
+      const note = carryOut(action, req);
       // Told to the conversation too, so a follow-up question knows it happened.
       convo.messages.push({ role: 'user', content: mask(`(The app reports: I confirmed your proposed change, "${action.summary}" It has been carried out.)`) }, { role: 'assistant', content: 'Good, that change is made.' });
       res.json({ done: true, note });
-    } catch (e) { res.status(500).json({ error: `That couldn't be done: ${e.message}` }); }
+    } catch (e) { res.status(500).json({ error: say(req, "That couldn't be done: {why}", { why: sayError(req, e) }) }); }
   });
 }
