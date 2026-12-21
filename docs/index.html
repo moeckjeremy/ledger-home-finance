@@ -1,19 +1,341 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ledger</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ledger: Budget Forecaster</title>
+<meta name="description" content="See what's left before payday and when your checking balance could dip. Choose where you keep your household's financial records.">
 <style>
-:root { --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --ink2: #55555c; --line: #d9d9de; --accent: #1f6fd0; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0c0e13; --card: #171a21; --ink: #f2f2f4; --ink2: #a9abb3; --line: #2a2e38; --accent: #6aa9f0; color-scheme: dark; } }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 40rem; margin: 0 auto; padding: 40px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); }
-h1 { font: 600 32px/1.2 "New York", Georgia, serif; margin: 0 0 6px; }
-h2 { font-size: 20px; margin: 34px 0 8px; }
-p, li { color: var(--ink2); overflow-wrap: anywhere; } li b { color: var(--ink); } p.lead { color: var(--ink); font-size: 19px; }
-ul { padding-left: 22px; } li { margin: 7px 0; }
-a { color: var(--accent); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 22px; }
-small { color: var(--ink2); }
-nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
-</style></head><body><main>
-<h1>Ledger</h1><p class="lead">Your household's money, on something you own.</p><p><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></p><nav><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav>
-</main></body></html>
+:root { color-scheme: dark; --bg: #0b1120; --bg2: #101a30; --panel: #121c33; --line: #24304d; --ink: #f2f2f5; --ink2: #aab6cf; --bar: #4a93ea; --ok: #3fbf7f; --paper: #f5f4f0; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 70rem; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+a { color: #8fbcf5; }
+h1, h2 { font-family: "Avenir Next", Avenir, -apple-system, "Segoe UI", sans-serif; text-wrap: balance; margin: 0; }
+p { margin: 0; color: var(--ink2); }
+
+/* The top bar stays in view; it is see-through so the page shows behind it. */
+.top { position: sticky; top: 0; z-index: 5; background: rgba(11, 17, 32, .72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(36, 48, 77, .7); padding-top: env(safe-area-inset-top); }
+.top .wrap { display: flex; align-items: center; gap: 20px; height: 58px; }
+.top .mark { width: 92px; height: auto; margin-right: auto; transition: opacity .3s ease; }
+.js .top:not(.past) .mark { opacity: 0; }
+.top a { color: var(--ink2); text-decoration: none; font-size: 15px; } .top a:hover { color: var(--ink); }
+.mark .bar { fill: var(--bar); } .mark .ink { fill: none; stroke: var(--ink); stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; }
+
+.hero { position: relative; overflow: hidden; text-align: center; background: radial-gradient(120% 80% at 50% 0%, #17274d 0%, var(--bg) 62%); }
+.glow { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); opacity: .5; pointer-events: none; }
+.glow.a { background: #1f4fa8; left: -22vmax; top: -30vmax; animation: drift 18s ease-in-out infinite alternate; }
+.glow.b { background: #123a6b; right: -26vmax; top: 4vmax; animation: drift 22s ease-in-out infinite alternate-reverse; }
+@keyframes drift { to { transform: translate3d(6vmax, 5vmax, 0) scale(1.12); } }
+.hero .wrap { position: relative; padding-top: 52px; padding-bottom: 8px; }
+.hero .mark { width: clamp(150px, 30vw, 300px); height: auto; display: block; margin: 0 auto 22px; }
+h1 { font-weight: 600; font-size: clamp(38px, 7.2vw, 76px); line-height: 1.04; letter-spacing: -.02em; }
+h1 em { font-style: normal; background: linear-gradient(90deg, #8fbcf5, var(--bar)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { max-width: 36rem; margin: 20px auto 0; font-size: clamp(18px, 2.2vw, 21px); color: #d7dff0; text-wrap: balance; }
+.soon { margin-top: 12px; font-size: 15px; color: var(--ink2); }
+
+/* Phones and a laptop show Ledger; the wide layout and the widgets are plain screenshots. The top phone turns to face you as you scroll (see the script at the end). */
+.screen { display: block; height: auto; border-radius: 34px; border: 1px solid #2b3858; box-shadow: 0 40px 90px rgba(0, 0, 0, .55); }
+.device { display: block; height: auto; filter: drop-shadow(0 30px 50px rgba(0, 0, 0, .5)); }
+.stage { margin-top: -30px; position: relative; }
+/* Enlarged pieces of the same sample screen, set beside the phone and clear of it. Wide screens only. */
+.piece { display: none; position: absolute; height: auto; border-radius: 18px; border: 1px solid #2b3858; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
+.js .piece { opacity: 0; transition: opacity .5s ease; } .js .stage.faced .piece { opacity: 1; }
+@media (min-width: 1040px) { .piece { display: block; } .piece.p1 { width: 300px; right: calc(50% + 165px); top: 22%; } .piece.p2 { width: 330px; left: calc(50% + 165px); top: 58%; } } /* The canvas shows only once the script has drawn a picture on it. Until then, and without scripts or for less motion, the still picture stands in its place, so the top is never blank. */
+.stage canvas.device { display: none; } .stage.drawn canvas.device { display: block; } .stage.drawn .still { display: none; }
+.stage .device { width: min(470px, 108vw); max-width: none; margin-left: 50%; translate: -50% 0; }
+
+section { padding: 84px 0 0; }
+.feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.feature:nth-of-type(even) .words { order: 2; }
+.feature.stack { grid-template-columns: minmax(0, 1fr); gap: 36px; } .feature.stack .words { text-align: center; } .feature.stack:nth-of-type(n) .words { order: 0; } .feature.stack .words p { margin-left: auto; margin-right: auto; }
+.eyebrow { font: 600 13px/1 -apple-system, "Segoe UI", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--bar); margin-bottom: 14px; }
+h2 { font-weight: 600; font-size: clamp(28px, 4vw, 44px); line-height: 1.1; letter-spacing: -.01em; }
+.words p { margin-top: 14px; font-size: 19px; max-width: 30rem; }
+.shot .screen { width: 100%; } /* One phone, three of Ledger's looks: the screen changes as the section passes. Only the first shows without the script or for less motion. */
+.cycle { position: relative; width: min(430px, 100%); margin: 0 auto; } .cycle .device + .device { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .7s ease; }
+.cycle[data-look="1"] .device:nth-child(2), .cycle[data-look="2"] .device:nth-child(2), .cycle[data-look="2"] .device:nth-child(3) { opacity: 1; }
+.shot.tall .device { width: 100%; translate: 0 calc(var(--q, 0) * -26px); rotate: calc(var(--q, 0) * -2.5deg); }
+.shot.wide .screen { border-radius: 16px; }
+/* The forecast plays once as it comes into view: a close-up of the balance counting up as a paycheck arrives, the line rising with it, then the whole dashboard. Its last moment is the plain screenshot, which is also all that shows without the script or for less motion. */
+.payday .zoom { overflow: hidden; border-radius: 16px; border: 1px solid #2b3858; box-shadow: 0 40px 90px rgba(0, 0, 0, .55); }
+.payday .pan { position: relative; container-type: inline-size; transform-origin: 37.2% 31.5%; }
+.payday .screen { border: 0; border-radius: 0; box-shadow: none; }
+.payday .over { display: none; position: absolute; inset: 0; }
+.payday .num { position: absolute; left: 17.3%; top: 20.4%; width: 20.6%; height: 7%; padding-left: .85%; box-sizing: border-box; display: flex; align-items: center; background: #1a1c22; color: #f4f5f7; font: 500 4.75cqw/1 "Iowan Old Style", ui-serif, Georgia, serif; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.payday .line { position: absolute; left: 41.82%; top: 22.4%; width: 27.27%; height: 12.95%; overflow: hidden; }
+.payday .rise { transform: translateY(calc((1 - var(--k, 1)) * 52px)); }
+.payday.ready .pan { transform: scale(1.89); }
+.payday.ready .over { display: block; }
+.payday.ready.out .pan { transform: none; transition: transform 1.1s cubic-bezier(.3, .1, .2, 1); }
+.payday.ready.out .over { opacity: 0; transition: opacity .45s ease .75s; }
+.widgets { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 6vw, 90px); background: var(--panel); border: 1px solid var(--line); border-radius: 32px; padding: clamp(28px, 5vw, 56px) 20px; }
+.pair { text-align: center; } .duo { display: flex; align-items: flex-end; justify-content: center; gap: clamp(8px, 3vw, 40px); margin-top: 22px; } .duo .mac { width: min(620px, 62%); } .duo .device:not(.mac) { width: min(250px, 30%); margin-left: -5%; translate: 0 7%; }
+@media (max-width: 760px) { .duo .device:not(.mac) { display: none; } .duo .mac { width: 100%; } }
+/* The line under the buttons is true only while the looks change with the scroll, so the script switches it on. */
+.hint { display: none; margin: 12px 0 0; font-size: 14px; color: var(--muted, #8f9bb8); } .cycling .hint { display: block; }
+.looks { position: relative; width: min(340px, 100%); margin-top: 26px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); } .looks img { display: block; width: 100%; height: auto; } .looks img + img { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .7s ease; }
+[data-look="1"] .looks img:nth-child(2), [data-look="2"] .looks img:nth-child(2), [data-look="2"] .looks img:nth-child(3) { opacity: 1; }
+.js .widgets .s { opacity: 0; translate: 0 22px; transition: opacity .6s ease .45s, translate .6s ease .45s; } .js .widgets.in .s { opacity: 1; translate: none; }
+/* The closing pair plays once as it comes into view: the laptop rises, then the phone rises beside it. */
+.js .duo .mac { opacity: 0; transform: translateY(30px); transition: opacity .8s ease, transform .8s ease; } .js .duo.in .mac { opacity: 1; transform: none; }
+.js .duo .device:not(.mac) { opacity: 0; translate: 0 calc(7% + 28px); transition: opacity .6s ease .7s, translate .7s ease .7s; } .js .duo.in .device:not(.mac) { opacity: 1; translate: 0 7%; }
+.widgets .bare { display: grid; grid-template-columns: min(420px, 100%); justify-items: start; gap: 18px; flex: 0 1 420px; min-width: 0; } .widgets .home { width: min(400px, 44%); flex: none; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); }
+@media (max-width: 760px) { .widgets { flex-direction: column; gap: 26px; } .widgets .bare { flex: none; width: 100%; grid-template-columns: minmax(0, 1fr); justify-items: center; } .widgets .bare .s { display: none; } .widgets .home { width: min(340px, 92%); } }
+/* Make it yours: a phone, a tablet and a laptop on one line, each showing two looks in turn. They change only while the page's movement is on and the row is in view; otherwise each keeps its first look. */
+/* Before the app is on the store this is our own lettering, not a link and not the store's badge. */
+/* Apple's badges, unaltered, black on the dark page, with a quarter of their height clear around each (so twice that between two). */
+.badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; margin: 18px 0 0; padding: 11px; } .badge { display: block; padding: 0; line-height: 0; } .badge img { height: 44px; width: auto; } 
+.store { display: inline-block; margin: 18px 0 0; padding: 9px 18px; border: 1px solid #3a4a72; border-radius: 999px; color: #c9d4ee; font-size: 15px; font-weight: 600; }
+/* The AIs a household may connect, by name only. The names drift from right to left while the page's movement is on; otherwise they sit still and wrap. */
+.ais { margin-top: 30px; text-align: center; } .aislead { margin: 0 0 10px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #8f9bb8; }
+.belt { overflow: hidden; } .run2 { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 30px; color: #c3cce2; font-size: 17px; }
+.cycling .run2 span:not(.again)::after, .cycling .run2 i::after { content: "\00b7"; margin: 0 16px; color: #56648a; } .run2 i { font-style: normal; } .run2 .again { display: none; }
+.fine { margin: 14px auto 0; max-width: 620px; font-size: 12.5px; line-height: 1.5; color: #77839f; }
+@keyframes belt { to { transform: translateX(-50%); } }
+.cycling .belt { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.cycling .run2 { gap: 0; flex-wrap: nowrap; justify-content: flex-start; width: max-content; white-space: nowrap; animation: belt 40s linear infinite; } .cycling .run2 .again { display: inline-flex; } .cycling .belt:hover .run2, .cycling .belt:active .run2 { animation-play-state: paused; }
+.row { display: flex; align-items: flex-end; justify-content: center; gap: 3%; } .soon.under { text-align: center; margin: 6px 0 0; }
+.swap { position: relative; min-width: 0; } .swap img { display: block; width: 100%; height: auto; filter: drop-shadow(0 22px 34px rgba(0, 0, 0, .5)); } .swap img + img { position: absolute; left: 0; top: 0; opacity: 0; }
+.swap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; filter: drop-shadow(0 22px 34px rgba(0, 0, 0, .5)); } .swap.lid img { visibility: hidden; }
+.row3 .row { gap: 0; } .swap.mac3 { width: 52.8%; z-index: 0; } .swap.pad { width: 46.7%; margin: 0 -9% -2.8% 0; z-index: 1; } .swap.ph { width: 12.6%; margin: 0 0 -.75% -4%; z-index: 2; }
+@keyframes look2 { 0%, 46%, 100% { opacity: 0; } 4%, 50% { opacity: 1; } 54% { opacity: 0; } }
+.cycling .row.in .swap img + img { animation: look2 15s linear infinite; } .cycling .row.in .pad img + img { animation-delay: 2.5s; } .cycling .row.in .mac3 img + img { animation-delay: 5s; }
+.widgets .bare img { display: block; height: auto; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); } .widgets .m { width: min(420px, 100%); } .widgets .s { width: min(196px, 46%); }
+/* On a narrow screen the look buttons go under the phone, so both are in view while the look changes. */
+@media (max-width: 760px) { .feature[data-look], .feature:has(.looks) { row-gap: 0; } .feature:has(.looks) .words { display: contents; } .feature:has(.looks) .shot { margin-top: 24px; } .looks { order: 3; justify-self: center; } .hint { order: 4; text-align: center; }
+  section { padding-top: 60px; } .feature { grid-template-columns: minmax(0, 1fr); gap: 24px; } .feature:nth-of-type(even) .words { order: 0; } }
+
+.points { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px; min-width: 0; }
+.card h2 { font-size: 21px; margin-bottom: 8px; }
+.own { max-width: 40rem; } .own p { margin-top: 12px; font-size: 19px; }
+.runs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; } .run { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; font-weight: 600; } .run:hover { border-color: var(--bar); } .ghmark { width: 20px; height: 20px; margin-right: 10px; flex: none; }
+.own .inha { margin: 22px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #8f9bb8; } .runs.ha { margin-top: 12px; } .own .hanote { margin-top: 8px; font-size: 15px; color: #8f9bb8; }
+.habadge { display: inline-flex; align-items: center; min-height: 44px; line-height: 0; } .habadge img { height: 40px; width: auto; }
+footer { border-top: 1px solid var(--line); margin-top: 84px; padding: 26px 0 max(40px, env(safe-area-inset-bottom)); font-size: 15px; display: flex; flex-wrap: wrap; gap: 10px 22px; }
+footer a { color: var(--ink2); }
+
+/* Movement. Parts rise into place as they come into view, the wordmark draws itself once, and the top phone turns and the looks change with the scroll. Nothing is hidden unless the script ran. Someone who asks their device for less motion, even while the page is open, gets everything still: the face-on phone, the first look, no drift and no fades. */
+.js .reveal { opacity: 0; transform: translateY(30px); transition: opacity .8s ease, transform .8s cubic-bezier(.2, .7, .2, 1); transition-delay: var(--d, 0s); }
+.js .reveal.in { opacity: 1; transform: none; }
+.draw .ink { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .55s ease-out forwards; animation-delay: calc(.25s + var(--i) * .13s); }
+.draw .bar { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: grow .5s ease-out forwards; animation-delay: calc(.05s + var(--i) * .12s); }
+@keyframes ink { to { stroke-dashoffset: 0; } } @keyframes grow { to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .js .duo .mac { opacity: 1; transform: none; transition: none; } .js .duo .device:not(.mac) { opacity: 1; translate: 0 7%; transition: none; } .js .widgets .s { opacity: 1; translate: none; transition: none; } .shot.tall .device { translate: none; rotate: none; } .js .piece { opacity: 1; transition: none; }
+  html { scroll-behavior: auto; }
+  .top .mark { transition: none; } .cycle .device + .device, .looks img + img { transition: none; }
+  .glow.a, .glow.b { animation: none; }
+  .draw .ink { animation: none; stroke-dashoffset: 0; } .draw .bar { animation: none; transform: none; }
+  .js .reveal { opacity: 1; transform: none; transition: none; }
+}
+</style></head><body>
+<div class="top"><div class="wrap"><svg class="mark" viewBox="120 480 1030 360" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path class="ink" d="M277.183 500.04V736.644"/><path class="ink" d="M277.183 736.644H763.994"/><path class="ink" d="M868.638 736.644H1054.232"/><path class="ink" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path class="ink" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path class="ink" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path class="ink" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path class="ink" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a></div></div>
+
+<header class="hero">
+<div class="glow a"></div><div class="glow b"></div>
+<div class="wrap">
+<svg class="mark draw" viewBox="120 480 1030 360" role="img" aria-label="Ledger"><title>Ledger</title><rect style="--i:0" class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect style="--i:1" class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path style="--i:2" class="ink" pathLength="1" d="M277.183 500.04V736.644"/><path style="--i:3" class="ink" pathLength="1" d="M277.183 736.644H763.994"/><path style="--i:4" class="ink" pathLength="1" d="M868.638 736.644H1054.232"/><path style="--i:5" class="ink" pathLength="1" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path style="--i:6" class="ink" pathLength="1" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path style="--i:7" class="ink" pathLength="1" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path style="--i:8" class="ink" pathLength="1" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path style="--i:9" class="ink" pathLength="1" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg>
+<h1>Your <em>budget</em> forecaster</h1>
+<p class="lead">See what's left before payday and when your checking balance could dip. Choose where you keep your household's financial records.</p>
+<p class="store">Coming soon to the App Store</p>
+<div class="stage">
+<img class="piece p1" src="site/piece-balance.webp" width="900" height="280" alt="" aria-hidden="true">
+<img class="piece p2" src="site/piece-rent.webp" width="1090" height="164" alt="" aria-hidden="true">
+<canvas class="device" width="908" height="1400" role="img" aria-label="Ledger on a phone: the lowest projected balance ahead, a chart of the weeks to come, and the bills still due."></canvas>
+<img class="device still" src="site/turn/turn-25.webp" width="908" height="1400" fetchpriority="high" alt="Ledger on a phone: the lowest projected balance ahead, a chart of the weeks to come, and the bills still due.">
+</div>
+</div>
+</header>
+
+<main class="wrap">
+<section class="feature stack">
+<div class="words reveal"><p class="eyebrow">The forecast</p><h2>No more guesswork between paydays.</h2><p>Ledger spots recurring bills and estimates when your checking balance will be lowest.</p></div>
+<div class="shot wide reveal payday" style="--d:.12s"><div class="zoom"><div class="pan"><img class="screen" src="site/screen-mac.webp" width="2200" height="1429" loading="lazy" alt="The forecast in Ledger's wide layout: the lowest balance ahead, the bills behind it, and recent purchases."><div class="over" aria-hidden="true"><span class="num">$2,130.43</span><svg class="line" viewBox="0 0 600 185" preserveAspectRatio="none"><defs><linearGradient id="pf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a93ea" stop-opacity=".3"/><stop offset="1" stop-color="#4a93ea" stop-opacity="0"/></linearGradient></defs><rect width="600" height="185" fill="#1a1c22"/><g class="rise"><path d="M4,11H55L57,15H224L228,17L231,71L243,73L247,89L300,90L350,92L420,93L424,95H522L526,98H594L598,101V185H4Z" fill="url(#pf)"/><path d="M4,11H55L57,15H224L228,17L231,71L243,73L247,89L300,90L350,92L420,93L424,95H522L526,98H594L598,101" fill="none" stroke="#4a93ea" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="598" cy="101" r="5" fill="#4a93ea"/></g></svg></div></div></div></div>
+</section>
+<section class="feature stack">
+<div class="words reveal"><p class="eyebrow">Widgets</p><h2>What's left, at a glance.</h2><p>Add Ledger's widget to your iPhone Home Screen to see an estimate of what's left before payday.</p></div>
+<div class="shot widgets reveal" style="--d:.12s"><div class="bare"><img class="m" src="site/widget-medium.webp" width="1017" height="474" loading="lazy" alt="Ledger's medium widget: what is left before payday, what is in checking now, and the bills still due."><img class="s" src="site/widget-small.webp" width="474" height="472" loading="lazy" alt="Ledger's small widget: what is left before payday."></div><img class="device home" src="site/device-home.webp" width="908" height="1400" loading="lazy" alt="Ledger's widgets on a phone's Home Screen."></div>
+</section>
+<section class="feature stack row3"><div class="words reveal"><p class="eyebrow">Your look</p><h2>Make it yours.</h2><p>Pick a look, or dress Ledger in your team's colors.</p></div><div class="row play"><div class="swap pad"><img src="site/row-ipad-a.webp" width="1100" height="860" loading="lazy" alt="Ledger on a tablet in a deep blue look."><img src="site/row-ipad-b.webp" width="1100" height="860" loading="lazy" alt="" aria-hidden="true"></div><div class="swap mac3"><img src="site/row-mac-a.webp" width="1400" height="934" loading="lazy" alt="Ledger on a laptop in a copper look."><img src="site/row-mac-b.webp" width="1400" height="934" loading="lazy" alt="" aria-hidden="true"></div><div class="swap ph"><img src="site/row-phone-a.webp" width="420" height="831" loading="lazy" alt="Ledger on a phone in a blue-green look."><img src="site/row-phone-b.webp" width="420" height="831" loading="lazy" alt="" aria-hidden="true"></div></div><p class="soon under">In development for iPhone, iPad and Mac</p></section>
+
+
+<section><div class="points">
+<div class="card reveal"><h2>No account</h2><p>No Ledger account required. We don't host your household database.</p></div>
+<div class="card reveal" style="--d:.1s"><h2>Your data stays with you</h2><p>Keep it on your device, use your own iCloud, or run your own server.</p></div>
+<div class="card reveal" style="--d:.2s"><h2>Optional connections</h2><p>You choose whether to connect a bank or use AI. The App Store app also contacts Apple to check prices and purchases.</p></div>
+</div><div class="ais reveal"><p class="aislead">Optional AI connections</p><div class="belt"><div class="run2"><span>OpenAI API</span><span>Gemini</span><span>Grok</span><span>Mistral</span><span>OpenRouter</span><span>A model on your own computer</span><span class="again" aria-hidden="true"><i>OpenAI API</i><i>Gemini</i><i>Grok</i><i>Mistral</i><i>OpenRouter</i><i>A model on your own computer</i></span></div></div><p class="fine">OpenAI, Gemini, Grok, Mistral and OpenRouter are trademarks of their owners. Ledger isn't affiliated with or endorsed by them.</p></div></section>
+
+<section><div class="own reveal"><h2>Run it yourself</h2><p>Run Ledger on your own computer or home server with Docker, or as a Home Assistant app.</p><p class="inha">Free, on your own server</p><div class="runs ha"><a class="run" href="https://github.com/moeckjeremy/ledger-home-finance#docker-a-nas-a-home-server-or-your-own-computer"><svg class="ghmark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669 .606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>Steps on GitHub</a></div><p class="inha">In Home Assistant</p><div class="runs ha"><a class="habadge" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmoeckjeremy%2Fledger-home-finance"><img src="site/marks/home-assistant-add-repository.svg" width="266" height="40" alt="Open Home Assistant to add the Ledger repository"></a></div><p class="hanote">Review the repository in Home Assistant, then confirm to add it.</p></div></section>
+
+<footer><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a><a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a></footer>
+</main>
+<script>
+// The App Store listing's address. Set it only on the day the app can be downloaded, not when the listing
+// first has an address: a listing exists before that (in review, or as a pre-order), and the store's badge
+// may only be shown for an app people can get. While it is empty the page shows no badge and "Coming soon" stays.
+var STORE = '';
+(function () {
+  var soon = document.querySelector('.store'); if (!soon || !/^https:\/\/apps\.apple\.com\/[\w\/.-]+$/.test(STORE)) return;
+  var b = document.createElement('p'); b.className = 'badges';
+  [['site/marks/app-store.svg', 120, 'Download on the App Store'], ['site/marks/mac-app-store.svg', 156, 'Download on the Mac App Store']].forEach(function (k) {
+    var a = document.createElement('a'); a.className = 'badge'; a.href = STORE;
+    var i = new Image(Math.round(k[1] * 1.1), 44); i.src = k[0]; i.alt = k[2]; a.appendChild(i); b.appendChild(a);
+  });
+  soon.replaceWith(b);
+})();
+// Shows each part as it scrolls into view. Without this script, or on an old browser, everything is simply shown.
+if ('IntersectionObserver' in window) {
+  document.documentElement.classList.add('js');
+  var seen = new IntersectionObserver(function (list) {
+    list.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  document.querySelectorAll('.reveal, .play').forEach(function (el) { seen.observe(el); });
+  // The small wordmark in the bar appears only once the large one has scrolled away, so two never show together.
+  var bar = document.querySelector('.top'), big = document.querySelector('.hero .mark');
+  new IntersectionObserver(function (list) { bar.classList.toggle('past', !list[0].isIntersecting); }, { rootMargin: '-58px 0px 0px 0px' }).observe(big);
+}
+// The top phone is 25 pictures of one turn, drawn onto a canvas: the page's position picks the picture, so the phone turns to face you as you scroll.
+// The close-ups beside it appear only once a face-on picture is actually on the canvas, never by scroll distance alone, so a slow connection never shows them beside a turned phone.
+// Until the first picture is drawn, the still picture stands in its place, so the top is never blank.
+// Pictures load four at a time in an order that fills the turn from both ends inward: the first, the last, then evenly spaced ones, then the rest; the phone shows the nearest picture that has arrived.
+// Someone who asks for less motion, at the start or while the page is open, gets the face-on still and the first look, and nothing moves; turning it off again brings the movement back, with no reload.
+(function () {
+  var canvas = document.querySelector('canvas.device'); if (!canvas) return;
+  var stage = canvas.parentNode, still = stage.querySelector('.still'), ctx = canvas.getContext('2d');
+  var N = 25, FACE = 'site/turn/turn-25.webp', frames = [], shown = -1, want = 0, started = false, calm = false;
+  var name = function (i) { return 'site/turn/turn-' + (i < 9 ? '0' : '') + (i + 1) + '.webp'; };
+  var order = [0, N - 1];
+  for (var step = 12; step >= 1; step = step >> 1) for (var j = 0; j < N; j += step) if (order.indexOf(j) < 0) order.push(j);
+  var queue = [], busy = 0;
+  var pump = function () {
+    while (busy < 4 && queue.length) (function (i) {
+      busy++; var im = new Image(); frames[i] = im;
+      im.onload = function () { im.ok = true; busy--; draw(); pump(); };
+      im.onerror = function () { busy--; pump(); };
+      im.src = name(i);
+    })(queue.shift());
+  };
+  var draw = function () {
+    if (calm) return;
+    // Draw the wanted picture, or the nearest one that has arrived.
+    var i = want, d = 0;
+    while (d < N) { if (frames[want - d] && frames[want - d].ok) { i = want - d; break; } if (frames[want + d] && frames[want + d].ok) { i = want + d; break; } d++; }
+    if (d === N) return;
+    if (i !== shown) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(frames[i], 0, 0, canvas.width, canvas.height); shown = i; }
+    stage.classList.add('drawn');
+    stage.classList.toggle('faced', shown >= N - 2);
+  };
+  var drift = document.querySelectorAll('.shot.tall'), due = false;
+  var setLook = function (el, look) { var c = el.querySelector('.cycle'); if (c) { c.setAttribute('data-look', look); el.parentNode.setAttribute('data-look', look); } };
+  var move = function () {
+    due = false; if (calm) return;
+    var h = window.innerHeight || 1, p = Math.max(0, Math.min(1, window.scrollY / (h * 0.45)));
+    want = Math.round(p * (N - 1)); draw();
+    for (var i = 0; i < drift.length; i++) {
+      var r = drift[i].getBoundingClientRect();
+      var q = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - h / 2) / h));
+      drift[i].style.setProperty('--q', q.toFixed(3));
+      var late = window.innerWidth <= 760 ? 0.38 : 0;
+      setLook(drift[i], q > 0.3 - late ? 0 : q > 0.04 - late ? 1 : 2);
+    }
+  };
+  var ask = function () { if (!due && !calm) { due = true; requestAnimationFrame(move); } };
+  var calmNow = function () {
+    calm = true; due = false;
+    document.documentElement.classList.remove('cycling');
+    stage.classList.remove('drawn'); stage.classList.add('faced');
+    if (still.getAttribute('src') !== FACE) still.src = FACE;
+    for (var i = 0; i < drift.length; i++) { drift[i].style.setProperty('--q', '0'); setLook(drift[i], 0); }
+  };
+  var moveNow = function () {
+    calm = false; stage.classList.remove('faced');
+    document.documentElement.classList.add('cycling');
+    if (!started) { started = true; queue = order.slice(); pump(); }
+    move();
+  };
+  window.addEventListener('scroll', ask, { passive: true });
+  window.addEventListener('resize', ask);
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  if (mq && mq.matches) calmNow(); else { still.src = name(0); moveNow(); }
+  if (mq) {
+    var flip = function () { if (mq.matches) calmNow(); else moveNow(); };
+    if (mq.addEventListener) mq.addEventListener('change', flip); else if (mq.addListener) mq.addListener(flip);
+  }
+})();
+// The forecast's close-up: counts the balance up to the figure in the screenshot, then steps back to the whole dashboard. Once per visit, and not at all for less motion or where the sizing it needs is missing.
+(function () {
+  var box = document.querySelector('.payday'); if (!box || !('IntersectionObserver' in window)) return;
+  if (!(window.CSS && CSS.supports && CSS.supports('width', '1cqw'))) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null; if (mq && mq.matches) return;
+  var num = box.querySelector('.num'), END = 2130.43, START = 830.43, done = false, timers = [];
+  var show = function (v) { num.textContent = '$' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+  var finish = function () { done = true; timers.forEach(clearTimeout); box.classList.remove('ready', 'out'); box.style.removeProperty('--k'); show(END); };
+  var later = function (f, ms) { timers.push(setTimeout(f, ms)); };
+  // The drawn number is fitted to the picture's own figure by measuring it, since serif faces differ in width from one device to the next.
+  var fit = function () {
+    if (!document.createRange || !window.getComputedStyle) return;
+    num.style.fontSize = ''; show(END);
+    var r = document.createRange(); r.selectNodeContents(num);
+    var w = r.getBoundingClientRect().width, b = num.getBoundingClientRect().width, px = parseFloat(getComputedStyle(num).fontSize);
+    if (w > 0 && b > 0 && px > 0) num.style.fontSize = (px * 0.875 * b / w) + 'px';
+  };
+  window.addEventListener('resize', function () { if (!done) { var now = num.textContent; fit(); num.textContent = now; } });
+  box.classList.add('ready'); box.style.setProperty('--k', '0'); fit(); show(START);
+  var play = function () {
+    later(function () {
+      var t0 = null, DUR = 1400;
+      var step = function (t) {
+        if (done) return; if (t0 === null) t0 = t;
+        var x = Math.min(1, (t - t0) / DUR), k = 1 - Math.pow(1 - x, 3);
+        show(START + (END - START) * k); box.style.setProperty('--k', k.toFixed(3));
+        if (x < 1) requestAnimationFrame(step);
+        else later(function () { box.classList.add('out'); later(finish, 1300); }, 600);
+      };
+      requestAnimationFrame(step);
+    }, 500);
+  };
+  var io = new IntersectionObserver(function (list) { if (list[0].isIntersecting) { io.disconnect(); play(); } }, { threshold: 0.4 });
+  io.observe(box);
+  if (mq) { var calm = function () { if (mq.matches && !done) { io.disconnect(); finish(); } }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
+})();
+// The laptop in the row of devices opens its lid once, starting when about a third of it is in view, so it is open by the time the row is fully seen: 19 pictures drawn onto a canvas, then the
+// ordinary picture takes over. The pictures are fetched only as the row comes near. Without this script, for less motion,
+// or if a picture fails or is slow to arrive, the open laptop is simply shown.
+(function () {
+  var mac = document.querySelector('.swap.mac3'); if (!mac || !('IntersectionObserver' in window)) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null; if (mq && mq.matches) return;
+  var row = mac.parentNode, N = 19, DUR = 800, HOLD = 150, frames = [], got = 0, over = false, begun = false, slow = null;
+  var canvas = document.createElement('canvas'); canvas.width = 1000; canvas.height = 667; canvas.setAttribute('aria-hidden', 'true');
+  var ctx = canvas.getContext && canvas.getContext('2d'); if (!ctx) return;
+  var end = function () { if (over) return; over = true; clearTimeout(slow); near.disconnect(); here.disconnect(); mac.classList.remove('lid'); if (canvas.parentNode) mac.removeChild(canvas); };
+  var paint = function (i) { ctx.clearRect(0, 0, 1000, 667); ctx.drawImage(frames[i], 0, 0, 1000, 667); };
+  var play = function () {
+    var t0 = null;
+    var step = function (t) {
+      if (over) return; if (t0 === null) t0 = t;
+      var x = Math.max(0, Math.min(1, (t - t0 - HOLD) / DUR)), k = 1 - Math.pow(1 - x, 2);
+      paint(Math.round(k * (N - 1)));
+      if (x < 1) requestAnimationFrame(step); else setTimeout(end, 120);
+    };
+    requestAnimationFrame(step);
+  };
+  var ready = function () { if (begun && got === N && !over) { clearTimeout(slow); play(); } };
+  var fetchAll = function () {
+    for (var i = 0; i < N; i++) (function (i) {
+      var im = new Image(); frames[i] = im;
+      im.onload = function () { got++; if (i === 0 && !over) { paint(0); mac.classList.add('lid'); mac.appendChild(canvas); } ready(); };
+      im.onerror = end;
+      im.src = 'site/lid/lid-' + (i < 9 ? '0' : '') + (i + 1) + '.webp';
+    })(i);
+  };
+  var near = new IntersectionObserver(function (list) { if (list[0].isIntersecting) { near.disconnect(); fetchAll(); } }, { rootMargin: '0px 0px 80% 0px' });
+  var here = new IntersectionObserver(function (list) {
+    if (!list[0].isIntersecting) return; here.disconnect();
+    // Already on screen before the first picture arrived: the open laptop is showing, so leave it be.
+    if (!mac.classList.contains('lid')) { end(); return; }
+    begun = true; slow = setTimeout(end, 2500); ready();
+  }, { threshold: 0.35 });
+  near.observe(row); here.observe(mac);
+  if (mq) { var calm = function () { if (mq.matches) end(); }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
+})();
+</script>
+</body></html>
