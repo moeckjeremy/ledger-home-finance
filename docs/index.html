@@ -38,7 +38,7 @@ h1 em { font-style: normal; background: linear-gradient(90deg, #8fbcf5, var(--ba
 .stage { margin-top: -30px; position: relative; }
 /* Enlarged pieces of the same sample screen, set beside the phone and clear of it. Wide screens only. */
 .piece { display: none; position: absolute; height: auto; border-radius: 18px; border: 1px solid #2b3858; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
-.js .piece { opacity: 0; translate: 0 12px; transition: opacity .35s ease, translate .35s ease; } .js .stage.faced .piece { opacity: 1; translate: none; }
+.js .piece { opacity: 0; translate: 0 12px; transition: opacity .15s linear, translate .15s linear; } .js .stage.drawn .piece { opacity: var(--k, 0); translate: 0 calc((1 - var(--k, 0)) * 12px); } .js .stage.faced .piece { opacity: 1; translate: none; }
 @media (min-width: 1040px) { .piece { display: block; } .piece.p1 { width: 300px; right: calc(50% + 165px); top: 22%; } .piece.p2 { width: 330px; left: calc(50% + 165px); top: 58%; } } /* The canvas shows only once the script has drawn a picture on it. Until then, and without scripts or for less motion, the still picture stands in its place, so the top is never blank. */
 .stage canvas.device { display: none; } .stage.drawn canvas.device { display: block; } .stage.drawn .still { display: none; }
 .stage .device { width: min(470px, 108vw); max-width: none; margin-left: 50%; translate: -50% 0; }
@@ -196,7 +196,7 @@ if ('IntersectionObserver' in window) {
   new IntersectionObserver(function (list) { bar.classList.toggle('past', !list[0].isIntersecting); }, { rootMargin: '-58px 0px 0px 0px' }).observe(big);
 }
 // The top phone is 25 pictures of one turn, drawn onto a canvas: the page's position picks the picture, so the phone turns to face you as you scroll.
-// The close-ups beside it appear once the phone has turned two thirds of the way to face you (picture 17 of 25) and that picture is actually on the canvas, never by scroll distance alone, so a slow connection never shows them beside a phone still turned away.
+// The close-ups beside it dissolve in with the turn, following the picture actually on the canvas, never scroll distance alone: they start as the phone starts to turn and are whole once it is two thirds of the way round (picture 17 of 25).
 // Until the first picture is drawn, the still picture stands in its place, so the top is never blank.
 // Pictures load six at a time in an order that fills the turn from both ends inward: the first, the last, then evenly spaced ones, then the rest; the phone shows the nearest picture that has arrived.
 // Someone who asks for less motion, at the start or while the page is open, gets the face-on still and the first look, and nothing moves; turning it off again brings the movement back, with no reload.
@@ -224,6 +224,9 @@ if ('IntersectionObserver' in window) {
     if (d === N) return;
     if (i !== shown) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(frames[i], 0, 0, canvas.width, canvas.height); shown = i; }
     stage.classList.add('drawn');
+    // The close-ups dissolve in as the phone turns: from the first move, whole by the time it is two thirds round.
+    // Eased in, so a small nudge of the page barely shows them.
+    stage.style.setProperty('--k', Math.pow(Math.min(1, shown / FACING), 1.4).toFixed(3));
     stage.classList.toggle('faced', shown >= FACING);
   };
   // The turn follows the page at no more than 40 pictures a second, so a quick flick still passes through the
