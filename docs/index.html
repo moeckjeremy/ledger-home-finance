@@ -153,7 +153,7 @@ footer a { color: var(--ink2); }
 </section>
 <section class="feature stack">
 <div class="words reveal"><p class="eyebrow">Widgets</p><h2>What's left, at a glance.</h2><p>Add Ledger's widget to your iPhone Home Screen to see an estimate of what's left before payday.</p></div>
-<div class="shot widgets reveal" style="--d:.12s"><div class="bare"><img class="m" src="site/widget-medium.webp" width="1017" height="474" loading="lazy" alt="Ledger's medium widget: what is left before payday, what is in checking now, and the bills still due."><img class="s" src="site/widget-small.webp" width="474" height="472" loading="lazy" alt="Ledger's small widget: what is left before payday."></div><img class="device home" src="site/device-home.webp" width="908" height="1400" loading="lazy" alt="Ledger's widgets on a phone's Home Screen."></div>
+<div class="shot widgets reveal" style="--d:.12s"><div class="bare"><img class="m" src="site/widget-medium.webp" width="1015" height="472" loading="lazy" alt="Ledger's medium widget: what is left before payday, what is in checking now, and the bills still due."><img class="s" src="site/widget-small.webp" width="472" height="470" loading="lazy" alt="Ledger's small widget: what is left before payday."></div><img class="device home" src="site/device-home.webp" width="908" height="1400" loading="lazy" alt="Ledger's widgets on a phone's Home Screen."></div>
 </section>
 <section class="feature stack row3"><div class="words reveal"><p class="eyebrow">Your look</p><h2>Make it yours.</h2><p>Pick a look, or dress Ledger in your team's colors.</p></div><div class="row play"><div class="swap pad"><img src="site/row-ipad-a.webp" width="1100" height="860" loading="lazy" alt="Ledger on a tablet in a deep blue look."><img src="site/row-ipad-b.webp" width="1100" height="860" loading="lazy" alt="" aria-hidden="true"></div><div class="swap mac3"><img src="site/row-mac-a.webp" width="1400" height="934" loading="lazy" alt="Ledger on a laptop in a copper look."><img src="site/row-mac-b.webp" width="1400" height="934" loading="lazy" alt="" aria-hidden="true"></div><div class="swap ph"><img src="site/row-phone-a.webp" width="420" height="831" loading="lazy" alt="Ledger on a phone in a blue-green look."><img src="site/row-phone-b.webp" width="420" height="831" loading="lazy" alt="" aria-hidden="true"></div></div><p class="soon under">In development for iPhone, iPad and Mac</p></section>
 
@@ -196,18 +196,18 @@ if ('IntersectionObserver' in window) {
 // The top phone is 25 pictures of one turn, drawn onto a canvas: the page's position picks the picture, so the phone turns to face you as you scroll.
 // The close-ups beside it appear only once a face-on picture is actually on the canvas, never by scroll distance alone, so a slow connection never shows them beside a turned phone.
 // Until the first picture is drawn, the still picture stands in its place, so the top is never blank.
-// Pictures load four at a time in an order that fills the turn from both ends inward: the first, the last, then evenly spaced ones, then the rest; the phone shows the nearest picture that has arrived.
+// Pictures load six at a time in an order that fills the turn from both ends inward: the first, the last, then evenly spaced ones, then the rest; the phone shows the nearest picture that has arrived.
 // Someone who asks for less motion, at the start or while the page is open, gets the face-on still and the first look, and nothing moves; turning it off again brings the movement back, with no reload.
 (function () {
   var canvas = document.querySelector('canvas.device'); if (!canvas) return;
   var stage = canvas.parentNode, still = stage.querySelector('.still'), ctx = canvas.getContext('2d');
-  var N = 25, FACE = 'site/turn/turn-25.webp', frames = [], shown = -1, want = 0, started = false, calm = false;
+  var N = 25, FACE = 'site/turn/turn-25.webp', frames = [], shown = -1, want = 0, cur = 0, spin = false, last = 0, started = false, calm = false;
   var name = function (i) { return 'site/turn/turn-' + (i < 9 ? '0' : '') + (i + 1) + '.webp'; };
   var order = [0, N - 1];
   for (var step = 12; step >= 1; step = step >> 1) for (var j = 0; j < N; j += step) if (order.indexOf(j) < 0) order.push(j);
   var queue = [], busy = 0;
   var pump = function () {
-    while (busy < 4 && queue.length) (function (i) {
+    while (busy < 6 && queue.length) (function (i) {
       busy++; var im = new Image(); frames[i] = im;
       im.onload = function () { im.ok = true; busy--; draw(); pump(); };
       im.onerror = function () { busy--; pump(); };
@@ -216,20 +216,34 @@ if ('IntersectionObserver' in window) {
   };
   var draw = function () {
     if (calm) return;
-    // Draw the wanted picture, or the nearest one that has arrived.
-    var i = want, d = 0;
-    while (d < N) { if (frames[want - d] && frames[want - d].ok) { i = want - d; break; } if (frames[want + d] && frames[want + d].ok) { i = want + d; break; } d++; }
+    // Draw the picture the turn has reached, or the nearest one that has arrived.
+    var at = Math.round(cur), i = at, d = 0;
+    while (d < N) { if (frames[at - d] && frames[at - d].ok) { i = at - d; break; } if (frames[at + d] && frames[at + d].ok) { i = at + d; break; } d++; }
     if (d === N) return;
     if (i !== shown) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(frames[i], 0, 0, canvas.width, canvas.height); shown = i; }
     stage.classList.add('drawn');
     stage.classList.toggle('faced', shown >= N - 2);
   };
-  var drift = document.querySelectorAll('.shot.tall'), due = false;
+  // The turn follows the page at no more than 40 pictures a second, so a quick flick still passes through the
+  // pictures in between and never jumps from one end to the other.
+  var tick = function (t) {
+    if (calm) { spin = false; return; }
+    var gap = want - cur, most = (typeof t === 'number' && last) ? Math.min(50, t - last) * 0.04 : (typeof t === 'number' ? 0.7 : N);
+    last = typeof t === 'number' ? t : 0;
+    cur = Math.abs(gap) <= most ? want : cur + (gap > 0 ? most : -most);
+    draw();
+    if (cur !== want) requestAnimationFrame(tick); else { spin = false; last = 0; }
+  };
+  var drift = document.querySelectorAll('.shot.tall'), due = false, placed = false;
   var setLook = function (el, look) { var c = el.querySelector('.cycle'); if (c) { c.setAttribute('data-look', look); el.parentNode.setAttribute('data-look', look); } };
   var move = function () {
     due = false; if (calm) return;
     var h = window.innerHeight || 1, p = Math.max(0, Math.min(1, window.scrollY / (h * 0.45)));
-    want = Math.round(p * (N - 1)); draw();
+    want = Math.round(p * (N - 1));
+    // A page opened part-way down starts where it is; after that the turn runs to the wanted picture.
+    if (!placed) { placed = true; cur = want; draw(); }
+    else if (cur === want) draw();
+    else if (!spin) { spin = true; requestAnimationFrame(tick); }
     for (var i = 0; i < drift.length; i++) {
       var r = drift[i].getBoundingClientRect();
       var q = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - h / 2) / h));
