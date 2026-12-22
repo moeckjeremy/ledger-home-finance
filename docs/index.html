@@ -86,6 +86,16 @@ h2 { font-weight: 600; font-size: clamp(28px, 4vw, 44px); line-height: 1.1; lett
 .answer .app { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; color: var(--ink2); font: 600 13px/1 -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; } .answer .app svg { width: 26px; height: 26px; }
 .answer .lbl, .answer .note { margin: 0; color: #9aa3b5; font-size: 15px; } .answer .fig { margin: 4px 0 2px; color: var(--ink); font: 600 40px/1.1 "Iowan Old Style", ui-serif, Georgia, serif; font-variant-numeric: lining-nums; }
 .askshow .fine { margin: 12px 0 0; font-size: 13px; color: #77839f; }
+/* The question and its answer play once as they come into view: the two bars of Ledger's own mark move like a level meter, the question arrives a word at a time, then the answer rises and its figure counts up. The bars are Ledger's own, drawn on the page and never on a device. Without the script, or for less motion, everything is simply there. */
+.askline { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 14px; } .askshow .askline .said { margin: 0; line-height: 28px; min-width: 0; }
+.hear { flex: none; display: flex; align-items: flex-end; gap: 6px; height: 28px; } .hear i { display: block; width: 6px; border-radius: 3px; background: #4a93ea; transform-origin: 50% 100%; } .hear i:nth-child(1) { height: 19px; } .hear i:nth-child(2) { height: 28px; }
+@media (max-width: 760px) { .askline { flex-direction: column; gap: 10px; } }
+.askshow.wait .hear { opacity: 0; translate: 0 8px; } .askshow.wait .said .w { opacity: 0; translate: 0 6px; } .askshow.wait .answer { opacity: 0; translate: 0 16px; } .askshow.wait .answer .note { opacity: 0; }
+.askshow.wait .said .w { display: inline-block; } .said .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.askshow.go .hear { opacity: 1; translate: none; transition: opacity .4s ease-out, translate .4s ease-out; } .askshow.go .hear i { animation: meter .45s ease-in-out calc(.1s + var(--n) * .11s) 4 alternate; }
+.askshow.go .said .w { opacity: 1; translate: none; transition: opacity .25s ease-out, translate .25s ease-out; transition-delay: calc(.4s + var(--w) * .11s); }
+.askshow.go .answer { opacity: 1; translate: none; transition: opacity .5s ease-out 2.3s, translate .5s ease-out 2.3s; } .askshow.go .answer .note { opacity: 1; transition: opacity .2s ease-out 3.2s; }
+@keyframes meter { to { transform: scaleY(.35); } }
 .shoprow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 48px; align-items: start; } .shopwords p:not(.eyebrow) { font-size: 19px; max-width: 30rem; } .shopshow { margin: 0; width: 100%; max-width: 360px; }
 .shopshow img { display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
 .shopshow figcaption { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #77839f; }
@@ -141,6 +151,7 @@ footer a { color: var(--ink2); }
   .glow.a, .glow.b { animation: none; }
   .draw .ink { animation: none; stroke-dashoffset: 0; } .draw .bar { animation: none; transform: none; }
   .js .reveal { opacity: 1; transform: none; transition: none; }
+  .askshow .hear, .askshow .hear i, .askshow .said .w, .askshow .answer, .askshow .answer .note { opacity: 1; translate: none; transition: none; animation: none; }
 }
 </style></head><body>
 <div class="top"><div class="wrap"><svg class="mark" viewBox="120 480 1030 360" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path class="ink" d="M277.183 500.04V736.644"/><path class="ink" d="M277.183 736.644H763.994"/><path class="ink" d="M868.638 736.644H1054.232"/><path class="ink" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path class="ink" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path class="ink" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path class="ink" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path class="ink" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a></div></div>
@@ -170,7 +181,7 @@ footer a { color: var(--ink2); }
 <section class="feature stack">
 <div class="words reveal"><p class="eyebrow">Widgets</p><h2>What's left, at a glance.</h2><p>Add Ledger's widget to your iPhone Home Screen to see an estimate of what's left before payday.</p></div>
 <div class="shot widgets reveal" style="--d:.12s"><div class="bare"><img class="m" src="site/widget-medium.webp" width="1015" height="472" loading="lazy" alt="Ledger's medium widget: what is left before payday, what is in checking now, and the bills still due."><img class="s" src="site/widget-small.webp" width="472" height="470" loading="lazy" alt="Ledger's small widget: what is left before payday."></div><img class="device home" src="site/device-home.webp" width="908" height="1400" loading="lazy" alt="Ledger's widgets on a phone's Home Screen."></div>
-<div class="asks reveal" style="--d:.12s"><div class="askwords"><p class="eyebrow">Siri</p><h3>Just ask.</h3><p>On iPhone and iPad, ask Siri what's left before payday or what's in checking. Ledger answers with the same figures as your widget.</p></div><div class="askshow"><p class="said">&ldquo;Hey Siri, what's left before payday in Ledger?&rdquo;</p><div class="answer"><p class="app"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="9" fill="#0d0f14"/><rect x="8" y="19" width="4" height="13" rx="2" fill="#4a93ea"/><rect x="14" y="13" width="4" height="19" rx="2" fill="#4a93ea"/><path d="M22 9v23h11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Ledger</p><p class="lbl">Left before payday</p><p class="fig">$4,583.41</p><p class="note">Payday Dec 23</p></div><p class="fine">Siri answers once your iPhone or iPad is unlocked and Ledger's widget is switched on.</p></div></div>
+<div class="asks reveal" style="--d:.12s"><div class="askwords"><p class="eyebrow">Siri</p><h3>Just ask.</h3><p>On iPhone and iPad, ask Siri what's left before payday or what's in checking. Ledger answers with the same figures as your widget.</p></div><div class="askshow"><div class="askline"><div class="hear" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i></div><p class="said">&ldquo;Hey Siri, what's left before payday in Ledger?&rdquo;</p></div><div class="answer"><p class="app"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="9" fill="#0d0f14"/><rect x="8" y="19" width="4" height="13" rx="2" fill="#4a93ea"/><rect x="14" y="13" width="4" height="19" rx="2" fill="#4a93ea"/><path d="M22 9v23h11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Ledger</p><p class="lbl">Left before payday</p><p class="fig">$4,583.41</p><p class="note">Payday Dec 23</p></div><p class="fine">Siri answers once your iPhone or iPad is unlocked and Ledger's widget is switched on.</p></div></div>
 </section>
 <section class="feature stack row3"><div class="words reveal"><p class="eyebrow">Your look</p><h2>Make it yours.</h2><p>Pick a look, or dress Ledger in your team's colors.</p></div><div class="row play"><div class="swap pad"><img src="site/row-ipad-a.webp" width="1100" height="860" loading="lazy" alt="Ledger on a tablet in a deep blue look."><img src="site/row-ipad-b.webp" width="1100" height="860" loading="lazy" alt="" aria-hidden="true"></div><div class="swap mac3"><img src="site/row-mac-a.webp" width="1400" height="934" loading="lazy" alt="Ledger on a laptop in a copper look."><img src="site/row-mac-b.webp" width="1400" height="934" loading="lazy" alt="" aria-hidden="true"></div><div class="swap ph"><img src="site/row-phone-a.webp" width="420" height="831" loading="lazy" alt="Ledger on a phone in a blue-green look."><img src="site/row-phone-b.webp" width="420" height="831" loading="lazy" alt="" aria-hidden="true"></div></div><p class="soon under">In development for iPhone, iPad and Mac</p></section>
 
@@ -370,6 +381,37 @@ if ('IntersectionObserver' in window) {
   }, { threshold: 0.35 });
   near.observe(row); here.observe(mac);
   if (mq) { var calm = function () { if (mq.matches) end(); }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
+})();
+// The Siri part plays once when half of it is in view: the bars move, the question arrives a word at a time (its quote marks with the first and last), the
+// answer rises and its figure counts up to the one written in the page. The words and the figure are in the page
+// already, so without this script, or for less motion, they are simply there.
+(function () {
+  var box = document.querySelector('.askshow'); if (!box || !window.IntersectionObserver) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null; if (mq && mq.matches) return;
+  var said = box.querySelector('.said'), fig = box.querySelector('.fig'); if (!said || !fig) return;
+  var whole = said.textContent, sum = fig.textContent, END = parseFloat(sum.replace(/[^0-9.]/g, '')), done = false, began = false;
+  var words = whole.replace(/^\u201c|\u201d$/g, '').split(' ');
+  // A screen reader gets the sentence whole, as text; the copy that moves is hidden from it.
+  var heard = document.createElement('span'), drawn = document.createElement('span');
+  heard.className = 'sr'; heard.textContent = whole; drawn.setAttribute('aria-hidden', 'true');
+  words.forEach(function (w, i) { var b = document.createElement('span'); b.className = 'w'; b.style.setProperty('--w', i); b.textContent = (i ? '' : '\u201c') + w + (i < words.length - 1 ? '' : '\u201d'); drawn.appendChild(b); if (i < words.length - 1) drawn.appendChild(document.createTextNode(' ')); });
+  said.textContent = ''; said.appendChild(heard); said.appendChild(drawn);
+  box.classList.add('wait');
+  var show = function (v) { fig.textContent = '$' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+  var finish = function () { done = true; fig.textContent = sum; };
+  var io = new IntersectionObserver(function (list) {
+    if (!list[0].isIntersecting || began) return;
+    began = true; io.disconnect(); box.classList.add('go'); show(0);
+    var t0 = 0, step = function (t) {
+      if (done) return; if (!t0) t0 = t;
+      var k = Math.max(0, Math.min(1, (t - t0 - 2400) / 800)); k = 1 - Math.pow(1 - k, 3);
+      if (t - t0 >= 3200) return finish();
+      show(END * k); requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, { threshold: 0.5 });
+  io.observe(box);
+  if (mq) { var calm = function () { if (mq.matches) { io.disconnect(); began = true; finish(); } }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
 })();
 </script>
 </body></html>
