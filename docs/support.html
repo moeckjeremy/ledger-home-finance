@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ledger: support</title>
+<link rel="icon" href="favicon.ico" sizes="180x180">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0b1120">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ledger: Budget Forecaster">
 <meta property="og:title" content="Ledger: support">
@@ -33,9 +36,9 @@ p, li { color: var(--ink2); overflow-wrap: anywhere; } p { margin: 0 0 14px; } b
 .foot { border-top: 1px solid var(--line); margin-top: 72px; padding: 26px 0 max(40px, env(safe-area-inset-bottom)); } .foot nav { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 15px; } .foot a { color: var(--ink2); }
 .mail { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 999px; background: #2b6fc4; color: #fff; font-weight: 600; text-decoration: none; } .mail:hover { background: #245fa9; } .reach { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 16px; }
 details { border-top: 1px solid var(--line); } details:first-of-type { border-top: 0; } details:last-of-type { border-bottom: 0; } summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 12px 0; font-weight: 600; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
-summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px; border: solid var(--bar); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); transition: transform .2s ease; } details[open] > summary::after { transform: translateY(2px) rotate(225deg); } details > p { margin: 0; padding: 0 28px 18px 0; } details[open] > p { animation: open .2s ease-out; } @keyframes open { from { opacity: 0; } } .faq { padding-top: 6px; padding-bottom: 6px; }
+summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px; border: solid var(--bar); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); transition: transform .2s ease; } details[open] > summary::after { transform: translateY(2px) rotate(225deg); } details > p { margin: 0; padding: 0 28px 18px 0; } details > ol { margin: 0; padding: 0 28px 18px 22px; } details > ol li { padding: 0 0 8px 4px; } details > ol li:last-child { padding-bottom: 0; } details[open] > p, details[open] > ol { animation: open .2s ease-out; } @keyframes open { from { opacity: 0; } } .faq { padding-top: 6px; padding-bottom: 6px; }
 @media (max-width: 480px) { .top .wrap { gap: 14px; } .head { padding-top: 38px; } .panel { padding: 20px 18px; } h2 { margin-top: 44px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rise .bar, details[open] > p { animation: none; } summary::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rise .bar, details[open] > p, details[open] > ol { animation: none; } summary::after { transition: none; } }
 @media print { :root { color-scheme: light; --bg: #fff; --panel: #fff; --line: #ccc; --ink: #000; --ink2: #222; } .top, .jump { display: none; } .head { background: none; } a { color: #000; } }
 @media (max-width: 387px) { .top .wrap { gap: 10px; } .top .get { padding: 8px 12px; } } @media (max-width: 371px) { .top .wrap { gap: 14px; } .top a[href="privacy.html"] { display: none; } }
 </style></head><body>
@@ -45,8 +48,7 @@ summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right:
 </div></header>
 <main class="wrap">
 <section class="panel"><h2>Email us</h2><p class="reach"><a class="mail" href="mailto:support@ledgerbudgetforecaster.com">Write an email</a><a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a></p>
-<p>Write in plain words what you were doing and what you saw. Leave out your figures and account numbers; we never need them.</p>
-<p>We aim to reply within a week. That is a goal for a first reply, not a promise of a fix.</p></section>
+<p>Issues with the app, or suggestions to make it better? We want to hear your feedback and requests. Our goal is to reply within a week.</p></section>
 
 <h2>Start inside the app</h2>
 <ul class="rows">
@@ -57,9 +59,12 @@ summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right:
 
 <h2>Common questions</h2>
 <div class="panel faq">
-<details><summary>Where is my data?</summary><p>Where you chose to keep it: on your device, in your own iCloud if you switched that on, or on your own server. Never on ours. A copy kept in iCloud is locked on your device before it leaves, and Apple's computers hold it; we cannot reach it. See <a href="privacy.html">Privacy</a>.</p></details>
-<details><summary>I got a new phone.</summary><p>If iCloud backup or "Your other devices" is on, choose "I already have a Ledger" on the new phone's first screen, then "From your iCloud". If you saved a backup file, choose "I already have a Ledger", then "More ways" and "From a backup file".</p></details>
-<details><summary>My bank stopped updating.</summary><p>Bank connections run through SimpleFIN, a separate service. Sign in to that bank again in SimpleFIN; Ledger says so on the dashboard when it is needed.</p></details>
+<details><summary>Where is my data?</summary><p>Where you choose to keep it: on your device, in your own iCloud if you switch that on, or on your own server. Never on ours. A copy kept in iCloud is locked on your device before it leaves, and Apple's computers hold it; we cannot reach it. See <a href="privacy.html">Privacy</a>.</p></details>
+<details><summary>I got a new phone.</summary><p>iCloud makes this process easy! If iCloud backup or "Your other devices" was on, sign in to the new phone with the same Apple Account, turn on iCloud Keychain and open Ledger. Then:</p>
+<ol><li>Choose "I already have a Ledger".</li><li>Under "From your iCloud", tap "Look in My iCloud…".</li><li>When Ledger finds yours, tap "Move It to This iPhone". If you'll keep using Ledger on another device too and you see "Use It on This iPhone Too", tap that instead.</li></ol>
+<p>Ledger says the key isn't there yet? In the Settings app, tap your name, iCloud, then Passwords, and turn on "Sync this iPhone". Do the same on the old phone if you still have it. Give it a few minutes and try again.</p>
+<p>Saved a backup file instead? Choose "I already have a Ledger", then "More ways". Under "From a backup file", tap "Choose the Backup File…". If it's locked, you'll need the password you chose for it.</p></details>
+<details><summary>My bank stopped updating.</summary><p>Depending on your bank, some connections may need a refresh. Ledger will let you know when a connection has dropped, and shows you how to refresh it. You do that at SimpleFIN, the separate service that connects your bank.</p></details>
 <details><summary>A device says "One change needs a look".</summary><p>That device had changes it hadn't sent to your other devices yet. Open the list, check whether each one is still needed, and enter it again if so.</p></details>
 <details><summary>I forgot the password to my home-server Ledger.</summary><p>Whoever runs the server can run the reset command in the project's README. It sets a new password and signs out every device; your figures are not touched. A passkey is a good spare way in for next time.</p></details>
 <details><summary>What does it cost?</summary><p>The version you run on your own server is free and open source: see <a href="https://github.com/moeckjeremy/ledger-home-finance">the project on GitHub</a>. Two optional services are paid to those companies directly, if you choose them: a bank connection (SimpleFIN) and your own AI key.</p></details>
@@ -69,8 +74,8 @@ summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right:
 <h2>Other ways to reach us</h2>
 <ul class="rows">
 <li><b>On GitHub:</b> open an issue at <a href="https://github.com/moeckjeremy/ledger-home-finance/issues">github.com/moeckjeremy/ledger-home-finance/issues</a>. It needs a free GitHub account, and what you write there is public, so leave your figures out and crop screenshots.</li>
-<li><b>On TestFlight:</b> take a screenshot in the app and send it with TestFlight's feedback button.</li>
+<li><b>On TestFlight:</b> take a screenshot in the app, without your own figures showing, and send it with TestFlight's feedback button.</li>
 <li><b>A security problem:</b> please don't post it publicly. Email it to <a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a> with "Security" in the subject, or see <a href="https://github.com/moeckjeremy/ledger-home-finance/blob/main/SECURITY.md">SECURITY.md</a> for GitHub's private form.</li>
 </ul>
-<footer class="foot"><nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav></footer>
+<footer class="foot"><nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="support.html">Support</a></nav></footer>
 </main></body></html>
