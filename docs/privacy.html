@@ -2,27 +2,42 @@
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ledger: privacy</title>
 <style>
-:root { --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --ink2: #55555c; --line: #d9d9de; --accent: #1f6fd0; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0c0e13; --card: #171a21; --ink: #f2f2f4; --ink2: #a9abb3; --line: #2a2e38; --accent: #6aa9f0; color-scheme: dark; } }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 40rem; margin: 0 auto; padding: 40px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); }
-h1 { font: 600 32px/1.2 "New York", Georgia, serif; margin: 0 0 6px; }
-h2 { font-size: 20px; margin: 34px 0 8px; }
-p, li { color: var(--ink2); overflow-wrap: anywhere; } li b { color: var(--ink); } p.lead { color: var(--ink); font-size: 19px; }
-ul { padding-left: 22px; } li { margin: 7px 0; }
-a { color: var(--accent); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 22px; }
-small { color: var(--ink2); }
-nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
-.home { display: inline-block; margin-bottom: 18px; font-size: 15px; text-decoration: none; }
-</style></head><body><main>
-<a class="home" href="./">‹ Ledger home</a>
-<h1>Privacy</h1>
-<small>For the Ledger apps on iPhone, iPad and Mac. Last updated December 22, 2026.</small>
-<p class="lead">Ledger is yours alone. It is either kept on your own device, or it is a window onto a Ledger on a server you choose: your own, or one run by someone you trust. The app's makers run no servers for your Ledger, there is no account with us, and Ledger never sends us your figures. The app shows no advertising and tracks nothing.</p>
+:root { color-scheme: dark; --bg: #0b1120; --panel: #121c33; --line: #24304d; --ink: #f2f2f5; --ink2: #c9d1dc; --bar: #4a93ea; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 48rem; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+a { color: #8fbcf5; } a:focus-visible, summary:focus-visible { outline: 2px solid var(--bar); outline-offset: 3px; border-radius: 6px; }
+h1, h2 { font-family: "Avenir Next", Avenir, -apple-system, "Segoe UI", sans-serif; font-weight: 600; text-wrap: balance; }
+h1 { font-size: clamp(38px, 7vw, 56px); line-height: 1.05; letter-spacing: -.02em; margin: 0; }
+h2 { font-size: clamp(22px, 3vw, 27px); line-height: 1.2; letter-spacing: -.01em; margin: 52px 0 14px; scroll-margin-top: 78px; }
+p, li { color: var(--ink2); overflow-wrap: anywhere; } p { margin: 0 0 14px; } b { color: var(--ink); font-weight: 600; }
+.top { position: sticky; top: 0; z-index: 5; background: rgba(11, 17, 32, .72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(36, 48, 77, .7); padding-top: env(safe-area-inset-top); }
+.top .wrap { max-width: 70rem; display: flex; align-items: center; gap: 20px; height: 58px; } .top a { color: var(--ink2); text-decoration: none; font-size: 15px; } .top a:hover, .top a[aria-current] { color: var(--ink); }
+.top .home { margin-right: auto; padding: 8px 0; line-height: 0; } .mark { width: 92px; height: auto; } .mark .bar, .rise .bar { fill: var(--bar); } .mark .ink { fill: none; stroke: var(--ink); stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; }
+.head { background: radial-gradient(110% 120% at 50% 0%, #17274d 0%, var(--bg) 72%); padding: 56px 0 12px; } .title { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 18px; }
+.rise { width: 23px; height: 54px; flex: none; margin-bottom: 9px; } .rise .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: grow .5s ease-out backwards; } .rise .bar + .bar { animation-delay: .12s; } @keyframes grow { from { transform: scaleY(0); } }
+.lead { color: var(--ink); font-size: 19px; } .small { font-size: 15px; } .head .small { margin-bottom: 10px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px; } .panel h2 { margin: 0 0 10px; font-size: 20px; } .panel p:last-child { margin-bottom: 0; }
+.rows { list-style: none; margin: 0; padding: 0; } .rows li { padding: 15px 0; border-top: 1px solid var(--line); } .rows li:first-child { border-top: 0; } .panel .rows li:first-child { padding-top: 0; } .panel .rows li:last-child { padding-bottom: 0; }
+.foot { border-top: 1px solid var(--line); margin-top: 72px; padding: 26px 0 max(40px, env(safe-area-inset-bottom)); } .foot nav { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 15px; } .foot a { color: var(--ink2); }
+.facts { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .facts li { display: flex; align-items: center; gap: 12px; padding: 4px 0; color: var(--ink); font-weight: 600; } .facts svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--bar); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } @media (max-width: 560px) { .facts { grid-template-columns: 1fr; gap: 10px; } }
+.first { margin-top: 26px; } .jump { margin-top: 34px; } .jump b { display: block; margin-bottom: 4px; } .jump a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 28px; } @media (max-width: 560px) { .jump a { display: flex; margin: 0; padding: 8px 0; line-height: 1.4; } }
+@media (max-width: 480px) { .top .wrap { gap: 16px; } .head { padding-top: 38px; } .panel { padding: 20px 18px; } h2 { margin-top: 44px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rise .bar, details[open] > p { animation: none; } summary::after { transition: none; } }
+@media print { :root { color-scheme: light; --bg: #fff; --panel: #fff; --line: #ccc; --ink: #000; --ink2: #222; } .top, .jump { display: none; } .head { background: none; } a { color: #000; } }
+</style></head><body>
+<div class="top"><div class="wrap"><a class="home" href="./" aria-label="Ledger home"><svg class="mark" viewBox="120 480 1030 360" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path class="ink" d="M277.183 500.04V736.644"/><path class="ink" d="M277.183 736.644H763.994"/><path class="ink" d="M868.638 736.644H1054.232"/><path class="ink" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path class="ink" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path class="ink" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path class="ink" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path class="ink" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg></a><a href="support.html">Support</a><a href="privacy.html" aria-current="page">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a></div></div>
+<header class="head"><div class="wrap"><div class="title"><svg class="rise" viewBox="146 548 88 203" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/></svg><h1>Privacy</h1></div>
+<p class="small">For the Ledger apps on iPhone, iPad and Mac. Last updated December 22, 2026.</p>
+<ul class="facts"><li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>No account with us</li><li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>No ads in the app</li><li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>No tracking in the app</li><li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>Ledger never sends us your figures</li></ul>
+</div></header>
+<main class="wrap">
+<p class="lead first">Ledger is yours alone. It is either kept on your own device, or it is a window onto a Ledger on a server you choose: your own, or one run by someone you trust. The app's makers run no servers for your Ledger, there is no account with us, and Ledger never sends us your figures. The app shows no advertising and tracks nothing.</p>
+<div class="jump"><b>On this page</b><a href="#device">What the app keeps on your device</a><a href="#leaves">What leaves your device, and where it goes</a><a href="#demo">The demo on our website</a><a href="#collect">What we collect</a><a href="#buying">Buying Ledger</a><a href="#children">Children</a><a href="#questions">Questions</a></div>
 
-<h2>What the app keeps on your device</h2>
-<ul>
+<h2 id="device">What the app keeps on your device</h2>
+<ul class="rows">
 <li><b>A Ledger kept on the device:</b> all of it, in the app's own storage.</li>
 <li><b>A Ledger on a server:</b> that Ledger's address.</li>
 <li><b>Your choices in the app:</b> the lock, notifications, the widget.</li>
@@ -35,8 +50,8 @@ nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
 <li><b>A look around with made-up figures:</b> a made-up household, removed when you start your own.</li>
 </ul>
 
-<h2>What leaves your device, and where it goes</h2>
-<ul>
+<h2 id="leaves">What leaves your device, and where it goes</h2>
+<ul class="rows">
 <li><b>To us: Ledger sends us nothing.</b></li>
 <li><b>Your server,</b> yours or the one you chose, if you use one: what the app shows and sends goes to the address you gave. Whoever runs that server could open its files, and services turned on there may receive information as described below.</li>
 <li><b>Your device's own backup.</b> A Ledger kept on an iPhone or iPad is part of that device's own backup, like your other apps' data, if you use iCloud Backup or back up to a computer. That is between you and Apple, not something Ledger sends, and it is separate from Ledger's own iCloud backup. With Apple's Advanced Data Protection on, iCloud Backup is end-to-end encrypted. To leave Ledger out, <a href="https://support.apple.com/en-us/108922">open the Settings app, tap your name, iCloud, Storage (or Manage Account Storage), Backups, then this device</a>, and turn Ledger off. Apple then removes Ledger's part of that backup. On a Mac, Time Machine includes it if you use Time Machine.</li>
@@ -50,22 +65,22 @@ nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
 <li><b>Notifications</b> are made on the device. Nothing is sent through any server of ours.</li>
 </ul>
 
-<h2>The demo on our website</h2>
+<h2 id="demo">The demo on our website</h2>
 <p>The demo is separate from the app. It runs on a server we rent from Fly.io, a hosting company, and holds a made-up household. Everyone shares it, so other visitors can see what you type until the demo starts over, usually about an hour after the first change. Please don't enter anything real.</p>
 <p>Like any website, the demo sees your internet address. It uses the address to count visits and to limit heavy use. It keeps the address in its memory, at most until it restarts, and not in its files or database. We keep only daily totals, such as the number of visits. Fly.io handles the connection under its own terms.</p>
 
-<h2>What we collect</h2>
+<h2 id="collect">What we collect</h2>
 <p>Nothing through the Ledger app. No analytics, no crash reporting of our own, no identifiers.</p>
 <p>If you install a test version through Apple's TestFlight, Apple shares crash reports and any feedback you choose to send with the developer. If you were invited by email, Apple also shows the developer the name and email you were invited with. If you joined by a public link, you appear as Anonymous. That is Apple's service and is covered by Apple's own terms; a screenshot you send as feedback shows whatever is on your screen.</p>
 
-<h2>Buying Ledger</h2>
+<h2 id="buying">Buying Ledger</h2>
 <p>When Ledger is sold in the App Store, Apple handles the purchase. We receive no payment details and keep no record of who has bought it.</p>
 
-<h2>Children</h2>
+<h2 id="children">Children</h2>
 <p>The app is not directed at children.</p>
 
-<h2>Questions</h2>
+<h2 id="questions">Questions</h2>
 <p>Write to <a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a>, or see the <a href="support.html">support page</a>.</p>
 <p>If you write to us, we see your email address and what you wrote. We use them only to answer you, never add you to a list, and never share them. Like any email, it travels through email providers on its way to us, so leave your figures and account numbers out.</p>
-<nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav>
+<footer class="foot"><nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav></footer>
 </main></body></html>

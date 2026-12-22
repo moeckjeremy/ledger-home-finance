@@ -2,51 +2,64 @@
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ledger: support</title>
 <style>
-:root { --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --ink2: #55555c; --line: #d9d9de; --accent: #1f6fd0; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0c0e13; --card: #171a21; --ink: #f2f2f4; --ink2: #a9abb3; --line: #2a2e38; --accent: #6aa9f0; color-scheme: dark; } }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 40rem; margin: 0 auto; padding: 40px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); }
-h1 { font: 600 32px/1.2 "New York", Georgia, serif; margin: 0 0 6px; }
-h2 { font-size: 20px; margin: 34px 0 8px; }
-p, li { color: var(--ink2); overflow-wrap: anywhere; } li b { color: var(--ink); } p.lead { color: var(--ink); font-size: 19px; }
-ul { padding-left: 22px; } li { margin: 7px 0; }
-a { color: var(--accent); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 22px; }
-small { color: var(--ink2); }
-nav { margin-top: 36px; font-size: 15px; } nav a { margin-right: 16px; }
-.home { display: inline-block; margin-bottom: 18px; font-size: 15px; text-decoration: none; }
-</style></head><body><main>
-<a class="home" href="./">‹ Ledger home</a>
-<h1>Support</h1>
+:root { color-scheme: dark; --bg: #0b1120; --panel: #121c33; --line: #24304d; --ink: #f2f2f5; --ink2: #c9d1dc; --bar: #4a93ea; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 48rem; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+a { color: #8fbcf5; } a:focus-visible, summary:focus-visible { outline: 2px solid var(--bar); outline-offset: 3px; border-radius: 6px; }
+h1, h2 { font-family: "Avenir Next", Avenir, -apple-system, "Segoe UI", sans-serif; font-weight: 600; text-wrap: balance; }
+h1 { font-size: clamp(38px, 7vw, 56px); line-height: 1.05; letter-spacing: -.02em; margin: 0; }
+h2 { font-size: clamp(22px, 3vw, 27px); line-height: 1.2; letter-spacing: -.01em; margin: 52px 0 14px; scroll-margin-top: 78px; }
+p, li { color: var(--ink2); overflow-wrap: anywhere; } p { margin: 0 0 14px; } b { color: var(--ink); font-weight: 600; }
+.top { position: sticky; top: 0; z-index: 5; background: rgba(11, 17, 32, .72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(36, 48, 77, .7); padding-top: env(safe-area-inset-top); }
+.top .wrap { max-width: 70rem; display: flex; align-items: center; gap: 20px; height: 58px; } .top a { color: var(--ink2); text-decoration: none; font-size: 15px; } .top a:hover, .top a[aria-current] { color: var(--ink); }
+.top .home { margin-right: auto; padding: 8px 0; line-height: 0; } .mark { width: 92px; height: auto; } .mark .bar, .rise .bar { fill: var(--bar); } .mark .ink { fill: none; stroke: var(--ink); stroke-width: 28.154; stroke-linecap: round; stroke-linejoin: round; }
+.head { background: radial-gradient(110% 120% at 50% 0%, #17274d 0%, var(--bg) 72%); padding: 56px 0 12px; } .title { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 18px; }
+.rise { width: 23px; height: 54px; flex: none; margin-bottom: 9px; } .rise .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: grow .5s ease-out backwards; } .rise .bar + .bar { animation-delay: .12s; } @keyframes grow { from { transform: scaleY(0); } }
+.lead { color: var(--ink); font-size: 19px; } .small { font-size: 15px; } .head .small { margin-bottom: 10px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px; } .panel h2 { margin: 0 0 10px; font-size: 20px; } .panel p:last-child { margin-bottom: 0; }
+.rows { list-style: none; margin: 0; padding: 0; } .rows li { padding: 15px 0; border-top: 1px solid var(--line); } .rows li:first-child { border-top: 0; } .panel .rows li:first-child { padding-top: 0; } .panel .rows li:last-child { padding-bottom: 0; }
+.foot { border-top: 1px solid var(--line); margin-top: 72px; padding: 26px 0 max(40px, env(safe-area-inset-bottom)); } .foot nav { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 15px; } .foot a { color: var(--ink2); }
+.mail { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 999px; background: #2b6fc4; color: #fff; font-weight: 600; text-decoration: none; } .mail:hover { background: #245fa9; } .reach { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 16px; }
+details { border-top: 1px solid var(--line); } details:first-of-type { border-top: 0; } details:last-of-type { border-bottom: 0; } summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 12px 0; font-weight: 600; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px; border: solid var(--bar); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); transition: transform .2s ease; } details[open] > summary::after { transform: translateY(2px) rotate(225deg); } details > p { margin: 0; padding: 0 28px 18px 0; } details[open] > p { animation: open .2s ease-out; } @keyframes open { from { opacity: 0; } } .faq { padding-top: 6px; padding-bottom: 6px; }
+@media (max-width: 480px) { .top .wrap { gap: 16px; } .head { padding-top: 38px; } .panel { padding: 20px 18px; } h2 { margin-top: 44px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rise .bar, details[open] > p { animation: none; } summary::after { transition: none; } }
+@media print { :root { color-scheme: light; --bg: #fff; --panel: #fff; --line: #ccc; --ink: #000; --ink2: #222; } .top, .jump { display: none; } .head { background: none; } a { color: #000; } }
+</style></head><body>
+<div class="top"><div class="wrap"><a class="home" href="./" aria-label="Ledger home"><svg class="mark" viewBox="120 480 1030 360" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path class="ink" d="M277.183 500.04V736.644"/><path class="ink" d="M277.183 736.644H763.994"/><path class="ink" d="M868.638 736.644H1054.232"/><path class="ink" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path class="ink" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path class="ink" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path class="ink" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path class="ink" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg></a><a href="support.html" aria-current="page">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a></div></div>
+<header class="head"><div class="wrap"><div class="title"><svg class="rise" viewBox="146 548 88 203" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/></svg><h1>Support</h1></div>
 <p class="lead">Ledger: Budget Forecaster is a household budget you keep yourself: on your iPhone, iPad or Mac, in your own iCloud, or on a server of your own. There is no Ledger account, so there is no Ledger account to recover. Everything below is about your own copy.</p>
+</div></header>
+<main class="wrap">
+<section class="panel"><h2>Email us</h2><p class="reach"><a class="mail" href="mailto:support@ledgerbudgetforecaster.com">Write an email</a><a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a></p>
+<p>Write in plain words what you were doing and what you saw. Leave out your figures and account numbers; we never need them.</p>
+<p>We aim to reply within a week. That is a goal for a first reply, not a promise of a fix.</p></section>
 
-<div class="card">
-<h2 style="margin-top:0">Start inside the app</h2>
-<ul>
+<h2>Start inside the app</h2>
+<ul class="rows">
 <li><b>About</b> is the guide. Search it, or open "Show me how" for short walk-throughs.</li>
 <li><b>Settings</b> has a search box: type what you want to change.</li>
 <li><b>Ask your CFO</b> answers how-to questions, if you have switched AI on.</li>
 </ul>
+
+<h2>Common questions</h2>
+<div class="panel faq">
+<details><summary>Where is my data?</summary><p>Where you chose to keep it: on your device, in your own iCloud if you switched that on, or on your own server. Never on ours. A copy kept in iCloud is locked on your device before it leaves, and Apple's computers hold it; we cannot reach it. See <a href="privacy.html">Privacy</a>.</p></details>
+<details><summary>I got a new phone.</summary><p>If iCloud backup or "Your other devices" is on, choose "I already have a Ledger" on the new phone's first screen, then "From your iCloud". If you saved a backup file, choose "I already have a Ledger", then "More ways" and "From a backup file".</p></details>
+<details><summary>My bank stopped updating.</summary><p>Bank connections run through SimpleFIN, a separate service. Sign in to that bank again in SimpleFIN; Ledger says so on the dashboard when it is needed.</p></details>
+<details><summary>A device says "One change needs a look".</summary><p>That device had changes it hadn't sent to your other devices yet. Open the list, check whether each one is still needed, and enter it again if so.</p></details>
+<details><summary>I forgot the password to my home-server Ledger.</summary><p>Whoever runs the server can run the reset command in the project's README. It sets a new password and signs out every device; your figures are not touched. A passkey is a good spare way in for next time.</p></details>
+<details><summary>What does it cost?</summary><p>The version you run on your own server is free and open source: see <a href="https://github.com/moeckjeremy/ledger-home-finance">the project on GitHub</a>. Two optional services are paid to those companies directly, if you choose them: a bank connection (SimpleFIN) and your own AI key.</p></details>
+<details><summary>Does Ledger move money or give advice?</summary><p>No. It records and forecasts. It can't pay, transfer or trade, and it doesn't tell you what to claim on taxes or what to invest in.</p></details>
 </div>
 
-<h2>Get help or report a problem</h2>
-<ul>
-<li><b>By email:</b> <a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a>. Write in plain words what you were doing and what you saw. Leave out your figures and account numbers; we never need them.</li>
+<h2>Other ways to reach us</h2>
+<ul class="rows">
 <li><b>On GitHub:</b> open an issue at <a href="https://github.com/moeckjeremy/ledger-home-finance/issues">github.com/moeckjeremy/ledger-home-finance/issues</a>. It needs a free GitHub account, and what you write there is public, so leave your figures out and crop screenshots.</li>
 <li><b>On TestFlight:</b> take a screenshot in the app and send it with TestFlight's feedback button.</li>
 <li><b>A security problem:</b> please don't post it publicly. Email it to <a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a> with "Security" in the subject, or see <a href="https://github.com/moeckjeremy/ledger-home-finance/blob/main/SECURITY.md">SECURITY.md</a> for GitHub's private form.</li>
 </ul>
-<p>We aim to reply within a week. That is a goal for a first reply, not a promise of a fix.</p>
-
-<h2>Common questions</h2>
-<ul>
-<li><b>Where is my data?</b> Where you chose to keep it: on your device, in your own iCloud if you switched that on, or on your own server. Never on ours. A copy kept in iCloud is locked on your device before it leaves, and Apple's computers hold it; we cannot reach it. See <a href="privacy.html">Privacy</a>.</li>
-<li><b>I got a new phone.</b> If iCloud backup or "Your other devices" is on, choose "I already have a Ledger" on the new phone's first screen, then "From your iCloud". If you saved a backup file, choose "I already have a Ledger", then "More ways" and "From a backup file".</li>
-<li><b>My bank stopped updating.</b> Bank connections run through SimpleFIN, a separate service. Sign in to that bank again in SimpleFIN; Ledger says so on the dashboard when it is needed.</li>
-<li><b>A device says "One change needs a look".</b> That device had changes it hadn't sent to your other devices yet. Open the list, check whether each one is still needed, and enter it again if so.</li>
-<li><b>I forgot the password to my home-server Ledger.</b> Whoever runs the server can run the reset command in the project's README. It sets a new password and signs out every device; your figures are not touched. A passkey is a good spare way in for next time.</li>
-<li><b>What does it cost?</b> The version you run on your own server is free and open source: see <a href="https://github.com/moeckjeremy/ledger-home-finance">the project on GitHub</a>. Two optional services are paid to those companies directly, if you choose them: a bank connection (SimpleFIN) and your own AI key.</li>
-<li><b>Does Ledger move money or give advice?</b> No. It records and forecasts. It can't pay, transfer or trade, and it doesn't tell you what to claim on taxes or what to invest in.</li>
-</ul>
-<nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav>
+<footer class="foot"><nav><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="support.html">Support</a><a href="https://github.com/moeckjeremy/ledger-home-finance">The project on GitHub</a></nav></footer>
 </main></body></html>
