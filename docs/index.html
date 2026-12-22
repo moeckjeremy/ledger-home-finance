@@ -5,7 +5,7 @@
 <style>
 :root { color-scheme: dark; --bg: #0b1120; --bg2: #101a30; --panel: #121c33; --line: #24304d; --ink: #f2f2f5; --ink2: #aab6cf; --bar: #4a93ea; --ok: #3fbf7f; --paper: #f5f4f0; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 .wrap { max-width: 70rem; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
 a { color: #8fbcf5; }
@@ -25,6 +25,7 @@ p { margin: 0; color: var(--ink2); }
 .glow.a { background: #1f4fa8; left: -22vmax; top: -30vmax; animation: drift 18s ease-in-out infinite alternate; }
 .glow.b { background: #123a6b; right: -26vmax; top: 4vmax; animation: drift 22s ease-in-out infinite alternate-reverse; }
 @keyframes drift { to { transform: translate3d(6vmax, 5vmax, 0) scale(1.12); } }
+.hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 260px; background: linear-gradient(rgba(11, 17, 32, 0), var(--bg)); pointer-events: none; } .hero .stage .device { position: relative; z-index: 1; }
 .hero .wrap { position: relative; padding-top: 52px; padding-bottom: 8px; }
 .hero .mark { width: clamp(150px, 30vw, 300px); height: auto; display: block; margin: 0 auto 22px; }
 h1 { font-weight: 600; font-size: clamp(38px, 7.2vw, 76px); line-height: 1.04; letter-spacing: -.02em; }
@@ -120,6 +121,11 @@ footer .credit { flex-basis: 100%; margin: 0; font-size: 12px; color: #77839f; }
 /* The forecast line runs on down the page from card to card, each stretch drawn as it comes into view. */
 .thread { position: relative; height: clamp(48px, 7vw, 84px); } .thread::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: linear-gradient(rgba(74, 147, 234, .15), var(--bar)); transform-origin: 50% 0; }
 .thread::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--bar); box-shadow: 0 0 0 5px rgba(74, 147, 234, .2); z-index: 1; }
+/* With the script, the short lines give way to one drawn like the app's forecast: from the phone's own graph, down behind each card, to the mark at the end. */
+.run-on { position: absolute; z-index: 1; pointer-events: none; will-change: transform; } .run-on path { fill: none; stroke: var(--bar); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .run-on circle { fill: var(--bar); stroke: rgba(74, 147, 234, .25); stroke-width: 8; }
+.lined .thread { height: clamp(124px, 14vw, 196px); } .lined .thread::before, .lined .thread::after { display: none; } .lined .aiband { padding-left: clamp(48px, 10vw, 110px); padding-right: clamp(48px, 10vw, 110px); } @media (max-width: 760px) { .lined .more .words h2, .lined .more .words p, .lined .more .fine { max-width: calc(100% - 92px); margin-left: auto; margin-right: auto; text-wrap: balance; } }
+.lined .story, .lined .tiles, .lined .aiband, .lined .close { position: relative; z-index: 2; } .lined .stage .piece { z-index: 2; }
+.bars { display: none; } .lined .bars { display: block; width: min(320px, max(25vw, min(200px, 48vw))); height: auto; margin: 0 auto clamp(32px, 5.9vw, 48px); overflow: visible; } .lined .bars .bar { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); transition: transform .5s ease-out calc(var(--i) * .12s); } .lined .bars .ink { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .4s ease-out calc(var(--i) * .13s), opacity 0s linear calc(var(--i) * .13s); opacity: 0; } .lined .bars.up .bar { transform: none; } .lined .bars.up .ink { stroke-dashoffset: 0; opacity: 1; }
 .js .thread::before { transform: scaleY(0); transition: transform .7s ease-out; } .js .thread::after { opacity: 0; transition: opacity .3s ease .6s; } .js .thread.in::before { transform: none; } .js .thread.in::after { opacity: 1; }
 /* Smaller things, each a crop of the real screen and one line. Two across on a phone. */
 .tiles { list-style: none; margin: 34px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 8px; min-width: 0; }
@@ -150,7 +156,7 @@ footer a { color: var(--ink2); }
   .top .mark { transition: none; } .cycle .device + .device, .looks img + img { transition: none; }
   .glow.a, .glow.b { animation: none; }
   .draw .ink { animation: none; stroke-dashoffset: 0; } .draw .bar { animation: none; transform: none; }
-  .js .reveal { opacity: 1; transform: none; transition: none; } .js .thread::before { transform: none; transition: none; } .js .thread::after { opacity: 1; transition: none; }
+  .js .reveal { opacity: 1; transform: none; transition: none; } .js .thread::before { transform: none; transition: none; } .js .thread::after { opacity: 1; transition: none; } .lined .bars .bar, .lined .bars .ink { transition: none; }
 }
 </style></head><body>
 <div class="top"><div class="wrap"><svg class="mark" viewBox="120 480 1030 360" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path class="ink" d="M277.183 500.04V736.644"/><path class="ink" d="M277.183 736.644H763.994"/><path class="ink" d="M868.638 736.644H1054.232"/><path class="ink" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path class="ink" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path class="ink" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path class="ink" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path class="ink" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a></div></div>
@@ -197,7 +203,7 @@ footer a { color: var(--ink2); }
 <ul class="tiles reveal" aria-label="More of what Ledger does"><li class="tile"><img src="site/tile-paycheck.webp" width="742" height="548" loading="lazy" alt="By paycheck in Ledger: two bills due, and what is left after them."><p>Plan by <b>paycheck</b>, not only by month.</p></li><li class="tile"><img src="site/tile-calendar.webp" width="742" height="548" loading="lazy" alt="Ledger's bill calendar for December, with $229 of bills due on the 22nd and a payday on the 30th."><p>See your bills on a <b>calendar</b>.</p></li><li class="tile"><img src="site/tile-goals.webp" width="742" height="548" loading="lazy" alt="A savings goal in Ledger for new tires, $520 of $800 saved."><p>Save toward <b>goals</b>, one bar at a time.</p></li><li class="tile"><img src="site/tile-debt.webp" width="742" height="548" loading="lazy" alt="Debt in Ledger: an estimated debt-free month, and how much sooner that is than paying minimums."><p>Estimate when you could be <b>debt-free</b>.</p></li><li class="tile"><img src="site/tile-credits.webp" width="742" height="548" loading="lazy" alt="A card's credits in Ledger: what is left of each and when it ends."><p>Use your <b>card credits</b> before they end.</p></li><li class="tile"><img src="site/tile-networth.webp" width="742" height="548" loading="lazy" alt="Net worth in Ledger, and how it changed over the past 12 months."><p>Watch your <b>net worth</b> over time.</p></li></ul><p class="fine">Sample household. The figures are examples.</p></section>
 
 <div class="thread play" aria-hidden="true"></div>
-<section class="close reveal"><h2>Know what's left before payday.</h2><p class="store">Coming soon to the App Store</p></section>
+<section class="close reveal"><svg class="bars mark" viewBox="120 480 1030 360" aria-hidden="true"><rect style="--i:0" class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect style="--i:1" class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path style="--i:2" class="ink" pathLength="1" d="M277.183 500.04V736.644"/><path style="--i:3" class="ink" pathLength="1" d="M277.183 736.644H763.994"/><path style="--i:4" class="ink" pathLength="1" d="M868.638 736.644H1054.232"/><path style="--i:5" class="ink" pathLength="1" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path style="--i:6" class="ink" pathLength="1" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path style="--i:7" class="ink" pathLength="1" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path style="--i:8" class="ink" pathLength="1" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path style="--i:9" class="ink" pathLength="1" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg><h2>Know what's left before payday.</h2><p class="store">Coming soon to the App Store</p></section>
 
 <section class="apart"><div class="own reveal"><h2>Run it yourself</h2><p>Run Ledger on your own computer or home server with Docker, or as a Home Assistant app.</p><div class="ways"><div class="way"><p class="inha">Free, on your own server</p><div class="runs ha"><a class="run" href="https://github.com/moeckjeremy/ledger-home-finance#docker-a-nas-a-home-server-or-your-own-computer"><svg class="ghmark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669 .606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>Steps on GitHub</a></div></div><div class="way"><p class="inha">Free, in Home Assistant</p><div class="runs ha"><a class="habadge" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmoeckjeremy%2Fledger-home-finance"><img src="site/marks/home-assistant-add-repository.svg" width="266" height="40" alt="Open Home Assistant to add the Ledger repository"></a></div><p class="hanote">Review the repository in Home Assistant, then confirm to add it.</p></div></div></div></section>
 
@@ -403,12 +409,122 @@ if ('IntersectionObserver' in window) {
   var ready = function () { near.disconnect(); if (off || !take.hidden) return; take.hidden = false; take.preload = 'auto'; take.load(); };
   var play = function () { var p = take.play(); if (p && p.catch) p.catch(still); };
   var near = new IntersectionObserver(function (list) { if (!off && list[0].isIntersecting) ready(); }, { rootMargin: '700px 0px' });
-  var here = new IntersectionObserver(function (list) { if (off || began || !list[0].isIntersecting) return; began = true; here.disconnect(); ready(); play(); }, { threshold: 0.6 });
+  var here = new IntersectionObserver(function (list) { 
+    // Most of the phone in view, or most of a short screen filled by it. A browser's first report counts any sliver as in view, so the share is checked here.
+    var at = list[list.length - 1], room = at.rootBounds ? at.rootBounds.height : window.innerHeight;
+    if (off || began || !at.isIntersecting || (at.intersectionRatio < 0.6 && at.intersectionRect.height < room * 0.6)) return;
+    began = true; here.disconnect(); ready(); play();
+  }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6] });
   take.muted = true; take.addEventListener('error', still);
   take.addEventListener('ended', function () { if (!off) again.hidden = false; });
   again.addEventListener('click', function () { take.currentTime = 0; play(); });
   near.observe(fig); here.observe(fig.querySelector('.glass'));
   if (mq) { var calm = function () { if (mq.matches) still(); }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
+})();
+// The forecast line. It leaves the end of the graph on the top phone, drops at the rent, and runs on down the page like the app's
+// own chart does over a month: bills pull it down, a payday lifts it, swinging from one side of the page to the other as it passes behind each card, until it meets the mark at the end.
+// Each stretch is a small drawing of its own, so a scroll redraws only the one that is moving.
+// The page's position draws it, and draws it back. For less motion the whole line is there from the start; without the script
+// the short straight lines between the cards stand in its place.
+(function () {
+  var main = document.querySelector('main'), stage = document.querySelector('.stage'), bars = document.querySelector('.bars');
+  if (!main || !stage || !bars || !window.requestAnimationFrame || !document.createElementNS) return;
+  var NS = bars.namespaceURI, root = document.documentElement, runs = [], due = false, before = 0, wide = 0;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var add = function (into, name, at) { var el = document.createElementNS(NS, name); for (var k in at) el.setAttribute(k, at[k]); into.appendChild(el); return el; };
+  // Where a part sits on the page, without the few pixels it may still be rising through.
+  var place = function (el) { var x = 0, y = 0, e = el; while (e) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return { l: x, t: y, r: x + el.offsetWidth, b: y + el.offsetHeight, w: el.offsetWidth }; };
+  // One stretch: its corners, and the page positions at which it starts and is whole.
+  var stretch = function (pts, from, to, clear) {
+    var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; }), x0 = Math.floor(Math.min.apply(0, xs)) - 12, y0 = Math.floor(Math.min.apply(0, ys)) - 12, w = Math.ceil(Math.max.apply(0, xs)) + 12 - x0, t = Math.ceil(Math.max.apply(0, ys)) + 40 - y0;
+    var g = document.createElementNS(NS, 'svg'), d = 'M' + pts[0].join(), shades = [];
+    g.setAttribute('class', 'run-on'); g.setAttribute('aria-hidden', 'true'); g.setAttribute('width', w); g.setAttribute('height', t); g.setAttribute('viewBox', [x0, y0, w, t].join(' ')); g.style.left = x0 + 'px'; g.style.top = y0 + 'px';
+    var shade = add(add(g, 'defs', {}), 'linearGradient', { id: 'run-shade-' + runs.length, x1: 0, y1: 0, x2: 0, y2: 1 });
+    add(shade, 'stop', { offset: 0, 'stop-color': '#4a93ea', 'stop-opacity': .16 }); add(shade, 'stop', { offset: 1, 'stop-color': '#4a93ea', 'stop-opacity': 0 });
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      if (b[1] === a[1] && b[0] !== a[0]) shades.push({ a: Math.max(a[0], clear || 0), b: b[0], el: add(g, 'rect', { x: Math.max(a[0], clear || 0), y: a[1], width: 0, height: 72, fill: 'url(#run-shade-' + runs.length + ')' }) });
+      if (!c) { d += 'L' + b.join(); break; }
+      var n = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.hypot(c[0] - b[0], c[1] - b[1]), k = Math.min(5, n / 2, m / 2);
+      d += 'L' + (b[0] - (b[0] - a[0]) / n * k) + ',' + (b[1] - (b[1] - a[1]) / n * k) + 'Q' + b.join() + ' ' + (b[0] + (c[0] - b[0]) / m * k) + ',' + (b[1] + (c[1] - b[1]) / m * k);
+    }
+    document.body.appendChild(g); var path = add(g, 'path', { d: d }), run = { el: g, path: path, long: path.getTotalLength(), shades: shades, from: from, to: Math.max(to, from + 1), start: y0, end: y0 + t, at: -1, dot: add(g, 'circle', { r: 6 }) };
+    path.setAttribute('stroke-dasharray', run.long + ' ' + (run.long + 20)); runs.push(run); return run;
+  };
+  var paint = function (run, p) {
+    if (run.at === p) return; run.at = p;
+    var n = run.long * p, head = run.path.getPointAtLength(n);
+    run.path.setAttribute('stroke-dashoffset', run.long - n); run.path.style.visibility = p > 0 ? 'visible' : 'hidden';
+    run.dot.setAttribute('cx', head.x); run.dot.setAttribute('cy', head.y); run.dot.style.visibility = p > 0 && p < 1 ? 'visible' : 'hidden';
+    for (var i = 0; i < run.shades.length; i++) { var s = run.shades[i], to = p === 1 ? s.b : s.b > s.a ? Math.max(s.a, Math.min(s.b, head.x)) : Math.min(s.a, Math.max(s.b, head.x)); if (s.to !== to) { s.to = to; s.el.setAttribute('x', Math.min(s.a, to)); s.el.setAttribute('width', Math.abs(to - s.a)); } }
+    if (run.last) bars.classList.toggle('up', p === 1);
+  };
+  // The line glides to where the page has come to, so a mouse wheel's jumps don't show as jerks. A stretch out of sight is simply set.
+  var follow = function (now) {
+    due = false; var still = mq && mq.matches, top = window.scrollY, h = window.innerHeight, dt = Math.min(50, before && now > before ? now - before : 16), moving = false;
+    for (var i = 0; i < runs.length; i++) {
+      var r = runs[i], to = Math.max(0, Math.min(1, (top - r.from) / (r.to - r.from))), p = to, off = to - r.at;
+      if (!still && now && r.at >= 0 && r.end > top && r.start < top + h && Math.abs(off) * r.long > 2) { p = r.at + off * (1 - Math.exp(-dt / 32)); moving = true; }
+      paint(r, still ? 1 : p);
+    }
+    before = moving ? now : 0; if (moving) ask();
+  };
+  var ask = function () { if (!due) { due = true; requestAnimationFrame(follow); } };
+  var build = function () {
+    root.classList.add('lined');
+    runs.forEach(function (run) { document.body.removeChild(run.el); }); runs = [];
+    var W = root.clientWidth, h = window.innerHeight || 1, small = W <= 760;
+    var cards = main.querySelectorAll('.story'), st = place(stage), phone = Math.min(470, W * 1.08), left = st.l + st.w / 2 - phone / 2, high = phone * 1400 / 908, edge = left + phone * .786;
+    // From the graph's last point (73% across the picture of the phone, 48% down it), out past the phone's edge, and down.
+    var c0 = place(cards[0]), y = st.t + high * .479, rent = place(document.querySelector('.piece.p2')), points = [[left + phone * .73, y]], steps;
+    if (rent.w) {
+      var room = rent.l + 90 - edge, under = c0.t - rent.b, x2 = c0.r - 90 - rent.l - 90, x1 = rent.l + 90;
+      steps = [[edge + room * .25, y - 26], [edge + room * .5, y + 22], [edge + room * .75, y - 8], [x1, rent.b + under * .34], [x1 + x2 * .26, rent.b + under * .58], [x1 + x2 * .5, rent.b + under * .4], [x1 + x2 * .74, rent.b + under * .7], [c0.r - 90, c0.t + 30]];
+    } else {
+      var far = Math.min(W - 14, edge + 90), way = far - edge, deep = c0.t - y;
+      steps = [[edge + way * .34, y + deep * .16], [edge + way * .67, y + deep * .07], [far, c0.t - 58], [c0.r - 44, c0.t + 30]];
+    }
+    // Each change is a straight drop or rise from the height the line has come to.
+    steps.forEach(function (to) { points.push([to[0], points[points.length - 1][1]], to); });
+    var begin = h * .3; stretch(points, begin, Math.max(c0.t - h * .5, begin + h * .5), edge);
+    // A restless month: how far across each change falls, and the height it goes to, both as shares of the gap. Fewer changes on a phone.
+    var months = small ? [[.16, .2, .3, .5, .52, .3, .74, .74], [.2, .34, .36, .16, .56, .62, .8, .48], [.14, .46, .34, .28, .6, .7, .78, .56], [.24, .22, .42, .6, .58, .4, .82, .78]]
+      : [[.07, .3, .13, .22, .21, .56, .3, .47, .36, .7, .47, .16, .56, .34, .62, .28, .71, .62, .8, .54, .9, .84],
+        [.09, .16, .17, .42, .24, .34, .33, .66, .4, .58, .5, .8, .58, .24, .69, .46, .76, .38, .86, .72],
+        [.06, .4, .15, .3, .22, .62, .34, .12, .43, .32, .49, .26, .6, .54, .68, .46, .75, .78, .88, .66],
+        [.1, .24, .16, .5, .27, .42, .35, .74, .46, .2, .54, .4, .63, .32, .7, .6, .79, .52, .91, .8]];
+    // The last one settles toward the mark, so the mark's own rise is the biggest.
+    months.push(small ? [.34, .4, .67, .28] : [.15, .32, .29, .22, .43, .48, .57, .36, .71, .6, .85, .78]);
+    var month = function (x0, x1, top, high, start, which) {
+      var m = months[which], out = [[x0, top + high * start]], level = start;
+      for (var i = 0; i < m.length; i += 2) { var x = x0 + (x1 - x0) * m[i]; out.push([x, top + high * level]); level = m[i + 1]; out.push([x, top + high * level]); }
+      out.push([x1, top + high * level]); return out;
+    };
+    // Between two parts: out of the first at the left, through a month, into the next at the right.
+    var gap = function (from, to, outX, inX, which, top) {
+      var a = top || from; return stretch([[outX, from - 30]].concat(month(outX, inX, a, to - a, .12, which), [[inX, to + 30]]), from - h * .86, to - h * .5);
+    };
+    var side = small ? 40 : 90;
+    for (var i = 1; i < cards.length; i++) {
+      var a = place(cards[i - 1]), b = place(cards[i]), t = place(cards[i].previousElementSibling), lone = t.t - a.b > 60;
+      var out = lone ? (small ? 20 : 48) : side;
+      if (i % 2) gap(a.b, b.t, a.r - out, b.l + side, i % 4, lone ? t.t + 36 : 0); else gap(a.b, b.t, a.l + out, b.r - side, i % 4, lone ? t.t + 36 : 0);
+    }
+    // Past the heading at the left edge to the small tiles, then from the tiles to the mark: the line meets the foot of its first bar.
+    var end = place(cards[cards.length - 1]), tiles = place(main.querySelector('.tiles')), more = place(document.getElementById('more')), over = tiles.t - end.b, high1 = more.t - end.b, xl = tiles.l + (small ? 14 : 48);
+    stretch([[end.r - side, end.b - 30]].concat(month(end.r - side, xl, end.b, high1, .12, 1), [[xl, tiles.t + 30]]), end.b - h * .86, tiles.t - h * .5);
+    var close = place(bars.parentNode), bw = bars.getBoundingClientRect().width, foot = close.t + 34 + bw * 270.7 / 1030 - 1.5, bx = close.l + close.w / 2 - bw / 2 + bw * 41 / 1030, ty = place(main.querySelector('.tiles').parentNode).b, xt = tiles.l + (small ? 14 : W < 1100 ? 40 : side), xb = bx - (small ? 18 : W < 1100 ? 30 : 60);
+    var last = stretch([[xt, tiles.b - 30]].concat(month(xt, xb, ty, foot - ty, .12, 4), [[xb, foot], [bx, foot]]), tiles.b - h * .86, foot - h * .66); last.last = true; last.shades[last.shades.length - 1].el.setAttribute('height', 24);
+    follow();
+  };
+  // If a part it is measured from isn't there, the short straight lines come back.
+  var start = function () { try { build(); } catch (e) { runs.forEach(function (run) { document.body.removeChild(run.el); }); runs = []; root.classList.remove('lined'); } };
+  start();
+  window.addEventListener('scroll', ask, { passive: true });
+  var again = 0, later = function () { clearTimeout(again); again = setTimeout(start, 120); };
+  window.addEventListener('resize', later); window.addEventListener('load', later);
+  if (window.ResizeObserver) { new ResizeObserver(function () { var n = main.offsetHeight + main.offsetTop; if (Math.abs(n - wide) > 1) { wide = n; later(); } }).observe(main); }
+  if (mq) { if (mq.addEventListener) mq.addEventListener('change', ask); else if (mq.addListener) mq.addListener(ask); }
 })();
 </script>
 </body></html>
