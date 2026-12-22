@@ -67,42 +67,24 @@ h2 { font-weight: 600; font-size: clamp(28px, 4vw, 44px); line-height: 1.1; lett
 .payday.ready .over { display: block; }
 .payday.ready.out .pan { transform: none; transition: transform 1.1s cubic-bezier(.3, .1, .2, 1); }
 .payday.ready.out .over { opacity: 0; transition: opacity .45s ease .75s; }
-.widgets { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 6vw, 90px); background: var(--panel); border: 1px solid var(--line); border-radius: 32px; padding: clamp(28px, 5vw, 56px) 20px; }
 .pair { text-align: center; } .duo { display: flex; align-items: flex-end; justify-content: center; gap: clamp(8px, 3vw, 40px); margin-top: 22px; } .duo .mac { width: min(620px, 62%); } .duo .device:not(.mac) { width: min(250px, 30%); margin-left: -5%; translate: 0 7%; }
 @media (max-width: 760px) { .duo .device:not(.mac) { display: none; } .duo .mac { width: 100%; } }
 /* The line under the buttons is true only while the looks change with the scroll, so the script switches it on. */
 .hint { display: none; margin: 12px 0 0; font-size: 14px; color: var(--muted, #8f9bb8); } .cycling .hint { display: block; }
 .looks { position: relative; width: min(340px, 100%); margin-top: 26px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); } .looks img { display: block; width: 100%; height: auto; } .looks img + img { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .7s ease; }
 [data-look="1"] .looks img:nth-child(2), [data-look="2"] .looks img:nth-child(2), [data-look="2"] .looks img:nth-child(3) { opacity: 1; }
-.js .widgets .s { opacity: 0; translate: 0 22px; transition: opacity .6s ease .45s, translate .6s ease .45s; } .js .widgets.in .s { opacity: 1; translate: none; }
 /* The closing pair plays once as it comes into view: the laptop rises, then the phone rises beside it. */
 .js .duo .mac { opacity: 0; transform: translateY(30px); transition: opacity .8s ease, transform .8s ease; } .js .duo.in .mac { opacity: 1; transform: none; }
 .js .duo .device:not(.mac) { opacity: 0; translate: 0 calc(7% + 28px); transition: opacity .6s ease .7s, translate .7s ease .7s; } .js .duo.in .device:not(.mac) { opacity: 1; translate: 0 7%; }
-/* Siri: the spoken question and Ledger's answer as page text and a card on the page, beside the widgets. Nothing is drawn on the phone's screen. */
-.asks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 48px; align-items: start; margin-top: 48px; }
-.asks h3, .shopwords h3 { font: 600 clamp(24px, 3vw, 34px)/1.15 "Avenir Next", Avenir, -apple-system, "Segoe UI", sans-serif; margin: 0 0 10px; color: var(--ink); } .askwords p:not(.eyebrow) { font-size: 19px; max-width: 30rem; }
-.askshow { max-width: 400px; } .askshow .said { margin: 0 0 14px; font-size: 19px; color: var(--ink); }
-.answer { padding: 18px 20px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
-.answer .app { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; color: var(--ink2); font: 600 13px/1 -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; } .answer .app svg { width: 26px; height: 26px; }
-.answer .lbl, .answer .note { margin: 0; color: #9aa3b5; font-size: 15px; } .answer .fig { margin: 4px 0 2px; color: var(--ink); font: 600 40px/1.1 "Iowan Old Style", ui-serif, Georgia, serif; font-variant-numeric: lining-nums; }
-.askshow .fine { margin: 12px 0 0; font-size: 13px; color: #77839f; }
-/* The question and its answer play once as they come into view: the two bars of Ledger's own mark move like a level meter, the question arrives a word at a time, then the answer rises and its figure counts up. The bars are Ledger's own, drawn on the page and never on a device. Without the script, or for less motion, everything is simply there. */
-.askline { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 14px; } .askshow .askline .said { margin: 0; line-height: 28px; min-width: 0; }
-.hear { flex: none; display: flex; align-items: flex-end; gap: 6px; height: 28px; } .hear i { display: block; width: 6px; border-radius: 3px; background: #4a93ea; transform-origin: 50% 100%; } .hear i:nth-child(1) { height: 19px; } .hear i:nth-child(2) { height: 28px; }
-@media (max-width: 760px) { .askline { flex-direction: column; gap: 10px; } }
-.askshow.wait .hear { opacity: 0; translate: 0 8px; } .askshow.wait .said .w { opacity: 0; translate: 0 6px; } .askshow.wait .answer { opacity: 0; translate: 0 16px; } .askshow.wait .answer .note { opacity: 0; }
-.askshow.wait .said .w { display: inline-block; } .said .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.askshow.go .hear { opacity: 1; translate: none; transition: opacity .4s ease-out, translate .4s ease-out; } .askshow.go .hear i { animation: meter .45s ease-in-out calc(.1s + var(--n) * .11s) 4 alternate; }
-.askshow.go .said .w { opacity: 1; translate: none; transition: opacity .25s ease-out, translate .25s ease-out; transition-delay: calc(.4s + var(--w) * .11s); }
-.askshow.go .answer { opacity: 1; translate: none; transition: opacity .5s ease-out 2.3s, translate .5s ease-out 2.3s; } .askshow.go .answer .note { opacity: 1; transition: opacity .2s ease-out 3.2s; }
-@keyframes meter { to { transform: scaleY(.35); } }
-.shoprow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 48px; align-items: start; } .shopwords p:not(.eyebrow) { font-size: 19px; max-width: 30rem; } .shopshow { margin: 0; width: 100%; max-width: 360px; }
+/* Siri beside the widget: a recording of the real thing with a sample Ledger, laid over the phone picture's own screen. The picture already holds the recording's last moment, the answer above the widget, so without the script, or for less motion, that is what is there. */
+.askwords h3 { font: 600 clamp(24px, 3vw, 34px)/1.15 "Avenir Next", Avenir, -apple-system, "Segoe UI", sans-serif; margin: 0 0 10px; color: var(--ink); } .askwords { margin-top: 26px; } .askwords p:not(.eyebrow) { font-size: 17px; margin: 0 0 12px; } .askwords p.said:not(.eyebrow) { font-size: 19px; color: var(--ink); } .askwords p.fine:not(.eyebrow) { font-size: 13px; color: #8b97b1; margin: 0; }
+.askphone { margin: 0; width: min(400px, 100%); justify-self: center; text-align: center; } .glass { position: relative; width: 142%; margin: -13% -21% -9%; } .glass .device { display: block; width: 100%; height: auto; }
+.take { position: absolute; left: 22.96%; top: 12.1%; width: 54.08%; height: 75.65%; object-fit: fill; border-radius: 15.1% / 7%; } .take[hidden] { display: none; } .askphone .again[hidden] { display: block; visibility: hidden; }
+.askphone .again { display: block; margin: 0 auto; position: relative; min-height: 44px; padding: 0 14px; border: 0; background: none; color: #8fbdf5; font: 600 14px/1 -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+.shopshow { margin: 0; width: 100%; max-width: 360px; }
 .shopshow img { display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
 .shopshow figcaption { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #77839f; }
-@media (max-width: 760px) { .asks { grid-template-columns: minmax(0, 1fr); margin-top: 36px; } .shoprow { grid-template-columns: minmax(0, 1fr); } }
 footer .credit { flex-basis: 100%; margin: 0; font-size: 12px; color: #77839f; }
-.widgets .bare { display: grid; grid-template-columns: min(420px, 100%); justify-items: start; gap: 18px; flex: 0 1 420px; min-width: 0; } .widgets .home { width: min(400px, 44%); flex: none; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); }
-@media (max-width: 760px) { .widgets { flex-direction: column; gap: 26px; } .widgets .bare { flex: none; width: 100%; grid-template-columns: minmax(0, 1fr); justify-items: center; } .widgets .bare .s { display: none; } .widgets .home { width: min(340px, 92%); } }
 /* Make it yours: a phone, a tablet and a laptop on one line, each showing two looks in turn. They change only while the page's movement is on and the row is in view; otherwise each keeps its first look. */
 /* Before the app is on the store this is our own lettering, not a link and not the store's badge. */
 /* Apple's badges, unaltered, black on the dark page, with a quarter of their height clear around each (so twice that between two). */
@@ -122,14 +104,32 @@ footer .credit { flex-basis: 100%; margin: 0; font-size: 12px; color: #77839f; }
 .row3 .row { gap: 0; } .swap.mac3 { width: 52.8%; z-index: 0; } .swap.pad { width: 46.7%; margin: 0 -9% -2.8% 0; z-index: 1; } .swap.ph { width: 12.6%; margin: 0 0 -.75% -4%; z-index: 2; }
 @keyframes look2 { 0%, 46%, 100% { opacity: 0; } 4%, 50% { opacity: 1; } 54% { opacity: 0; } }
 .cycling .row.in .swap img + img { animation: look2 15s linear infinite; } .cycling .row.in .pad img + img { animation-delay: 2.5s; } .cycling .row.in .mac3 img + img { animation-delay: 5s; }
-.widgets .bare img { display: block; height: auto; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); } .widgets .m { width: min(420px, 100%); } .widgets .s { width: min(196px, 46%); }
+.words .m { display: block; width: min(420px, 100%); height: auto; margin-top: 24px; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); }
 /* On a narrow screen the look buttons go under the phone, so both are in view while the look changes. */
 @media (max-width: 760px) { .feature[data-look], .feature:has(.looks) { row-gap: 0; } .feature:has(.looks) .words { display: contents; } .feature:has(.looks) .shot { margin-top: 24px; } .looks { order: 3; justify-self: center; } .hint { order: 4; text-align: center; }
   section { padding-top: 60px; } .feature { grid-template-columns: minmax(0, 1fr); gap: 24px; } .feature:nth-of-type(even) .words { order: 0; } }
 
-.points { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 18px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px; min-width: 0; }
-.card h2 { font-size: 21px; margin-bottom: 8px; }
+/* One card for each part of the story, words on one side and one picture on the other, the sides trading places on the way down. Each card has its own shade of navy. */
+.story { margin-top: 0; padding: clamp(28px, 5.4vw, 68px); border: 1px solid var(--line); border-radius: 36px; overflow: hidden; }
+.t1 { background: linear-gradient(165deg, #17294a, #101b33 72%); } .t2 { background: linear-gradient(200deg, #142442, #0f1a31 72%); } .t3 { background: linear-gradient(160deg, #182b4e, #101b33 72%); } .t4 { background: linear-gradient(195deg, #15263f, #0f1a30 72%); }
+.first .words, .row3 .words, .more .words { text-align: center; } .first .words p, .row3 .words p, .more .words p { margin-left: auto; margin-right: auto; }
+.first .shot { margin: 36px 0 calc(-1 * clamp(28px, 5.4vw, 68px)); } .first .payday .zoom, .first.story .zoom { border-bottom: 0; border-radius: 16px 16px 0 0; } .row3 .row { margin-top: 32px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; } .two .shopshow { justify-self: center; }
+@media (min-width: 761px) { .flip .words { order: 2; } }
+@media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .story { border-radius: 28px; } }
+/* The forecast line runs on down the page from card to card, each stretch drawn as it comes into view. */
+.thread { position: relative; height: clamp(48px, 7vw, 84px); } .thread::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: linear-gradient(rgba(74, 147, 234, .15), var(--bar)); transform-origin: 50% 0; }
+.thread::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--bar); box-shadow: 0 0 0 5px rgba(74, 147, 234, .2); z-index: 1; }
+.js .thread::before { transform: scaleY(0); transition: transform .7s ease-out; } .js .thread::after { opacity: 0; transition: opacity .3s ease .6s; } .js .thread.in::before { transform: none; } .js .thread.in::after { opacity: 1; }
+/* Smaller things, each a crop of the real screen and one line. Two across on a phone. */
+.tiles { list-style: none; margin: 34px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 8px; min-width: 0; }
+.tile img { display: block; width: 100%; height: auto; border-radius: 15px; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); } .tile p { padding: 8px 12px 14px; font-size: 17px; line-height: 1.4; } .tile b { color: #8fbcf5; font-weight: 600; } .more .fine { text-align: center; }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .tile { border-radius: 18px; padding: 6px; } .tile p { padding: 6px 8px 10px; font-size: 15px; } }
+/* Privacy is the one light card on a dark page: lighter, never white. */
+.paper { background: linear-gradient(165deg, #455669, #38475a); border-color: #56687c; } .paper h2 { color: #f7f3ea; } .paper .words p, .ticks li { color: #d8d6cf; } .paper .words .eyebrow, .paper a { color: #b4cdee; } .paper .words .more-on { font-size: 16px; font-weight: 600; }
+.ticks { list-style: none; margin: 0; padding: 0; } .ticks li { position: relative; padding: 16px 0 16px 42px; border-top: 1px solid rgba(247, 243, 234, .16); font-size: 19px; line-height: 1.4; } .ticks li:first-child { border-top: 0; } .ticks li::before { content: ""; position: absolute; left: 6px; top: 20px; width: 9px; height: 16px; border: solid #9bbbe6; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.paper .also { margin: 4px 0 0; padding: 14px 0 0 42px; font-size: 16px; line-height: 1.5; color: #d8d6cf; }
+#privacy, #more { scroll-margin-top: 84px; } .apart { border-top: 1px solid var(--line); padding-top: 64px; } .aiband { padding-top: 26px; } .close { text-align: center; padding: 34px 0 40px; } .get { white-space: nowrap; padding: 8px 16px; border-radius: 999px; background: #2b6fc4; } .top .get { color: #fff; font-weight: 600; }
 .own { max-width: 40rem; } .own p { margin-top: 12px; font-size: 19px; }
 .runs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; } .run { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; font-weight: 600; } .run:hover { border-color: var(--bar); } .ghmark { width: 20px; height: 20px; margin-right: 10px; flex: none; }
 .own .inha { margin: 22px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #8f9bb8; } .runs.ha { margin-top: 12px; } .own .hanote { margin-top: 8px; font-size: 15px; color: #8f9bb8; }
@@ -145,13 +145,12 @@ footer a { color: var(--ink2); }
 .draw .ink { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .55s ease-out forwards; animation-delay: calc(.25s + var(--i) * .13s); }
 .draw .bar { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: grow .5s ease-out forwards; animation-delay: calc(.05s + var(--i) * .12s); }
 @keyframes ink { to { stroke-dashoffset: 0; } } @keyframes grow { to { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { .js .duo .mac { opacity: 1; transform: none; transition: none; } .js .duo .device:not(.mac) { opacity: 1; translate: 0 7%; transition: none; } .js .widgets .s { opacity: 1; translate: none; transition: none; } .shot.tall .device { translate: none; rotate: none; } .js .piece { opacity: 1; translate: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .js .duo .mac { opacity: 1; transform: none; transition: none; } .js .duo .device:not(.mac) { opacity: 1; translate: 0 7%; transition: none; } .shot.tall .device { translate: none; rotate: none; } .js .piece { opacity: 1; translate: none; transition: none; }
   html { scroll-behavior: auto; }
   .top .mark { transition: none; } .cycle .device + .device, .looks img + img { transition: none; }
   .glow.a, .glow.b { animation: none; }
   .draw .ink { animation: none; stroke-dashoffset: 0; } .draw .bar { animation: none; transform: none; }
-  .js .reveal { opacity: 1; transform: none; transition: none; }
-  .askshow .hear, .askshow .hear i, .askshow .said .w, .askshow .answer, .askshow .answer .note { opacity: 1; translate: none; transition: none; animation: none; }
+  .js .reveal { opacity: 1; transform: none; transition: none; } .js .thread::before { transform: none; transition: none; } .js .thread::after { opacity: 1; transition: none; }
 }
 </style></head><body>
 <div class="top"><div class="wrap"><svg class="mark" viewBox="120 480 1030 360" aria-hidden="true"><rect class="bar" x="146.896" y="610.211" width="28.154" height="140.51" rx="14.077"/><rect class="bar" x="205.001" y="548.198" width="28.154" height="202.523" rx="14.077"/><path class="ink" d="M277.183 500.04V736.644"/><path class="ink" d="M277.183 736.644H763.994"/><path class="ink" d="M868.638 736.644H1054.232"/><path class="ink" d="M339.648 616.62H462.087C460.103 581.275 433.453 553.284 400.867 553.284C366.991 553.284 339.529 583.536 339.529 620.853C339.529 658.17 366.991 688.422 400.867 688.422C430.256 688.422 448.038 675.548 457.373 657.532"/><path class="ink" d="M636.543 500.04V620.41C636.326 583.296 608.947 553.283 575.205 553.283C541.329 553.283 513.867 583.535 513.867 620.852C513.867 658.169 541.329 688.421 575.205 688.421C608.922 688.421 636.285 658.453 636.543 621.377V688.421"/><path class="ink" d="M817.433 551.606V620.41C817.216 583.296 789.837 553.283 756.095 553.283C722.219 553.283 694.757 583.535 694.757 620.852C694.757 658.169 722.219 688.421 756.095 688.421C789.812 688.421 817.175 658.453 817.433 621.377V752.831C817.433 800.989 783.082 818.326 755.512 818.326C704.382 818.326 685.54 783.036 685.54 783.036"/><path class="ink" d="M876.648 616.62H999.087C997.103 581.275 970.453 553.284 937.867 553.284C903.991 553.284 876.529 583.536 876.529 620.853C876.529 658.17 903.991 688.422 937.867 688.422C967.256 688.422 985.038 675.548 994.373 657.532"/><path class="ink" d="M1048.204 551.606V688.421V620.852C1048.204 583.535 1075.666 553.283 1109.542 553.283C1112.768 553.283 1115.936 553.557 1119.027 554.086"/></svg><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a></div></div>
@@ -173,26 +172,34 @@ footer a { color: var(--ink2); }
 </header>
 
 <main class="wrap">
-<section class="feature stack">
+<div class="thread play" aria-hidden="true"></div>
+<section class="story first t1">
 <div class="words reveal"><p class="eyebrow">The forecast</p><h2>No more guesswork between paydays.</h2><p>Ledger spots recurring bills and estimates when your checking balance will be lowest.</p></div>
 <div class="shot wide reveal payday" style="--d:.12s"><div class="zoom"><div class="pan"><img class="screen" src="site/screen-mac.webp" width="2200" height="1429" loading="lazy" alt="The forecast in Ledger's wide layout: the lowest balance ahead, the bills behind it, and recent purchases."><div class="over" aria-hidden="true"><span class="num">$2,130.43</span><svg class="line" viewBox="0 0 600 185" preserveAspectRatio="none"><defs><linearGradient id="pf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a93ea" stop-opacity=".3"/><stop offset="1" stop-color="#4a93ea" stop-opacity="0"/></linearGradient></defs><rect width="600" height="185" fill="#1a1c22"/><g class="rise"><path d="M4,11H55L57,15H224L228,17L231,71L243,73L247,89L300,90L350,92L420,93L424,95H522L526,98H594L598,101V185H4Z" fill="url(#pf)"/><path d="M4,11H55L57,15H224L228,17L231,71L243,73L247,89L300,90L350,92L420,93L424,95H522L526,98H594L598,101" fill="none" stroke="#4a93ea" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="598" cy="101" r="5" fill="#4a93ea"/></g></svg></div></div></div></div>
 </section>
-<section class="shops"><div class="shoprow reveal"><div class="shopwords"><p class="eyebrow">Shop logos</p><h3>See where it went.</h3><p>Switch on shop logos, and each purchase shows its shop.</p></div><figure class="shopshow"><img src="site/shop-logos.webp" width="360" height="545" loading="lazy" alt="Recent purchases in Ledger on a phone, with logos beside Kroger, Subway and Shell."><figcaption>Sample household · Fictional transactions<br>The shops shown are examples. They don’t sponsor or endorse Ledger.</figcaption></figure></div></section>
-<section class="feature stack">
-<div class="words reveal"><p class="eyebrow">Widgets</p><h2>What's left, at a glance.</h2><p>Add Ledger's widget to your iPhone Home Screen to see an estimate of what's left before payday.</p></div>
-<div class="shot widgets reveal" style="--d:.12s"><div class="bare"><img class="m" src="site/widget-medium.webp" width="1015" height="472" loading="lazy" alt="Ledger's medium widget: what is left before payday, what is in checking now, and the bills still due."><img class="s" src="site/widget-small.webp" width="472" height="470" loading="lazy" alt="Ledger's small widget: what is left before payday."></div><img class="device home" src="site/device-home.webp" width="908" height="1400" loading="lazy" alt="Ledger's widgets on a phone's Home Screen."></div>
-<div class="asks reveal" style="--d:.12s"><div class="askwords"><p class="eyebrow">Siri</p><h3>Just ask.</h3><p>On iPhone and iPad, ask Siri what's left before payday or what's in checking. Ledger answers with the same figures as your widget.</p></div><div class="askshow"><div class="askline"><div class="hear" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i></div><p class="said">&ldquo;Hey Siri, what's left before payday in Ledger?&rdquo;</p></div><div class="answer"><p class="app"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="9" fill="#0d0f14"/><rect x="8" y="19" width="4" height="13" rx="2" fill="#4a93ea"/><rect x="14" y="13" width="4" height="19" rx="2" fill="#4a93ea"/><path d="M22 9v23h11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Ledger</p><p class="lbl">Left before payday</p><p class="fig">$4,583.41</p><p class="note">Payday Dec 23</p></div><p class="fine">Siri answers once your iPhone or iPad is unlocked. If your Ledger is on your own server, turn on Ledger's widget as well.</p></div></div>
+<div class="thread play" aria-hidden="true"></div>
+<section class="story two t2"><div class="words reveal"><p class="eyebrow">Purchases</p><h2>See where it went.</h2><p>Switch on shop logos to spot your purchases faster.</p></div><figure class="shopshow reveal" style="--d:.12s"><img src="site/shop-logos.webp" width="360" height="545" loading="lazy" alt="Recent purchases in Ledger on a phone, with logos beside Kroger, Subway and Shell."><figcaption>Sample household · Fictional transactions<br>The shops shown are examples. They don’t sponsor or endorse Ledger.</figcaption></figure></section>
+<div class="thread play" aria-hidden="true"></div>
+<section class="story two paper" id="privacy"><div class="words reveal"><p class="eyebrow">Privacy</p><h2>You choose where your data lives.</h2><p class="more-on"><a href="privacy.html">Read the privacy page</a></p></div>
+<div class="reveal" style="--d:.12s"><ul class="ticks"><li>No Ledger account</li><li>No ads and no tracking</li><li>Ledger never sends us your figures</li><li>Keep it on your device, use your own iCloud, or run your own server</li><li>Bank connections and AI are optional</li></ul><p class="also">If you use Ledger's own iCloud backup or sharing, your copy is locked on your device before it goes to Apple's computers.</p></div></section>
+<section class="aiband"><div class="ais reveal"><p class="aislead">Optional AI connections</p><div class="belt"><div class="run2"><span>OpenAI API</span><span>Gemini</span><span>Grok</span><span>Mistral</span><span>OpenRouter</span><span>A model on your own computer</span><span class="again" aria-hidden="true"><i>OpenAI API</i><i>Gemini</i><i>Grok</i><i>Mistral</i><i>OpenRouter</i><i>A model on your own computer</i></span></div></div><p class="fine">OpenAI, Gemini, Grok, Mistral and OpenRouter are trademarks of their owners. Ledger isn't affiliated with or endorsed by them.</p></div></section>
+<div class="thread play" aria-hidden="true"></div>
+<section class="story two flip t3">
+<div class="words reveal"><p class="eyebrow">Widget and Siri</p><h2>What's left, at a glance.</h2><p>Add Ledger's widget to your iPhone Home Screen to see an estimate of what's left before payday.</p><img class="m" src="site/widget-medium.webp" width="1015" height="472" loading="lazy" alt="Ledger's medium widget: what is left before payday, what is in checking now, and the bills still due."><div class="askwords"><h3>Just ask.</h3><p class="said">&ldquo;What's left before payday in Ledger?&rdquo;</p><p>On iPhone and iPad, ask Siri what's left before payday or what's in checking.</p><p class="fine">The first time, Siri may ask to turn on Ledger's shortcuts. It may also ask you to unlock your device. If it can't answer, open Ledger once and ask again. If your Ledger is on your own server, turn on Ledger's widget as well.</p></div></div>
+<figure class="home askphone"><div class="glass"><img class="device" src="site/device-siri.webp" width="908" height="1400" loading="lazy" alt="Siri's answer on a phone's Home Screen, above Ledger's widget. Both say $4,583.41 is left before payday on December 30."><video class="take" src="site/siri.mp4" poster="site/siri-start.webp" width="588" height="1274" muted playsinline preload="none" aria-hidden="true" tabindex="-1" hidden></video></div><button class="again" type="button" hidden>Play again</button></figure>
 </section>
-<section class="feature stack row3"><div class="words reveal"><p class="eyebrow">Your look</p><h2>Make it yours.</h2><p>Pick a look, or dress Ledger in your team's colors.</p></div><div class="row play"><div class="swap pad"><img src="site/row-ipad-a.webp" width="1100" height="860" loading="lazy" alt="Ledger on a tablet in a deep blue look."><img src="site/row-ipad-b.webp" width="1100" height="860" loading="lazy" alt="" aria-hidden="true"></div><div class="swap mac3"><img src="site/row-mac-a.webp" width="1400" height="934" loading="lazy" alt="Ledger on a laptop in a copper look."><img src="site/row-mac-b.webp" width="1400" height="934" loading="lazy" alt="" aria-hidden="true"></div><div class="swap ph"><img src="site/row-phone-a.webp" width="420" height="831" loading="lazy" alt="Ledger on a phone in a blue-green look."><img src="site/row-phone-b.webp" width="420" height="831" loading="lazy" alt="" aria-hidden="true"></div></div><p class="soon under">In development for iPhone, iPad and Mac</p></section>
+<div class="thread play" aria-hidden="true"></div>
+<section class="story row3 t4"><div class="words reveal"><p class="eyebrow">Your look</p><h2>Make it yours.</h2><p>Pick a look, or dress Ledger in your team's colors.</p></div><div class="row play"><div class="swap pad"><img src="site/row-ipad-a.webp" width="1100" height="860" loading="lazy" alt="Ledger on a tablet in a deep blue look."><img src="site/row-ipad-b.webp" width="1100" height="860" loading="lazy" alt="" aria-hidden="true"></div><div class="swap mac3"><img src="site/row-mac-a.webp" width="1400" height="934" loading="lazy" alt="Ledger on a laptop in a copper look."><img src="site/row-mac-b.webp" width="1400" height="934" loading="lazy" alt="" aria-hidden="true"></div><div class="swap ph"><img src="site/row-phone-a.webp" width="420" height="831" loading="lazy" alt="Ledger on a phone in a blue-green look."><img src="site/row-phone-b.webp" width="420" height="831" loading="lazy" alt="" aria-hidden="true"></div></div><p class="soon under">In development for iPhone, iPad and Mac</p></section>
 
 
-<section><div class="points">
-<div class="card reveal"><h2>No account</h2><p>No Ledger account required. We don't host your household database.</p></div>
-<div class="card reveal" style="--d:.1s"><h2>Your data stays with you</h2><p>Keep it on your device, use your own iCloud, or run your own server.</p></div>
-<div class="card reveal" style="--d:.2s"><h2>Optional connections</h2><p>You choose whether to connect a bank or use AI. The App Store app also contacts Apple to check prices and purchases.</p></div>
-</div><div class="ais reveal"><p class="aislead">Optional AI connections</p><div class="belt"><div class="run2"><span>OpenAI API</span><span>Gemini</span><span>Grok</span><span>Mistral</span><span>OpenRouter</span><span>A model on your own computer</span><span class="again" aria-hidden="true"><i>OpenAI API</i><i>Gemini</i><i>Grok</i><i>Mistral</i><i>OpenRouter</i><i>A model on your own computer</i></span></div></div><p class="fine">OpenAI, Gemini, Grok, Mistral and OpenRouter are trademarks of their owners. Ledger isn't affiliated with or endorsed by them.</p></div></section>
+<div class="thread play" aria-hidden="true"></div>
+<section class="more" id="more"><div class="words reveal"><h2>A few more things.</h2><p>Use the parts you like. Skip the rest.</p></div>
+<ul class="tiles reveal" aria-label="More of what Ledger does"><li class="tile"><img src="site/tile-paycheck.webp" width="742" height="548" loading="lazy" alt="By paycheck in Ledger: two bills due, and what is left after them."><p>Plan by <b>paycheck</b>, not only by month.</p></li><li class="tile"><img src="site/tile-calendar.webp" width="742" height="548" loading="lazy" alt="Ledger's bill calendar for December, with $229 of bills due on the 22nd and a payday on the 30th."><p>See your bills on a <b>calendar</b>.</p></li><li class="tile"><img src="site/tile-goals.webp" width="742" height="548" loading="lazy" alt="A savings goal in Ledger for new tires, $520 of $800 saved."><p>Save toward <b>goals</b>, one bar at a time.</p></li><li class="tile"><img src="site/tile-debt.webp" width="742" height="548" loading="lazy" alt="Debt in Ledger: an estimated debt-free month, and how much sooner that is than paying minimums."><p>Estimate when you could be <b>debt-free</b>.</p></li><li class="tile"><img src="site/tile-credits.webp" width="742" height="548" loading="lazy" alt="A card's credits in Ledger: what is left of each and when it ends."><p>Use your <b>card credits</b> before they end.</p></li><li class="tile"><img src="site/tile-networth.webp" width="742" height="548" loading="lazy" alt="Net worth in Ledger, and how it changed over the past 12 months."><p>Watch your <b>net worth</b> over time.</p></li></ul><p class="fine">Sample household. The figures are examples.</p></section>
 
-<section><div class="own reveal"><h2>Run it yourself</h2><p>Run Ledger on your own computer or home server with Docker, or as a Home Assistant app.</p><div class="ways"><div class="way"><p class="inha">Free, on your own server</p><div class="runs ha"><a class="run" href="https://github.com/moeckjeremy/ledger-home-finance#docker-a-nas-a-home-server-or-your-own-computer"><svg class="ghmark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669 .606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>Steps on GitHub</a></div></div><div class="way"><p class="inha">Free, in Home Assistant</p><div class="runs ha"><a class="habadge" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmoeckjeremy%2Fledger-home-finance"><img src="site/marks/home-assistant-add-repository.svg" width="266" height="40" alt="Open Home Assistant to add the Ledger repository"></a></div><p class="hanote">Review the repository in Home Assistant, then confirm to add it.</p></div></div></div></section>
+<div class="thread play" aria-hidden="true"></div>
+<section class="close reveal"><h2>Know what's left before payday.</h2><p class="store">Coming soon to the App Store</p></section>
+
+<section class="apart"><div class="own reveal"><h2>Run it yourself</h2><p>Run Ledger on your own computer or home server with Docker, or as a Home Assistant app.</p><div class="ways"><div class="way"><p class="inha">Free, on your own server</p><div class="runs ha"><a class="run" href="https://github.com/moeckjeremy/ledger-home-finance#docker-a-nas-a-home-server-or-your-own-computer"><svg class="ghmark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669 .606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>Steps on GitHub</a></div></div><div class="way"><p class="inha">Free, in Home Assistant</p><div class="runs ha"><a class="habadge" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmoeckjeremy%2Fledger-home-finance"><img src="site/marks/home-assistant-add-repository.svg" width="266" height="40" alt="Open Home Assistant to add the Ledger repository"></a></div><p class="hanote">Review the repository in Home Assistant, then confirm to add it.</p></div></div></div></section>
 
 <footer><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="https://github.com/moeckjeremy/ledger-home-finance">GitHub</a><a href="mailto:support@ledgerbudgetforecaster.com">support@ledgerbudgetforecaster.com</a><p class="credit"><a href="https://logo.dev">Logos provided by Logo.dev</a></p><p class="credit">Apple, iPhone, iPad, Mac, Siri and App Store are trademarks of Apple Inc., registered in the U.S. and other countries. Shop names and logos belong to their owners. The purchases shown are examples, and these shops don’t sponsor or endorse Ledger.</p></footer>
 </main>
@@ -203,12 +210,15 @@ footer a { color: var(--ink2); }
 var STORE = '';
 (function () {
   var soon = document.querySelector('.store'); if (!soon || !/^https:\/\/apps\.apple\.com\/[\w\/.-]+$/.test(STORE)) return;
+  document.querySelectorAll('.store').forEach(function (soon) {
   var b = document.createElement('p'); b.className = 'badges';
   [['site/marks/app-store.svg', 120, 'Download on the App Store'], ['site/marks/mac-app-store.svg', 156, 'Download on the Mac App Store']].forEach(function (k) {
     var a = document.createElement('a'); a.className = 'badge'; a.href = STORE;
     var i = new Image(Math.round(k[1] * 1.1), 44); i.src = k[0]; i.alt = k[2]; a.appendChild(i); b.appendChild(a);
   });
-  soon.replaceWith(b);
+  soon.replaceWith(b); });
+  // From that day the top bar carries the way to get it too, wherever the page has been scrolled to.
+  var get = document.createElement('a'); get.className = 'get'; get.href = STORE; get.textContent = 'Get'; get.setAttribute('aria-label', 'Get Ledger on the App Store'); document.querySelector('.top .wrap').appendChild(get);
 })();
 // Shows each part as it scrolls into view. Without this script, or on an old browser, everything is simply shown.
 if ('IntersectionObserver' in window) {
@@ -382,36 +392,23 @@ if ('IntersectionObserver' in window) {
   near.observe(row); here.observe(mac);
   if (mq) { var calm = function () { if (mq.matches) end(); }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
 })();
-// The Siri part plays once when half of it is in view: the bars move, the question arrives a word at a time (its quote marks with the first and last), the
-// answer rises and its figure counts up to the one written in the page. The words and the figure are in the page
-// already, so without this script, or for less motion, they are simply there.
+// Siri's answer plays once when most of the phone is in view, and again when asked. The recording lies over a picture that
+// already shows its last moment, so if it can't play, or for less motion, the picture is simply there.
 (function () {
-  var box = document.querySelector('.askshow'); if (!box || !window.IntersectionObserver) return;
+  var fig = document.querySelector('.askphone'); if (!fig || !window.IntersectionObserver) return;
   var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null; if (mq && mq.matches) return;
-  var said = box.querySelector('.said'), fig = box.querySelector('.fig'); if (!said || !fig) return;
-  var whole = said.textContent, sum = fig.textContent, END = parseFloat(sum.replace(/[^0-9.]/g, '')), done = false, began = false;
-  var words = whole.replace(/^\u201c|\u201d$/g, '').split(' ');
-  // A screen reader gets the sentence whole, as text; the copy that moves is hidden from it.
-  var heard = document.createElement('span'), drawn = document.createElement('span');
-  heard.className = 'sr'; heard.textContent = whole; drawn.setAttribute('aria-hidden', 'true');
-  words.forEach(function (w, i) { var b = document.createElement('span'); b.className = 'w'; b.style.setProperty('--w', i); b.textContent = (i ? '' : '\u201c') + w + (i < words.length - 1 ? '' : '\u201d'); drawn.appendChild(b); if (i < words.length - 1) drawn.appendChild(document.createTextNode(' ')); });
-  said.textContent = ''; said.appendChild(heard); said.appendChild(drawn);
-  box.classList.add('wait');
-  var show = function (v) { fig.textContent = '$' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
-  var finish = function () { done = true; fig.textContent = sum; };
-  var io = new IntersectionObserver(function (list) {
-    if (!list[0].isIntersecting || began) return;
-    began = true; io.disconnect(); box.classList.add('go'); show(0);
-    var t0 = 0, step = function (t) {
-      if (done) return; if (!t0) t0 = t;
-      var k = Math.max(0, Math.min(1, (t - t0 - 2400) / 800)); k = 1 - Math.pow(1 - k, 3);
-      if (t - t0 >= 3200) return finish();
-      show(END * k); requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }, { threshold: 0.5 });
-  io.observe(box);
-  if (mq) { var calm = function () { if (mq.matches) { io.disconnect(); began = true; finish(); } }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
+  var take = fig.querySelector('.take'), again = fig.querySelector('.again'), off = false, began = false;
+  var still = function () { if (off) return; off = true; near.disconnect(); here.disconnect(); take.pause(); take.hidden = true; again.hidden = true; };
+  // Asked for once, and always before it plays: loading again would cut off a recording that has begun.
+  var ready = function () { near.disconnect(); if (off || !take.hidden) return; take.hidden = false; take.preload = 'auto'; take.load(); };
+  var play = function () { var p = take.play(); if (p && p.catch) p.catch(still); };
+  var near = new IntersectionObserver(function (list) { if (!off && list[0].isIntersecting) ready(); }, { rootMargin: '700px 0px' });
+  var here = new IntersectionObserver(function (list) { if (off || began || !list[0].isIntersecting) return; began = true; here.disconnect(); ready(); play(); }, { threshold: 0.6 });
+  take.muted = true; take.addEventListener('error', still);
+  take.addEventListener('ended', function () { if (!off) again.hidden = false; });
+  again.addEventListener('click', function () { take.currentTime = 0; play(); });
+  near.observe(fig); here.observe(fig.querySelector('.glass'));
+  if (mq) { var calm = function () { if (mq.matches) still(); }; if (mq.addEventListener) mq.addEventListener('change', calm); else if (mq.addListener) mq.addListener(calm); }
 })();
 </script>
 </body></html>
